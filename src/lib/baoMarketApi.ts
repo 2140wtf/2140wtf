@@ -12,7 +12,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 
 import { type BaoMarket, BAO_MARKET_KIND, parseBaoPoolModel } from '@/lib/baoMarketParser';
-import { baoNetworkEndpoints, getBaoNetwork } from '@/lib/baoNetwork';
+import { baoNetworkEndpoints, getBaoNetwork, type BaoNetworkId } from '@/lib/baoNetwork';
 
 export const BAO_PUBLIC_API_BASE = 'https://relay.bao.network/bao-api/v1';
 
@@ -22,17 +22,35 @@ export function baoPublicApiBase(): string {
 }
 
 /**
- * Primary API base. There is no local API: dev and deployed builds alike talk
- * to the public bao.markets API. Deployed builds try the same-origin proxy
- * first and fall back to the public host inside baoApiFetch; the env var
- * remains as an explicit override.
+ * Resolve the primary API base for a network and browser origin.
+ *
+ * Vite dev (5173) and preview (3500) serve the app from localhost or
+ * 127.0.0.1. Neither BAO API CORS-allows both of those origins — demo allows
+ * only `localhost`, testnet allows neither — so local builds go through the
+ * same-origin proxy in vite.config.ts. Deployed builds keep the previous
+ * behaviour (testnet/public host, demo public host or /bao-api/v1 proxy).
+ *
+ * Exported so the origin/network matrix is testable without stubbing window.
  */
-function baoPrimaryApiBase(): string {
-  if (getBaoNetwork() === 'testnet') return baoPublicApiBase();
+export function resolveBaoApiBase(
+  network: BaoNetworkId,
+  hostname: string | undefined,
+  port: string,
+): string {
+  const endpoints = baoNetworkEndpoints(network);
+  if ((hostname === 'localhost' || hostname === '127.0.0.1') && (port === '5173' || port === '3500')) {
+    return endpoints.apiLocal;
+  }
+  if (network === 'testnet') return endpoints.api;
   const fromEnv = (import.meta.env.VITE_BAO_FUNDRAISING_API_URL as string | undefined)?.replace(/\/+$/, '');
   if (fromEnv) return `${fromEnv}/v1`;
   if (import.meta.env.DEV) return BAO_PUBLIC_API_BASE;
   return '/bao-api/v1';
+}
+
+function baoPrimaryApiBase(): string {
+  if (typeof window === 'undefined') return resolveBaoApiBase('demo', undefined, '');
+  return resolveBaoApiBase(getBaoNetwork(), window.location.hostname, window.location.port);
 }
 
 export interface ApiOutcome {
@@ -241,8 +259,11 @@ export async function baoApiFetch(path: string, signal?: AbortSignal): Promise<R
 /**
  * Fetch a path from BOTH the primary and public bases in parallel (when they
  * differ), returning every ok+JSON response. Used for collection endpoints
- * where the local dev API and the public API hold different rows (the local
- * dev DB only has e2e test markets; production has the full catalog).
+ * where a separately configured primary API and the public API hold different
+ * rows (e.g. a local dev DB with e2e test markets). A local Vite proxy points
+ * at the same upstream as the public base, so it is fetched once only — that
+ * avoids duplicate requests and CORS errors from hosts that don't allow local
+ * origins.
  */
 export async function baoApiFetchAll(path: string, signal?: AbortSignal): Promise<Response[]> {
   if (isCircuitOpen()) return [];
@@ -260,7 +281,8 @@ export async function baoApiFetchAll(path: string, signal?: AbortSignal): Promis
     }
   };
 
-  const urls = primary === publicUrl ? [primary] : [primary, publicUrl];
+  const isLocalProxy = primary.startsWith('/bao-api-demo/') || primary.startsWith('/bao-api-testnet/');
+  const urls = isLocalProxy || primary === publicUrl ? [primary] : [primary, publicUrl];
   const results = await Promise.all(urls.map(tryFetch));
   const okResults = results.filter((r): r is Response => r !== null);
 

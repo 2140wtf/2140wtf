@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { BaoMarket } from '@/lib/baoMarketParser';
+import { baoApiFetch } from '@/lib/baoMarketApi';
+import { baoMarketNetwork } from '@/lib/baoRelayMarkets';
 
 export type VolumeRange = '1H' | '1D' | '1W' | '1M' | 'ALL';
 
@@ -16,9 +18,6 @@ export interface VolumeResponse {
   range: VolumeRange;
   buckets: VolumeBucket[];
 }
-
-const API_BASE = '/v1';
-const PUBLIC_API_BASE = 'https://relay.bao.network/bao-api/v1';
 
 function rangeToPeriod(range: VolumeRange): string {
   switch (range) {
@@ -74,28 +73,14 @@ async function fetchOutcomeVolume(
   signal: AbortSignal,
 ): Promise<ApiPricePoint[]> {
   const params = new URLSearchParams({ period, outcome_id: outcomeId });
-  const path = `${API_BASE}/markets/${encodeURIComponent(marketId)}/price-history?${params.toString()}`;
-
-  const publicPath = `${PUBLIC_API_BASE}/markets/${encodeURIComponent(marketId)}/price-history?${params.toString()}`;
-
-  let res: Response;
-  try {
-    res = await fetch(path, { signal });
-    const contentType = res.headers.get('content-type') ?? '';
-    if (!res.ok || !contentType.includes('application/json')) {
-      // Fall back to the public Bao API when the same-origin path is not proxied
-      // (e.g. a static SPA server returning HTML 200 for unknown routes).
-      res = await fetch(publicPath, { signal });
-    }
-  } catch {
-    // Fall back to the public Bao API when running outside the hosted/proxied environment.
-    res = await fetch(publicPath, { signal });
-  }
-
-  if (!res.ok) {
-    throw new Error(`Volume API returned ${res.status}`);
-  }
-
+  // The old `/v1` + hardcoded demo public fallback could show demo price
+  // history for a testnet market. baoApiFetch picks the API for the active
+  // network (local proxy in dev, public host otherwise) and trips the shared
+  // circuit breaker on outages.
+  const res = await baoApiFetch(
+    `/markets/${encodeURIComponent(marketId)}/price-history?${params.toString()}`,
+    signal,
+  );
   const json = (await res.json()) as PriceHistoryApiResponse;
   const prices = json.data?.prices;
   if (!Array.isArray(prices)) {
@@ -122,7 +107,7 @@ function aggregateVolume(points: ApiPricePoint[]): VolumeBucket[] {
 
 export function useBaoMarketVolume(market: BaoMarket | null, range: VolumeRange = 'ALL') {
   return useQuery<VolumeResponse>({
-    queryKey: ['bao-market-volume', market?.marketId, range],
+    queryKey: ['bao-market-volume', baoMarketNetwork(), market?.marketId, range],
     queryFn: async ({ signal }) => {
       if (!market) {
         throw new Error('market is required');
