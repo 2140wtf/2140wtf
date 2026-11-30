@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, Zap } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Loader2, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,16 +11,17 @@ import { useBaoMarketIdentity } from '@/hooks/useBaoMarketIdentity';
 import { placeBaoTrade } from '@/lib/baoFundraising';
 import { ErrorCodes } from '@/lib/errorCodes';
 import { cn } from '@/lib/utils';
+import { baoMarketWebUrl, getBaoNetwork } from '@/lib/baoNetwork';
+import { openUrl } from '@/lib/downloadFile';
+import {
+  apiTradeRail,
+  defaultTradeRail,
+  expressTradeBlock,
+  tradeRailsForMarket,
+} from '@/lib/baoMarketTrade';
 import type { BaoMarket } from '@/lib/baoMarketParser';
 
 const AMOUNT_PRESETS = [1_000, 2_140, 5_000, 10_000, 21_400, 100_000];
-
-const RAILS = [
-  { id: 'lightning', label: 'Lightning', hint: 'Instant settlement via HTLC' },
-  { id: 'cashu', label: 'Cashu', hint: 'Instant, private ecash' },
-  { id: 'onchain', label: 'On-Chain', hint: 'Verified on ₿AO signet network' },
-  { id: 'liquid', label: 'Liquid', hint: 'Min 1,000 sats. Covenant settlement' },
-] as const;
 
 function formatSats(n: number): string {
   return n.toLocaleString();
@@ -43,6 +44,8 @@ interface BaoExpressTradeProps {
 export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoExpressTradeProps) {
   const { user } = useCurrentUser();
   const { toast } = useToast();
+  const network = getBaoNetwork();
+  const rails = useMemo(() => tradeRailsForMarket(market.paymentRails), [market.paymentRails]);
   const binary = market.outcomes.length === 2;
   const [outcomeIdx, setOutcomeIdx] = useState(() => {
     if (initialOutcomeLabel) {
@@ -54,24 +57,29 @@ export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoEx
     return 0;
   });
   const [amount, setAmount] = useState('2140');
-  const [rail, setRail] = useState<string>('cashu');
+  const [rail, setRail] = useState<string>(() => defaultTradeRail(tradeRailsForMarket(market.paymentRails)));
+  const activeRail = rails.some((option) => option.id === rail) ? rail : defaultTradeRail(rails);
 
   const outcome = market.outcomes[outcomeIdx];
   const amountSats = useMemo(() => parseInt(amount, 10) || 0, [amount]);
+  const blocked = expressTradeBlock(market, network);
 
   const marketIdentity = useBaoMarketIdentity(market.marketId);
 
   const trade = useMutation({
     mutationFn: async () => {
       if (!user) throw new Error('Log in to trade.');
+      if (blocked) throw new Error(blocked);
       if (!outcome) throw new Error('Pick an outcome.');
       if (amountSats < 1) throw new Error('Enter an amount in sats.');
+      const apiRail = apiTradeRail(activeRail);
+      if (!apiRail) throw new Error('No payment rail is available for this market.');
       return placeBaoTrade(user.signer, {
         marketId: market.marketId,
         outcomeId: outcome.id,
         outcomeLabel: outcome.label,
         amountSats,
-        rail,
+        rail: apiRail,
         ...(marketIdentity.available
           ? { traderPubkey: marketIdentity.pubkey, traderPubkeyProof: marketIdentity.proof }
           : {}),
@@ -98,6 +106,26 @@ export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoEx
       });
     },
   });
+
+  if (blocked) {
+    return (
+      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Express Trade</p>
+        <div className="flex items-start gap-2 rounded-md border border-amber-500/60 bg-card px-3 py-2 text-foreground">
+          <AlertTriangle className="size-3.5 mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+          <p className="text-[11px] leading-relaxed text-foreground">{blocked}</p>
+        </div>
+        <Button
+          className="w-full gap-2"
+          variant="outline"
+          onClick={() => openUrl(baoMarketWebUrl(market.marketId, network))}
+        >
+          Trade on bao.markets
+          <ExternalLink className="size-4" />
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 space-y-4">
@@ -176,36 +204,44 @@ export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoEx
       <div className="flex items-start gap-2 rounded-md border border-amber-500/60 bg-card px-3 py-2 text-foreground">
         <AlertTriangle className="size-3.5 mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
         <p className="text-[11px] leading-relaxed text-foreground">
-          Demo Mode — using ₿AO Signet sats, not real Bitcoin.
+          {network === 'testnet'
+            ? 'Public Testnet — testnet sats, not real Bitcoin.'
+            : 'Demo Mode — using ₿AO Signet sats, not real Bitcoin.'}
         </p>
       </div>
 
       {/* Rails */}
       <div className="space-y-2">
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Pay with</p>
-        <div className="grid grid-cols-2 gap-2">
-          {RAILS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => setRail(r.id)}
-              className={cn(
-                'rounded-lg border p-2.5 text-left transition-colors',
-                rail === r.id
-                  ? 'border-primary bg-primary/10'
-                  : 'border-border hover:border-primary/50',
-              )}
-            >
-              <p className="text-sm font-medium">{r.label}</p>
-              <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">{r.hint}</p>
-            </button>
-          ))}
-        </div>
+        {rails.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2">
+            {rails.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setRail(r.id)}
+                className={cn(
+                  'rounded-lg border p-2.5 text-left transition-colors',
+                  activeRail === r.id
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border hover:border-primary/50',
+                )}
+              >
+                <p className="text-sm font-medium">{r.label}</p>
+                <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">{r.hint}</p>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            This market does not advertise a payment rail this client can use.
+          </p>
+        )}
       </div>
 
       <Button
         className="w-full h-11 text-base gap-2"
-        disabled={trade.isPending || !user || amountSats < 1 || !outcome}
+        disabled={trade.isPending || !user || amountSats < 1 || !outcome || rails.length === 0}
         onClick={() => trade.mutate()}
       >
         {trade.isPending ? (

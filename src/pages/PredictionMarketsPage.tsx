@@ -666,16 +666,19 @@ export function PredictionMarketsPage(): React.JSX.Element {
         <Alert>
           <Info className="size-4" />
           <AlertDescription>
-            Practice with dummy bitcoin in demo mode; claim testnet bitcoin by visiting{' '}
+            {network === 'testnet'
+              ? 'Public Testnet — testnet sats only, never real Bitcoin. Deposit and trade on '
+              : 'Practice with dummy bitcoin in demo mode; claim testnet bitcoin by visiting '}
             <button
               type="button"
-              onClick={() => openUrl("https://bao.markets")}
+              onClick={() => openUrl(network === 'testnet' ? "https://bao.markets/testnet/markets" : "https://bao.markets")}
               className="text-primary hover:underline bg-transparent border-none p-0"
             >
-              https://bao.markets
+              {network === 'testnet' ? 'https://bao.markets/testnet/markets' : 'https://bao.markets'}
             </button>
-            . Learn how to use all bitcoin networks: lightning, ecash, liquid, ark, spark and all
-            other layers of BTC tech that make it stronger faster and private without risk.
+            {network === 'testnet'
+              ? '. Trades settle through an on-chain covenant or escrow deposit.'
+              : '. Learn how to use all bitcoin networks: lightning, ecash, liquid, ark, spark and all layers of BTC tech that make it stronger faster and private without risk.'}
           </AlertDescription>
         </Alert>
 
