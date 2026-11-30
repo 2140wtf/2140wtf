@@ -27,8 +27,9 @@ export function baoPublicApiBase(): string {
  * Vite dev (5173) and preview (3500) serve the app from localhost or
  * 127.0.0.1. Neither BAO API CORS-allows both of those origins — demo allows
  * only `localhost`, testnet allows neither — so local builds go through the
- * same-origin proxy in vite.config.ts. Deployed builds keep the previous
- * behaviour (testnet/public host, demo public host or /bao-api/v1 proxy).
+ * same-origin proxy in vite.config.ts. Deployed builds call the public host
+ * directly: BAO now serves `Access-Control-Allow-Origin: *` on public reads,
+ * and 2140.wtf has no same-origin /bao-api proxy to rely on.
  *
  * Exported so the origin/network matrix is testable without stubbing window.
  */
@@ -44,8 +45,10 @@ export function resolveBaoApiBase(
   if (network === 'testnet') return endpoints.api;
   const fromEnv = (import.meta.env.VITE_BAO_FUNDRAISING_API_URL as string | undefined)?.replace(/\/+$/, '');
   if (fromEnv) return `${fromEnv}/v1`;
-  if (import.meta.env.DEV) return BAO_PUBLIC_API_BASE;
-  return '/bao-api/v1';
+  // Deployed demo builds used to try the same-origin /bao-api/v1 proxy first;
+  // GitHub Pages has no such route, so every load paid a 404 before falling
+  // back. Reads are CORS-open now, so go straight to the public host.
+  return endpoints.api;
 }
 
 function baoPrimaryApiBase(): string {

@@ -24,7 +24,8 @@ describe('bao markets API base selection on local origins', () => {
     expect(await resolve('testnet', '127.0.0.1', '3500')).toBe('/bao-api-testnet/v1');
   });
 
-  it('keeps the public API base for remote origins', async () => {
+  it('uses the public API base for remote origins on both networks', async () => {
+    expect(await resolve('demo', '2140.wtf', '443')).toBe('https://relay.bao.network/bao-api/v1');
     expect(await resolve('testnet', '2140.wtf', '443')).toBe('https://api-testnet.bao.markets/v1');
   });
 });
