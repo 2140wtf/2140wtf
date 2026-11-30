@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Pages deploys use the current Pages actions: `configure-pages` v6, `upload-pages-artifact` v5 (with `include-hidden-files` so `/.well-known/*` still ships), and `deploy-pages` v5. The old pins upload the artifact but `deploy-pages` v4 fails to find it, so main built but production stayed on the previous bundle.
 - ₿AO Markets trade panel follows the selected deployment: Public Testnet no longer says "Demo Mode" or offers a one-click trade that would fail without an on-chain deposit, DLC/bilateral markets send you to bao.markets instead of an AMM route, the on-chain rail sends the API's `l1` value, and only rails the market advertises are selectable; the "bao.markets" link opens the testnet market on testnet.
 - Composer video attachments are playable before posting: a local blob player shows during upload (and stays when you attach another file), Preview no longer hides the play control until a frame decodes, Blossom fallbacks retry without a fake `.mp4` suffix, and a failed poster no longer leaves a mute black box.
 - ₿AO Markets follow the live catalogue per deployment: Public Testnet's 86 active markets (42 mining/hashrate, plus AMM, DLC, and bilateral) keep their `pool_model` instead of being sent to `/smj/:id`, `parimutuel` maps to SMJ, and the category picker uses the network's `GET /v1/categories` (mining first on testnet) rather than four demo slugs.
