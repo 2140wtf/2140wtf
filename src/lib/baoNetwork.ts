@@ -11,6 +11,12 @@ export type BaoNetworkId = 'demo' | 'testnet';
 export interface BaoNetworkEndpoints {
   /** REST base INCLUDING `/v1` for the markets API. */
   api: string;
+  /**
+   * Same-origin proxy base INCLUDING `/v1` for local dev/preview. Neither BAO
+   * API host CORS-allows both localhost and 127.0.0.1, so local builds must
+   * reach the API through the Vite proxy (see vite.config.ts).
+   */
+  apiLocal: string;
   /** Fund API base WITHOUT `/v1` (fundraising appends its own paths). */
   fundApi: string;
   /** Relay carrying kind-38000 market definitions and BAO events. */
@@ -22,6 +28,7 @@ export interface BaoNetworkEndpoints {
 
 const DEMO: BaoNetworkEndpoints = {
   api: 'https://relay.bao.network/bao-api/v1',
+  apiLocal: '/bao-api-demo/v1',
   fundApi: 'https://relay.bao.network/bao-api',
   relay: 'wss://relay.bao.network',
   marketNetwork: 'demo',
@@ -34,6 +41,7 @@ const DEMO: BaoNetworkEndpoints = {
 // dotted names left the testnet picker with no API and an unconnectable relay.
 const TESTNET: BaoNetworkEndpoints = {
   api: 'https://api-testnet.bao.markets/v1',
+  apiLocal: '/bao-api-testnet/v1',
   fundApi: 'https://api-testnet.bao.markets',
   relay: 'wss://relay-testnet.bao.markets',
   marketNetwork: 'testnet',

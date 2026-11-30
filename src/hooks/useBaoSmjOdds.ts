@@ -1,5 +1,6 @@
 import { useQueries } from '@tanstack/react-query';
-import { baoPublicApiBase } from '@/lib/baoMarketApi';
+import { baoApiFetch } from '@/lib/baoMarketApi';
+import { baoMarketNetwork } from '@/lib/baoRelayMarkets';
 
 interface SmjOption {
   id: string;
@@ -80,8 +81,15 @@ export function buildSmjLiveMarket(
  */
 async function fetchSmjOdds(marketId: string, signal?: AbortSignal): Promise<SmjLiveMarket | null> {
   const encodedId = encodeURIComponent(marketId);
-  const res = await fetch(`${baoPublicApiBase()}/smj/${encodedId}`, { signal });
-  if (!res.ok) return null;
+  // baoApiFetch selects the active network's base (local proxy in dev) and
+  // applies the API circuit breaker — a direct public-base fetch is
+  // CORS-blocked on local origins and tripped the breaker's failure count.
+  let res: Response;
+  try {
+    res = await baoApiFetch(`/smj/${encodedId}`, signal);
+  } catch {
+    return null;
+  }
   const json = (await res.json()) as SmjDetailResponse;
   const options = json?.data?.options;
   if (!Array.isArray(options)) return null;
@@ -89,8 +97,12 @@ async function fetchSmjOdds(marketId: string, signal?: AbortSignal): Promise<Smj
   const live = buildSmjLiveMarket(options);
   if (live) return live;
 
-  const historyRes = await fetch(`${baoPublicApiBase()}/smj/${encodedId}/history`, { signal });
-  if (!historyRes.ok) return null;
+  let historyRes: Response;
+  try {
+    historyRes = await baoApiFetch(`/smj/${encodedId}/history`, signal);
+  } catch {
+    return null;
+  }
   const history = (await historyRes.json()) as SmjHistoryResponse;
   return buildSmjLiveMarket(options, Array.isArray(history.data?.bets) ? history.data.bets : []);
 }
@@ -104,7 +116,7 @@ async function fetchSmjOdds(marketId: string, signal?: AbortSignal): Promise<Smj
 export function useBaoSmjOdds(marketIds: string[]): Record<string, SmjLiveMarket> {
   const results = useQueries({
     queries: marketIds.map((id) => ({
-      queryKey: ['bao-smj-odds', id],
+      queryKey: ['bao-smj-odds', baoMarketNetwork(), id],
       queryFn: ({ signal }) => fetchSmjOdds(id, signal),
       staleTime: 30_000,
       retry: 1,

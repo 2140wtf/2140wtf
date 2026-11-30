@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { PricePoint } from '@/hooks/useBaoMarketPriceHistory';
-
-const SMJ_API_BASE = 'https://relay.bao.network/bao-api/v1';
+import { baoApiFetch } from '@/lib/baoMarketApi';
+import { baoMarketNetwork } from '@/lib/baoRelayMarkets';
 
 interface SmjBet {
   outcome_id: string;
@@ -23,16 +23,19 @@ interface SmjHistoryResponse {
  */
 export function useBaoSmjHistory(marketId: string | undefined, outcomeLabels: string[]) {
   return useQuery<Record<string, PricePoint[]>>({
-    queryKey: ['bao-smj-history', marketId, outcomeLabels.join(',')],
+    queryKey: ['bao-smj-history', baoMarketNetwork(), marketId, outcomeLabels.join(',')],
     enabled: !!marketId,
     staleTime: 30_000,
     retry: 1,
     queryFn: async ({ signal }) => {
-      const res = await fetch(
-        `${SMJ_API_BASE}/smj/${encodeURIComponent(marketId!)}/history`,
-        { signal },
-      );
-      if (!res.ok) return {};
+      // Network-aware: the old hardcoded demo base fed demo bets into testnet
+      // charts. baoApiFetch also applies the API circuit breaker and local proxy.
+      let res: Response;
+      try {
+        res = await baoApiFetch(`/smj/${encodeURIComponent(marketId!)}/history`, signal);
+      } catch {
+        return {};
+      }
       const json = (await res.json()) as SmjHistoryResponse;
       const bets = json?.data?.bets ?? [];
 

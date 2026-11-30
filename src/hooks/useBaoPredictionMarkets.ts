@@ -211,33 +211,43 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
       const events = pending.splice(0, pending.length);
       const queryKey = getQueryKey(category, status, source);
 
-      queryClient.setQueryData<BaoMarket[]>(queryKey, (old = []) => {
-        const seenEventIds = new Set<string>();
-        const byMarket = new Map<string, BaoMarket>();
-        for (const m of old) byMarket.set(`${m.creatorPubkey}:${m.marketId}`, m);
+      // The query data is an envelope, not a bare array. Writing an array here
+      // made `data?.markets` undefined and silently blanked the grid whenever
+      // a live market event arrived in Relay/Both source modes.
+      queryClient.setQueryData<{ markets: BaoMarket[]; apiUnavailable: boolean }>(
+        queryKey,
+        (old) => {
+          const previous = old ?? { markets: [], apiUnavailable: false };
+          const seenEventIds = new Set<string>();
+          const byMarket = new Map<string, BaoMarket>();
+          for (const m of previous.markets) byMarket.set(`${m.creatorPubkey}:${m.marketId}`, m);
 
-        let changed = false;
-        for (const event of events) {
-          if (seenEventIds.has(event.id)) continue;
-          seenEventIds.add(event.id);
-          if (old.some((m) => m.rawEvent.id === event.id)) continue;
+          let changed = false;
+          for (const event of events) {
+            if (seenEventIds.has(event.id)) continue;
+            seenEventIds.add(event.id);
+            if (previous.markets.some((m) => m.rawEvent.id === event.id)) continue;
 
-          const parsed = parseBaoMarket(event);
-          if (!parsed) continue;
-          if (status === 'active' && !isMarketActive(parsed, now)) continue;
+            const parsed = parseBaoMarket(event);
+            if (!parsed) continue;
+            if (status === 'active' && !isMarketActive(parsed, now)) continue;
 
-          const key = `${parsed.creatorPubkey}:${parsed.marketId}`;
-          const existing = byMarket.get(key);
-          if (existing && existing.createdAt >= parsed.createdAt) continue;
+            const key = `${parsed.creatorPubkey}:${parsed.marketId}`;
+            const existing = byMarket.get(key);
+            if (existing && existing.createdAt >= parsed.createdAt) continue;
 
-          byMarket.set(key, parsed);
-          changed = true;
-        }
+            byMarket.set(key, parsed);
+            changed = true;
+          }
 
-        if (!changed) return old;
+          if (!changed) return old;
 
-        return Array.from(byMarket.values()).sort((a, b) => b.createdAt - a.createdAt);
-      });
+          return {
+            ...previous,
+            markets: Array.from(byMarket.values()).sort((a, b) => b.createdAt - a.createdAt),
+          };
+        },
+      );
     }
 
     function scheduleFlush() {
@@ -284,7 +294,7 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
  */
 export function useBaoMarketCategories() {
   return useQuery({
-    queryKey: ["bao-market-categories"],
+    queryKey: ["bao-market-categories", baoMarketNetwork()],
     queryFn: ({ signal }) => fetchBaoMarketCategories(signal),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,

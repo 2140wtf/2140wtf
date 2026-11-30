@@ -209,6 +209,23 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/fal-api/, ''),
         },
+        // BAO markets APIs for local dev/preview. Demo only CORS-allows
+        // `localhost` (not 127.0.0.1) and testnet allows neither local origin,
+        // so both networks are reached same-origin here. Keep the testnet
+        // prefix distinct from demo: a `/bao-api` catch-all would also swallow
+        // `/bao-api-testnet` requests.
+        '/bao-api-testnet': {
+          target: 'https://api-testnet.bao.markets',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/bao-api-testnet/, ''),
+          secure: true,
+        },
+        '/bao-api-demo': {
+          target: 'https://relay.bao.network',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/bao-api-demo/, '/bao-api'),
+          secure: true,
+        },
         // BAO Fund API. The API's CORS allowlist only trusts app.bao.network /
         // bao.fund, so the browser reaches it same-origin here; fundHttp signs
         // the NIP-98 `u` with the canonical origin (VITE_BAO_FUND_API_SIGN_ORIGIN).
@@ -263,6 +280,23 @@ export default defineConfig(({ mode }) => {
           target: 'https://fal.ai',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/fal-api/, ''),
+        },
+        // BAO markets APIs for local dev/preview. Demo only CORS-allows
+        // `localhost` (not 127.0.0.1) and testnet allows neither local origin,
+        // so both networks are reached same-origin here. Keep the testnet
+        // prefix distinct from demo: a `/bao-api` catch-all would also swallow
+        // `/bao-api-testnet` requests.
+        '/bao-api-testnet': {
+          target: 'https://api-testnet.bao.markets',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/bao-api-testnet/, ''),
+          secure: true,
+        },
+        '/bao-api-demo': {
+          target: 'https://relay.bao.network',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/bao-api-demo/, '/bao-api'),
+          secure: true,
         },
         // BAO Fund API. The API's CORS allowlist only trusts app.bao.network /
         // bao.fund, so the browser reaches it same-origin here; fundHttp signs
