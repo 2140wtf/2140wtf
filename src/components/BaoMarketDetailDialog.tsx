@@ -15,6 +15,7 @@ import { BaoMarketChart } from '@/components/BaoMarketChart';
 import { BaoExpressTrade } from '@/components/BaoExpressTrade';
 import { cn } from '@/lib/utils';
 import { openUrl } from '@/lib/downloadFile';
+import { baoMarketWebUrl, getBaoNetwork } from '@/lib/baoNetwork';
 import type { BaoMarket } from '@/lib/baoMarketParser';
 
 function formatEndDate(timestamp: number): string {
@@ -72,6 +73,7 @@ export function BaoMarketDetailDialog({
   onOpenChange,
 }: BaoMarketDetailDialogProps) {
   const [showChart, setShowChart] = useState(false);
+  const network = getBaoNetwork();
   if (!market) return null;
 
   return (
@@ -146,9 +148,7 @@ export function BaoMarketDetailDialog({
             <Button
               variant="outline"
               className="flex-1"
-              onClick={() =>
-                openUrl(`https://bao.markets/demo/market/${encodeURIComponent(market.marketId)}`)
-              }
+              onClick={() => openUrl(baoMarketWebUrl(market.marketId, network))}
             >
               bao.markets
               <ExternalLink className="size-4 ml-2" />

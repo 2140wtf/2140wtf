@@ -57,6 +57,17 @@ export function baoNetworkEndpoints(id: BaoNetworkId = getBaoNetwork()): BaoNetw
   return id === 'testnet' ? TESTNET : DEMO;
 }
 
+/**
+ * Public bao.markets page for a market on the selected deployment.
+ *
+ * Demo and Public Testnet are separate SPA namespaces; linking a testnet
+ * market to `/demo/market/...` sends the reader to a market that is not there.
+ */
+export function baoMarketWebUrl(marketId: string, id: BaoNetworkId = getBaoNetwork()): string {
+  const deployment = id === 'testnet' ? 'testnet' : 'demo';
+  return `https://bao.markets/${deployment}/market/${encodeURIComponent(marketId)}`;
+}
+
 /** Persist the choice and reload so every data path re-reads the endpoints. */
 export function setBaoNetwork(id: BaoNetworkId): void {
   try {

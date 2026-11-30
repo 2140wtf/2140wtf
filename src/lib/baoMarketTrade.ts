@@ -1,0 +1,68 @@
+import type { BaoMarket } from '@/lib/baoMarketParser';
+import type { BaoNetworkId } from '@/lib/baoNetwork';
+
+/** A payment rail the express-trade UI can offer. */
+export interface TradeRailOption {
+  /** UI id (stable in this component). */
+  id: string;
+  /** Rail value the bao.markets API expects. */
+  apiRail: string;
+  label: string;
+  hint: string;
+  /** API `payment_rails` values that map to this option. */
+  aliases: readonly string[];
+}
+
+/**
+ * UI rail -> API rail. `onchain` is only a label here: the API calls that rail
+ * `l1`, and sending `onchain` was silently refused (the wallet rail allowlist
+ * has no such value).
+ */
+export const TRADE_RAILS: readonly TradeRailOption[] = [
+  { id: 'lightning', apiRail: 'lightning', label: 'Lightning', hint: 'Instant settlement via HTLC', aliases: ['lightning', 'htlc'] },
+  { id: 'cashu', apiRail: 'cashu', label: 'Cashu', hint: 'Instant, private ecash', aliases: ['cashu', 'cashu-htlc'] },
+  { id: 'onchain', apiRail: 'l1', label: 'On-Chain', hint: 'On-chain escrow settlement', aliases: ['l1', 'l1-onchain', 'onchain'] },
+  { id: 'liquid', apiRail: 'liquid', label: 'Liquid', hint: 'Min 1,000 sats. Covenant settlement', aliases: ['liquid', 'liquid-testnet'] },
+] as const;
+
+/**
+ * Rails advertised by this market, or every supported rail when the API did
+ * not send `payment_rails` (relay-only definitions).
+ */
+export function tradeRailsForMarket(paymentRails?: string[]): TradeRailOption[] {
+  if (!paymentRails || paymentRails.length === 0) return [...TRADE_RAILS];
+  const advertised = new Set(paymentRails.map((rail) => rail.toLowerCase()));
+  const matched = TRADE_RAILS.filter((rail) => rail.aliases.some((alias) => advertised.has(alias)));
+  return matched.length > 0 ? matched : [];
+}
+
+/** First offered rail, used as the initial selection. */
+export function defaultTradeRail(rails: readonly TradeRailOption[]): string {
+  return rails[0]?.id ?? '';
+}
+
+/** API rail value for a UI selection. */
+export function apiTradeRail(id: string): string | undefined {
+  return TRADE_RAILS.find((rail) => rail.id === id)?.apiRail;
+}
+
+/**
+ * Why express trade cannot run in this client, or `null` when it can.
+ *
+ * Public Testnet is non-custodial: a winning order must be bound to an
+ * on-chain lane (a confirmed funding txid plus, on Liquid, the covenant
+ * deposit address). This client has no funding step, so a one-click trade
+ * would only fail. DLC / bilateral markets are not AMM or SMJ pools at all.
+ */
+export function expressTradeBlock(
+  market: Pick<BaoMarket, 'poolModel'>,
+  network: BaoNetworkId,
+): string | null {
+  if (market.poolModel === 'dlc' || market.poolModel === 'bilateral') {
+    return 'This market settles on-chain (DLC or bilateral), not through an AMM or parimutuel pool. Trade it on bao.markets.';
+  }
+  if (network === 'testnet') {
+    return 'Public Testnet trades are funded on-chain first; this client has no deposit step. Trade it on bao.markets.';
+  }
+  return null;
+}
