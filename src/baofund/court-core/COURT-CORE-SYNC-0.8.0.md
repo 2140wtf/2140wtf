@@ -1951,3 +1951,29 @@ exactly `helpers/keys.ts` and `adversarialNostr.test.ts` (plus this document).
   | 5 skipped (472); 5,629 passed | 14 skipped (5,643)**.
 - `npx tsc --noEmit --incremental false` -> exit 0
 - `npx vite build -l error` -> exit 0
+
+---
+
+# court-core vendor sync — bao-court v0.18.1 (8e8c4b0)
+
+Bumped the npm dep `@bao/court` `#v0.17.2` → `#v0.18.1` and synced the code
+delta (v0.17.2 → v0.18.1), which is small: the rest of that range is docs, the
+court site and its scripts, none of which the client mirrors.
+
+**New module (copied in clean, dash-normalised):**
+- `courtAudit.ts` — signed, hash-chained Court audit events (kind 39009,
+  `appendCourtAuditEvent`, `verifyCourtAuditEvent`, `localCourtAuditSigner`,
+  chain-id derivation). Pure: storage and signer are injected.
+
+**Updated files:**
+- `index.ts` — re-exports `courtAudit`.
+
+**New tests vendored:** `__tests__/courtAudit.test.ts`.
+
+**Client-local adaptations applied:** ASCII dash normalisation only (as
+documented for every previous sync). No other divergences.
+
+## Verified
+
+- `npx vitest run src/baofund/court-core` → 57 files / 1,355 passed, 7 skipped
+- `npx tsc --noEmit` → exit 0
