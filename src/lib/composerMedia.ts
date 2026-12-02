@@ -58,12 +58,25 @@ export function attachmentsOutsideBody<T extends ComposerMediaLike>(
  */
 export function removeMediaUrlFromContent(content: string, url: string): string {
   if (!url) return content;
-  const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const without = content
-    .replace(new RegExp(`${escaped}(?:[?#][^\\s]*)?`, 'g'), '')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]+\n/g, '\n');
+
+  // Plain string search — no dynamic RegExp. Drop the URL and any immediately
+  // following `#fragment` / `?query` that belongs to the same media token.
+  let without = '';
+  let rest = content;
+  let index = rest.indexOf(url);
+  while (index !== -1) {
+    without += rest.slice(0, index);
+    let after = rest.slice(index + url.length);
+    const suffix = /^[?#]\S*/.exec(after);
+    if (suffix) after = after.slice(suffix[0].length);
+    rest = after;
+    index = rest.indexOf(url);
+  }
+  without += rest;
+
   return without
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
     .split('\n')
     .filter((line, i, arr) => line.trim() !== '' || (i > 0 && i < arr.length - 1))
     .join('\n')
