@@ -38,14 +38,17 @@ export function resolveBaoApiBase(
   hostname: string | undefined,
   port: string,
 ): string {
+  // An explicit override wins everywhere (local dev, preview and deployed),
+  // including testnet — it is how a developer points the client at a private
+  // API. Previously the local-proxy/testnet branches returned first.
+  const fromEnv = (import.meta.env.VITE_BAO_FUNDRAISING_API_URL as string | undefined)?.replace(/\/+$/, '');
+  if (fromEnv) return `${fromEnv}/v1`;
+
   const endpoints = baoNetworkEndpoints(network);
   if ((hostname === 'localhost' || hostname === '127.0.0.1') && (port === '5173' || port === '3500')) {
     return endpoints.apiLocal;
   }
-  if (network === 'testnet') return endpoints.api;
-  const fromEnv = (import.meta.env.VITE_BAO_FUNDRAISING_API_URL as string | undefined)?.replace(/\/+$/, '');
-  if (fromEnv) return `${fromEnv}/v1`;
-  // Deployed demo builds used to try the same-origin /bao-api/v1 proxy first;
+  // Deployed builds used to try the same-origin /bao-api/v1 proxy first;
   // GitHub Pages has no such route, so every load paid a 404 before falling
   // back. Reads are CORS-open now, so go straight to the public host.
   return endpoints.api;
@@ -233,25 +236,35 @@ export async function baoApiFetch(path: string, signal?: AbortSignal): Promise<R
 
   const proxiedPath = `${baoPrimaryApiBase()}${path}`;
   const publicPath = `${baoPublicApiBase()}${path}`;
+  // In deployed builds both resolve to the public host; retrying the identical
+  // URL during an outage doubles load on a rate-limited API for no benefit.
+  const canFallback = proxiedPath !== publicPath;
 
   let res: Response;
   try {
-    try {
-      res = await fetch(proxiedPath, { signal });
-      const contentType = res.headers.get('content-type') ?? '';
-      if (!res.ok || !contentType.includes('application/json')) {
-        res = await fetch(publicPath, { signal });
-      }
-    } catch {
+    res = await fetch(proxiedPath, { signal });
+    const contentType = res.headers.get('content-type') ?? '';
+    if (canFallback && (!res.ok || !contentType.includes('application/json'))) {
       res = await fetch(publicPath, { signal });
     }
   } catch {
-    recordFailure();
-    throw new Error('BAO markets API unreachable');
+    if (!canFallback) {
+      recordFailure();
+      throw new Error('BAO markets API unreachable');
+    }
+    try {
+      res = await fetch(publicPath, { signal });
+    } catch {
+      recordFailure();
+      throw new Error('BAO markets API unreachable');
+    }
   }
 
   if (!res.ok) {
-    recordFailure();
+    // Expected 404s (removed market, wrong-network id) are not outages. Only
+    // 5xx should open the breaker; otherwise three normal misses blank every
+    // BAO surface for 60s.
+    if (res.status >= 500) recordFailure();
     throw new Error(`BAO markets API returned ${res.status}`);
   }
 
@@ -263,10 +276,11 @@ export async function baoApiFetch(path: string, signal?: AbortSignal): Promise<R
  * Fetch a path from BOTH the primary and public bases in parallel (when they
  * differ), returning every ok+JSON response. Used for collection endpoints
  * where a separately configured primary API and the public API hold different
- * rows (e.g. a local dev DB with e2e test markets). A local Vite proxy points
- * at the same upstream as the public base, so it is fetched once only — that
- * avoids duplicate requests and CORS errors from hosts that don't allow local
- * origins.
+ * rows (e.g. a local dev DB with e2e test markets).
+ *
+ * The public URL is always a fallback: if the app is served on a local origin
+ * by anything that is not Vite, `/bao-api-demo/*` answers HTML/404 and the
+ * catalogue must still come from the public host.
  */
 export async function baoApiFetchAll(path: string, signal?: AbortSignal): Promise<Response[]> {
   if (isCircuitOpen()) return [];
@@ -274,27 +288,27 @@ export async function baoApiFetchAll(path: string, signal?: AbortSignal): Promis
   const primary = `${baoPrimaryApiBase()}${path}`;
   const publicUrl = `${baoPublicApiBase()}${path}`;
 
-  const tryFetch = async (url: string): Promise<Response | null> => {
+  const tryFetch = async (url: string): Promise<{ res: Response | null; networkError: boolean }> => {
     try {
       const res = await fetch(url, { signal });
       const contentType = res.headers.get('content-type') ?? '';
-      return res.ok && contentType.includes('application/json') ? res : null;
+      return { res: res.ok && contentType.includes('application/json') ? res : null, networkError: false };
     } catch {
-      return null;
+      return { res: null, networkError: true };
     }
   };
 
-  const isLocalProxy = primary.startsWith('/bao-api-demo/') || primary.startsWith('/bao-api-testnet/');
-  const urls = isLocalProxy || primary === publicUrl ? [primary] : [primary, publicUrl];
-  const results = await Promise.all(urls.map(tryFetch));
-  const okResults = results.filter((r): r is Response => r !== null);
+  const urls = primary === publicUrl ? [primary] : [primary, publicUrl];
+  const attempts = await Promise.all(urls.map(tryFetch));
+  const okResults = attempts.map((a) => a.res).filter((r): r is Response => r !== null);
 
   // Collection fetches are tolerant-by-design (empty array), but the breaker
-  // still needs to see failures so it can halt the flood on an outage.
-  if (okResults.length === 0) {
-    recordFailure();
-  } else {
+  // still needs to see real outages. A 404/HTML answer is a routing miss, not
+  // an outage, and must not open the breaker.
+  if (okResults.length > 0) {
     recordSuccess();
+  } else if (attempts.some((a) => a.networkError)) {
+    recordFailure();
   }
 
   return okResults;

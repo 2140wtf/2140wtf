@@ -26,6 +26,11 @@ afterEach(() => {
   } catch {
     // ignore
   }
+  try {
+    window.history.replaceState(null, '', '/');
+  } catch {
+    // ignore
+  }
 });
 
 describe('fundNetworkStore', () => {
@@ -36,6 +41,20 @@ describe('fundNetworkStore', () => {
   it('uses the build-time env as the default', () => {
     vi.stubEnv('VITE_BAO_FUND_NETWORK', 'demo');
     expect(getFundNetwork()).toBe('demo');
+  });
+
+  it('an explicit ?network= wins over storage and env (testnet route)', () => {
+    window.history.replaceState(null, '', '/testnet/bao/fund?network=demo');
+    localStorage.setItem('bao.fund.network', 'testnet');
+    vi.stubEnv('VITE_BAO_FUND_NETWORK', 'testnet');
+    expect(getFundNetwork()).toBe('demo');
+  });
+
+  it('setFundNetwork mirrors the choice into ?network=', () => {
+    window.history.replaceState(null, '', '/bao/fund');
+    setFundNetwork('testnet');
+    expect(new URL(window.location.href).searchParams.get('network')).toBe('testnet');
+    expect(getFundNetwork()).toBe('testnet');
   });
 
   it('a runtime choice wins over the env and persists', () => {

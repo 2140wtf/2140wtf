@@ -50,9 +50,31 @@ function railSats(rail: RailPayload | undefined): number {
   return Number.isFinite(sats) && sats > 0 ? Math.floor(sats) : 0;
 }
 
-/** Fetch the caller's per-rail balances from the bao.markets API. */
-export async function fetchBaoWalletBalances(signer: BaoApiSigner): Promise<BaoWalletBalances> {
-  const url = `${baoApiBase()}/v1/wallet/balance`;
+/**
+ * A 200 HTML response (SPA fallback, proxy miss) used to parse as `{}` and
+ * render a zero balance. Fail loudly instead so the UI can say the API did not
+ * answer rather than showing an empty wallet.
+ */
+function assertJsonResponse(res: Response, label: string): void {
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      `${label} returned ${res.status} ${contentType || 'without a content type'}; expected JSON (check CORS/proxy)`,
+    );
+  }
+}
+
+/**
+ * Fetch the caller's per-rail balances from the bao.markets API.
+ *
+ * The custodial demo ledger is demo-only; selecting Testnet in markets must not
+ * silently repoint this read at the testnet API.
+ */
+export async function fetchBaoWalletBalances(
+  signer: BaoApiSigner,
+  network: import('@/lib/baoNetwork').BaoNetworkId = 'demo',
+): Promise<BaoWalletBalances> {
+  const url = `${baoApiBase(network)}/v1/wallet/balance`;
   const res = await fetch(url, {
     method: 'GET',
     headers: { Authorization: await baoNip98Header(signer, url, 'GET') },
@@ -61,6 +83,7 @@ export async function fetchBaoWalletBalances(signer: BaoApiSigner): Promise<BaoW
     // UI degrades to local balances instead of stalling the whole wallet.
     signal: AbortSignal.timeout(30_000),
   });
+  assertJsonResponse(res, 'BAO wallet balance API');
   const json = (await res.json().catch(() => ({}))) as BalanceEnvelope;
   if (!res.ok) {
     throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
@@ -134,7 +157,8 @@ export function isSendRouteMissing(e: unknown): boolean {
  * The API binds the NIP-98 auth to the exact body via the payload hash.
  */
 export async function sendDemoSats(signer: BaoApiSigner, input: BaoSendInput): Promise<BaoSendResult> {
-  const url = `${baoApiBase()}/v1/wallet/send`;
+  // Demo sats are the demo ledger's currency; never follow the markets network.
+  const url = `${baoApiBase('demo')}/v1/wallet/send`;
   const body = JSON.stringify({
     rail: input.rail,
     amount_sats: input.amountSats,
@@ -428,6 +452,7 @@ export async function fetchBaoPositions(signer: BaoApiSigner): Promise<BaoPositi
     method: 'GET',
     headers: { Authorization: await baoNip98Header(signer, url, 'GET') },
   });
+  assertJsonResponse(res, 'BAO positions API');
   const json = (await res.json().catch(() => ({}))) as PositionsEnvelope & { error?: { message?: string } };
   if (!res.ok) {
     throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
@@ -447,10 +472,11 @@ export async function fetchBaoSmjPositions(signer: BaoApiSigner): Promise<BaoSmj
     method: 'GET',
     headers: { Authorization: await baoNip98Header(signer, url, 'GET') },
   });
+  // Older API deployments don't have this route yet — treat as no SMJ positions.
+  if (res.status === 404) return [];
+  assertJsonResponse(res, 'BAO SMJ positions API');
   const json = (await res.json().catch(() => ({}))) as { data?: { positions?: BaoSmjPosition[] }; error?: { message?: string } };
   if (!res.ok) {
-    // Older API deployments don't have this route yet — treat as no SMJ positions.
-    if (res.status === 404) return [];
     throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
   }
   return json?.data?.positions ?? [];

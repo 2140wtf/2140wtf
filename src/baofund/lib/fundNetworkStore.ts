@@ -21,8 +21,20 @@ function envDefault(): FundNetwork {
   return raw === 'demo' ? 'demo' : 'testnet';
 }
 
-/** The active universe: an explicit runtime choice wins over the env default. */
+/**
+ * The active universe. An explicit `?network=` wins (the `/testnet/bao/fund`
+ * route carries it), then a runtime choice, then the env default. Without the
+ * query check the testnet-named route served the demo fund universe.
+ */
 export function getFundNetwork(): FundNetwork {
+  try {
+    if (typeof window !== 'undefined') {
+      const fromQuery = new URLSearchParams(window.location.search).get('network');
+      if (fromQuery === 'demo' || fromQuery === 'testnet') return fromQuery;
+    }
+  } catch {
+    // No window/location: fall through.
+  }
   try {
     const stored = globalThis.localStorage?.getItem(STORAGE_KEY);
     if (stored === 'demo' || stored === 'testnet') return stored;
@@ -38,6 +50,15 @@ export function setFundNetwork(network: FundNetwork): void {
   } catch {
     // Private mode: the choice just does not survive a reload.
   }
+  try {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('network', network);
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  } catch {
+    // No history/location: storage still carries the choice.
+  }
   for (const listener of listeners) listener();
 }
 
@@ -52,6 +73,15 @@ export function subscribeFundNetwork(listener: () => void): () => void {
 export function resetFundNetwork(): void {
   try {
     globalThis.localStorage?.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('network');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
   } catch {
     // ignore
   }

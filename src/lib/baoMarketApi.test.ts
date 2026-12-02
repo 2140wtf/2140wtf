@@ -227,6 +227,23 @@ describe('BAO markets API circuit breaker', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('does not trip on expected 404s', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: 'MARKET_NOT_FOUND' } }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+
+    await expect(baoApiFetch('/markets/missing-1')).rejects.toThrow(/returned 404/);
+    await expect(baoApiFetch('/markets/missing-2')).rejects.toThrow(/returned 404/);
+    await expect(baoApiFetch('/markets/missing-3')).rejects.toThrow(/returned 404/);
+
+    // Circuit stays closed — the next call still hits the network and returns
+    // the real 404 instead of "temporarily unavailable".
+    await expect(baoApiFetch('/markets/missing-4')).rejects.toThrow(/returned 404/);
+  });
+
   it('a success resets the failure streak before it trips', async () => {
     let fail = true;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {

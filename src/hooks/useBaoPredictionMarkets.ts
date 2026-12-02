@@ -184,6 +184,9 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
 
   // Live subscription: keep a persistent REQ open so new/updated markets flow in.
   // Batch incoming events to avoid re-rendering the grid on every single event.
+  // Read the network once per effect run: a Back/Forward `?network=` change must
+  // reconnect and stop writing the old relay's events into the new query key.
+  const network = baoMarketNetwork();
   useEffect(() => {
     if (source === "api") return;
     const relay = new NRelay1(baoMarketsRelay());
@@ -192,7 +195,7 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
     const since = Math.floor(Date.now() / 1000);
     const filter: NostrFilter = {
       kinds: [BAO_MARKET_KIND],
-      "#n": [baoMarketNetwork()],
+      "#n": [network],
       limit: QUERY_LIMIT,
       since,
     };
@@ -278,7 +281,7 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
       if (flushTimer) clearTimeout(flushTimer);
       relay.close().catch(() => {});
     };
-  }, [category, status, source, queryClient]);
+  }, [category, status, source, network, queryClient]);
 
   const { data, ...rest } = query;
   return {

@@ -11,11 +11,13 @@ import { fetchBaoWalletBalances, type BaoWalletBalances } from '@/lib/baoWalletA
  * wallet, so this is the only way the client can show them. Auth is NIP-98
  * (sign-only) — works with nsec, NIP-07 and NIP-46 bunker logins alike.
  */
-export function useBaoWalletBalances() {
+export function useBaoWalletBalances(
+  network: import('@/lib/baoNetwork').BaoNetworkId = 'demo',
+) {
   const { user } = useCurrentUser();
 
   const { refetch, ...query } = useQuery<BaoWalletBalances>({
-    queryKey: ['bao-wallet-balances', user?.pubkey],
+    queryKey: ['bao-wallet-balances', network, user?.pubkey],
     enabled: !!user,
     staleTime: 15_000,
     // Fetch immediately when the BAO tab mounts. The scheduled refreshes below
@@ -27,7 +29,7 @@ export function useBaoWalletBalances() {
     // A scheduled/manual refresh is already available. Retrying here can
     // prompt remote signers twice and cannot repair a rejected authorization.
     retry: false,
-    queryFn: () => fetchBaoWalletBalances(user!.signer),
+    queryFn: () => fetchBaoWalletBalances(user!.signer, network),
   });
 
   useEffect(() => {
