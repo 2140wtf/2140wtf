@@ -12,7 +12,6 @@ import {
   Users,
 } from "lucide-react";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
-import { useLocation } from "react-router-dom";
 import { saveNsec } from "@/lib/credentialManager";
 import { openUrl } from "@/lib/downloadFile";
 import { fetchFreshEvent } from "@/lib/fetchFreshEvent";
@@ -74,7 +73,6 @@ export function InitialSyncGate({ children }: InitialSyncGateProps) {
   const { user } = useCurrentUser();
   const { phase, markComplete, skipSync } = useInitialSync();
   const { isLoading: settingsLoading } = useEncryptedSettings();
-  const location = useLocation();
   const { config } = useAppContext();
   const [preloadApp, setPreloadApp] = useState(false);
   const [signupActive, setSignupActive] = useState(false);
