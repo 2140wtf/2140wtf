@@ -40,6 +40,7 @@ import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/canZap';
 import { notificationSuccess } from '@/lib/haptics';
 import { extractVideoUrls, extractAudioUrls, IMETA_MEDIA_URL_REGEX, IMETA_MEDIA_URL_TEST_REGEX, mimeFromExt } from '@/lib/mediaUrls';
+import { attachmentsOutsideBody } from '@/lib/composerMedia';
 
 /** Lazy-loaded EmojiPicker — keeps emoji-mart + its data out of the main bundle. */
 const LazyEmojiPicker = lazy(() => import('@/components/EmojiPicker').then(m => ({ default: m.EmojiPicker })));
@@ -1386,11 +1387,10 @@ export function ComposeBox({
           mockEvent && (
             <div className="pt-2.5 pb-2 min-h-[100px]">
               <div className="text-lg opacity-85">
-                <NoteContent
-                  event={mockEvent}
-                  className="text-foreground"
-                  disableMediaEmbeds={composerAttachments.some((a) => a.kind === 'video' || a.kind === 'audio')}
-                />
+                {/* Media renders inline at its position in the body. Uploaded
+                    files are inserted as URLs, so this is what makes a video
+                    URL above the text preview above it. */}
+                <NoteContent event={mockEvent} className="text-foreground" />
               </div>
             </div>
           )
@@ -1399,7 +1399,10 @@ export function ComposeBox({
         {composerAttachments.length > 0 && (
           <div>
             {(previewMode
-              ? composerAttachments.filter((a) => a.kind === 'video' || a.kind === 'audio')
+              // Ready media is rendered inline by NoteContent at the URL's
+              // position. Only attachments not represented in the body (still
+              // uploading, failed, or URL removed) need a standalone preview.
+              ? attachmentsOutsideBody(content, composerAttachments)
               : composerAttachments
             ).map((att) => (
               <ComposerAttachmentPreview

@@ -1,8 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { TestApp } from '@/test/TestApp';
 import { NoteContent } from './NoteContent';
 import type { NostrEvent } from '@nostrify/nostrify';
+
+// VideoPlayer needs AudioPlayerProvider; the ordering contract under test is
+// NoteContent's, so render a lightweight stand-in at the media token position.
+vi.mock('./VideoPlayer', () => ({
+  VideoPlayer: ({ src }: { src: string }) => (
+    <div data-testid="video-player" data-src={src} />
+  ),
+}));
 
 describe('NoteContent', () => {
   it('linkifies URLs in kind 1 events', async () => {
@@ -162,5 +170,33 @@ describe('NoteContent', () => {
     const linkText = mention.textContent;
     expect(linkText).not.toMatch(/^@npub1/); // Should not be a truncated npub
     expect(linkText).toEqual("@Anonymous");
+  });
+
+  it('renders a media URL in its source position, before following text', async () => {
+    const videoUrl =
+      'https://blossom.primal.net/a2116176b4c76ee170df019aeeacd706ec736eb833641fe980d63e9b7403689f.mp4';
+    const event: NostrEvent = {
+      id: 'test-media-order',
+      pubkey: 'test-pubkey',
+      created_at: Math.floor(Date.now() / 1000),
+      kind: 1,
+      tags: [],
+      content: `${videoUrl}\n\nMory Kante - Yeke Yeke`,
+      sig: 'test-sig',
+    };
+
+    render(
+      <TestApp>
+        <NoteContent event={event} />
+      </TestApp>
+    );
+
+    const text = await screen.findByText(/Mory Kante/);
+    const video = screen.getByTestId('video-player');
+    expect(video).toHaveAttribute('data-src', videoUrl);
+    // A media URL above the text must render above it, not be moved to the end.
+    expect(
+      video.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
