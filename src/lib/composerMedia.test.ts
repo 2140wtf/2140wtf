@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   attachmentRendersInline,
   attachmentsOutsideBody,
+  removeMediaUrlFromContent,
   type ComposerMediaLike,
 } from './composerMedia';
 
@@ -33,6 +34,13 @@ describe('composer media placement', () => {
     expect(attachmentRendersInline('https://example.com/watch', att({ remoteUrl: 'https://example.com/watch' }))).toBe(false);
   });
 
+  it('recognizes the full video extension set (m4v/av1) as inline', () => {
+    for (const ext of ['m4v', 'av1']) {
+      const url = `https://blossom.primal.net/clip.${ext}`;
+      expect(attachmentRendersInline(`watch ${url}`, att({ remoteUrl: url }))).toBe(true);
+    }
+  });
+
   it('treats a ready image URL in the body as inline', () => {
     expect(attachmentRendersInline(`pic ${IMAGE}`, att({ kind: 'image', remoteUrl: IMAGE }))).toBe(true);
   });
@@ -40,5 +48,24 @@ describe('composer media placement', () => {
   it('never treats files as inline', () => {
     const file = 'https://blossom.primal.net/doc.pdf';
     expect(attachmentRendersInline(`see ${file}`, att({ kind: 'file', remoteUrl: file }))).toBe(false);
+  });
+});
+
+describe('removeMediaUrlFromContent', () => {
+  it('drops a standalone URL line and its blank separator', () => {
+    expect(removeMediaUrlFromContent(`${VIDEO}\n\nMory Kante`, VIDEO)).toBe('Mory Kante');
+  });
+
+  it('removes a URL that shares a line with text', () => {
+    expect(removeMediaUrlFromContent(`watch ${VIDEO} now`, VIDEO)).toBe('watch now');
+  });
+
+  it('removes the fragment/query variant the attachment URL prefixes', () => {
+    expect(removeMediaUrlFromContent(`watch ${VIDEO}#t=10 now`, VIDEO)).toBe('watch now');
+  });
+
+  it('leaves other media alone', () => {
+    const other = 'https://blossom.primal.net/other.mp4';
+    expect(removeMediaUrlFromContent(`${VIDEO}\n${other}`, VIDEO)).toBe(other);
   });
 });

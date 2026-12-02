@@ -2,7 +2,7 @@
 export const IMAGE_EXTS = 'jpg|jpeg|png|gif|webp|svg|avif';
 
 /** Video extensions rendered as players. */
-export const VIDEO_EXTS = 'mp4|webm|mov|qt|avi|mkv|flv';
+export const VIDEO_EXTS = 'mp4|webm|mov|qt|avi|mkv|flv|m4v|av1';
 
 /** Audio extensions rendered as players. */
 export const AUDIO_EXTS = 'mp3|wav|ogg|flac|m4a|aac|opus';
@@ -33,6 +33,16 @@ export const EMBED_MEDIA_URL_REGEX = new RegExp(
   `https?:\\/\\/[^\\s]+\\.(${VIDEO_EXTS}|${AUDIO_EXTS})(\\?[^\\s]*)?`,
   'i',
 );
+
+/**
+ * Drop a `#fragment` / `?query` before media-extension matching. The tokenizer
+ * keeps `#t=` for playback, but the extension regexes do not accept a suffix;
+ * testing the raw URL classified `clip.mp4#t=10` as a plain link.
+ */
+export function stripMediaUrlSuffix(url: string): string {
+  const cut = url.search(/[?#]/);
+  return cut === -1 ? url : url.slice(0, cut);
+}
 
 /** Matches all NIP-92 media URLs for imeta tag generation (images + video + audio). */
 export const IMETA_MEDIA_URL_REGEX = new RegExp(

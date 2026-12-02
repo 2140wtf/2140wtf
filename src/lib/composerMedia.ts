@@ -10,7 +10,7 @@
  * composer only draws a standalone local preview for the ones that are not
  * (still uploading, failed, or the URL was removed from the text).
  */
-import { EMBED_MEDIA_URL_REGEX, IMAGE_URL_REGEX } from '@/lib/mediaUrls';
+import { EMBED_MEDIA_URL_REGEX, IMAGE_URL_REGEX, stripMediaUrlSuffix } from '@/lib/mediaUrls';
 
 export type ComposerMediaKind = 'image' | 'video' | 'audio' | 'file';
 
@@ -32,9 +32,9 @@ export function attachmentRendersInline(
   const url = attachment.remoteUrl;
   if (!url || !content.includes(url)) return false;
 
-  if (attachment.kind === 'image') return IMAGE_URL_REGEX.test(url);
+  if (attachment.kind === 'image') return IMAGE_URL_REGEX.test(stripMediaUrlSuffix(url));
   if (attachment.kind === 'video' || attachment.kind === 'audio') {
-    return EMBED_MEDIA_URL_REGEX.test(url);
+    return EMBED_MEDIA_URL_REGEX.test(stripMediaUrlSuffix(url));
   }
   return false;
 }
@@ -48,4 +48,25 @@ export function attachmentsOutsideBody<T extends ComposerMediaLike>(
   attachments: readonly T[],
 ): T[] {
   return attachments.filter((attachment) => !attachmentRendersInline(content, attachment));
+}
+
+/**
+ * Remove every occurrence of an attachment URL from the body, including the
+ * `#fragment` / `?query` variants that render as the same media. Removing by
+ * whole-line equality used to leave the URL (and the published media) behind
+ * when it shared a line with text or carried `#t=`.
+ */
+export function removeMediaUrlFromContent(content: string, url: string): string {
+  if (!url) return content;
+  const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const without = content
+    .replace(new RegExp(`${escaped}(?:[?#][^\\s]*)?`, 'g'), '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+\n/g, '\n');
+  return without
+    .split('\n')
+    .filter((line, i, arr) => line.trim() !== '' || (i > 0 && i < arr.length - 1))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
