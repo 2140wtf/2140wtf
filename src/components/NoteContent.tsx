@@ -20,7 +20,7 @@ import { buildEmojiMap } from '@/lib/customEmoji';
 import { useCustomEmojis } from '@/hooks/useCustomEmojis';
 import { useBlossomFallback } from '@/hooks/useBlossomFallback';
 import { COUNTRIES } from '@/lib/countries';
-import { IMAGE_URL_REGEX, EMBED_MEDIA_URL_REGEX } from '@/lib/mediaUrls';
+import { IMAGE_URL_REGEX, EMBED_MEDIA_URL_REGEX, stripMediaUrlSuffix } from '@/lib/mediaUrls';
 import { parseImetaMap } from '@/lib/imeta';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
 import { HASHTAG_PATTERN } from '@/lib/hashtag';
@@ -254,6 +254,11 @@ function linkifyFlags(nodes: ReactNode[]): ReactNode[] {
   return result;
 }
 
+/** Compare a body media URL with its imeta declaration, ignoring `#t=`/query. */
+function mediaUrlKey(url: string): string {
+  return stripMediaUrlSuffix(url);
+}
+
 /** A parsed token from note content. */
 type ContentToken =
   | { type: 'text'; value: string }
@@ -396,7 +401,7 @@ export function NoteContent({
         }
 
         // Image URLs → render inline at their position in the text
-        if (IMAGE_URL_REGEX.test(url)) {
+        if (IMAGE_URL_REGEX.test(stripMediaUrlSuffix(url))) {
           if (result.length > 0) {
             const prev = result[result.length - 1];
             if (prev.type === 'text') {
@@ -415,7 +420,7 @@ export function NoteContent({
         }
 
         // Non-image media URLs (video or audio) — render inline at their position.
-        if (EMBED_MEDIA_URL_REGEX.test(url)) {
+        if (EMBED_MEDIA_URL_REGEX.test(stripMediaUrlSuffix(url))) {
           if (result.length > 0) {
             const prev = result[result.length - 1];
             if (prev.type === 'text') {
@@ -531,9 +536,22 @@ export function NoteContent({
     // imeta tags for different purposes.
     const TEXT_NOTE_KINDS = new Set([1, 11, 1111, 1068, 6969]);
     if (TEXT_NOTE_KINDS.has(event.kind)) {
-      const contentMediaUrls = new Set(
-        result.filter((t): t is { type: 'media-embed'; url: string } => t.type === 'media-embed').map((t) => t.url),
-      );
+      // Any URL already in the body counts as represented — a media URL with
+      // `#t=`/`?v=` keeps its suffix in the content token while imeta strips
+      // it, and an extension-less URL is tokenized as a link. Comparing only
+      // media-embed tokens by exact string rendered those twice (player + card
+      // or two players).
+      const contentUrls = new Set<string>();
+      for (const token of result) {
+        if (
+          token.type === 'image-embed' ||
+          token.type === 'media-embed' ||
+          token.type === 'link-embed' ||
+          token.type === 'inline-link'
+        ) {
+          contentUrls.add(mediaUrlKey(token.url));
+        }
+      }
       for (const tag of event.tags) {
         if (tag[0] !== 'imeta') continue;
         let rawUrl: string | undefined;
@@ -546,7 +564,7 @@ export function NoteContent({
           else if (key === 'm') mime = tag[j].slice(sp + 1);
         }
         const url = sanitizeUrl(rawUrl);
-        if (!url || contentMediaUrls.has(url)) continue;
+        if (!url || contentUrls.has(mediaUrlKey(url))) continue;
         const isEmbeddableMedia = mime?.startsWith('audio/') || mime?.startsWith('video/');
         if (isEmbeddableMedia) {
           result.push({ type: 'media-embed', url });
@@ -696,12 +714,15 @@ export function NoteContent({
           case 'text':
             return <span key={i}>{linkifyFlags(maybeMark(emojify(token.value, emojiMap, isEmojiOnly ? 'inline h-12 w-12 object-contain align-text-bottom' : undefined), highlightText))}</span>;
           case 'image-embed': {
-            if (disableEmbeds || disableMediaEmbeds) {
-              // In preview contexts (triple-dot menu, quote cards) media is
-              // rendered elsewhere or omitted. Render nothing — surrounding
-              // text whitespace is already collapsed during tokenization, so
-              // emitting a newline here only adds a redundant blank line.
-              return null;
+            // Tokenization strips the spaces around a media URL, so dropping
+            // the token outright glued the neighbouring words together
+            // ("my cat" + "is cute" -> "my catis cute"). Keep a separator, and
+            // preserve the URL as a link when embeds are disabled.
+            if (disableEmbeds) {
+              return <span key={i}> <PlainLinkFallback url={token.url} /> </span>;
+            }
+            if (disableMediaEmbeds) {
+              return <span key={i}>{' '}</span>;
             }
             const imgIndex = tokenImageIndex.get(i) ?? 0;
             return (
@@ -713,8 +734,17 @@ export function NoteContent({
             );
           }
           case 'image-gallery': {
-            if (disableEmbeds || disableMediaEmbeds) {
-              return null;
+            if (disableEmbeds) {
+              return (
+                <span key={i}>
+                  {' '}
+                  {token.urls.map((url) => <PlainLinkFallback key={url} url={url} />)}
+                  {' '}
+                </span>
+              );
+            }
+            if (disableMediaEmbeds) {
+              return <span key={i}>{' '}</span>;
             }
             const galleryStartIndex = tokenImageIndex.get(i) ?? 0;
             const galleryLightboxIndex =
@@ -748,8 +778,11 @@ export function NoteContent({
             }
             return <LinkEmbed key={i} url={token.url} compact hideImage={hideEmbedImages} className="my-1" />;
           case 'media-embed': {
-            if (disableEmbeds || disableMediaEmbeds) {
-              return null;
+            if (disableEmbeds) {
+              return <span key={i}> <PlainLinkFallback url={token.url} /> </span>;
+            }
+            if (disableMediaEmbeds) {
+              return <span key={i}>{' '}</span>;
             }
             const imeta = imetaMap.get(token.url);
             const mime = imeta?.mime ?? '';

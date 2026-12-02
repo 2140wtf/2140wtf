@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { NostrEvent } from '@nostrify/nostrify';
 
@@ -41,6 +41,13 @@ export function ReplyComposeModal({ event, quotedEvent, open, onOpenChange, onSu
   const [previewMode, setPreviewMode] = useState(false);
   const [hasPreviewableContent, setHasPreviewableContent] = useState(false);
   const [portalContainer, setPortalContainer] = useState<HTMLElement | undefined>(undefined);
+
+  // Reply modals on cards stay mounted while closed (their `previewMode` state
+  // survived). Reopening with an empty draft then rendered the preview branch
+  // with no textarea and no Edit toggle — a permanently stuck compose box.
+  useEffect(() => {
+    if (!open) setPreviewMode(false);
+  }, [open]);
 
   const isProfileRoot = !isExternal && event instanceof Object && 'kind' in event && event.kind === 0;
   const title = titleOverride ?? (initialMode === 'poll' ? 'New poll' : isExternal ? 'New comment' : isProfileRoot ? 'Comment on profile' : isReply ? 'Reply to post' : isQuote ? 'Quote post' : 'New post');

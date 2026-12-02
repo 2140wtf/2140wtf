@@ -1,8 +1,16 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import { TestApp } from '@/test/TestApp';
 import { NoteContent } from './NoteContent';
 import type { NostrEvent } from '@nostrify/nostrify';
+
+// VideoPlayer needs AudioPlayerProvider; the ordering contract under test is
+// NoteContent's, so render a lightweight stand-in at the media token position.
+vi.mock('./VideoPlayer', () => ({
+  VideoPlayer: ({ src }: { src: string }) => (
+    <div data-testid="video-player" data-src={src} />
+  ),
+}));
 
 describe('NoteContent', () => {
   it('linkifies URLs in kind 1 events', async () => {
@@ -162,5 +170,95 @@ describe('NoteContent', () => {
     const linkText = mention.textContent;
     expect(linkText).not.toMatch(/^@npub1/); // Should not be a truncated npub
     expect(linkText).toEqual("@Anonymous");
+  });
+
+  it('renders a media URL in its source position, before following text', async () => {
+    const videoUrl =
+      'https://blossom.primal.net/a2116176b4c76ee170df019aeeacd706ec736eb833641fe980d63e9b7403689f.mp4';
+    const event: NostrEvent = {
+      id: 'test-media-order',
+      pubkey: 'test-pubkey',
+      created_at: Math.floor(Date.now() / 1000),
+      kind: 1,
+      tags: [],
+      content: `${videoUrl}\n\nMory Kante - Yeke Yeke`,
+      sig: 'test-sig',
+    };
+
+    render(
+      <TestApp>
+        <NoteContent event={event} />
+      </TestApp>
+    );
+
+    const text = await screen.findByText(/Mory Kante/);
+    const video = screen.getByTestId('video-player');
+    expect(video).toHaveAttribute('data-src', videoUrl);
+    // A media URL above the text must render above it, not be moved to the end.
+    expect(
+      video.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('keeps word spacing when media embeds are suppressed', async () => {
+    const event: NostrEvent = {
+      id: 'test-suppressed-media',
+      pubkey: 'test-pubkey',
+      created_at: Math.floor(Date.now() / 1000),
+      kind: 1,
+      tags: [],
+      content: 'my cat https://cdn.example/cat.png is cute',
+      sig: 'test-sig',
+    };
+
+    const { container } = render(
+      <TestApp>
+        <NoteContent event={event} disableMediaEmbeds />
+      </TestApp>
+    );
+
+    await waitFor(() =>
+      expect(container.textContent?.replace(/\s+/g, ' ').trim()).toBe('my cat is cute'),
+    );
+  });
+
+  it('renders one player when the body URL carries a fragment and imeta does not', async () => {
+    const event: NostrEvent = {
+      id: 'test-media-fragment',
+      pubkey: 'test-pubkey',
+      created_at: Math.floor(Date.now() / 1000),
+      kind: 1,
+      tags: [['imeta', 'url https://cdn.example/a.mp4', 'm video/mp4']],
+      content: 'https://cdn.example/a.mp4#t=10\n\nwatch this',
+      sig: 'test-sig',
+    };
+
+    render(
+      <TestApp>
+        <NoteContent event={event} />
+      </TestApp>
+    );
+
+    await waitFor(() => expect(screen.getAllByTestId('video-player')).toHaveLength(1));
+  });
+
+  it('does not duplicate an extension-less imeta URL already present as a link', async () => {
+    const event: NostrEvent = {
+      id: 'test-media-extensionless',
+      pubkey: 'test-pubkey',
+      created_at: Math.floor(Date.now() / 1000),
+      kind: 1,
+      tags: [['imeta', 'url https://cdn.example/abc123', 'm video/mp4']],
+      content: 'hi https://cdn.example/abc123',
+      sig: 'test-sig',
+    };
+
+    render(
+      <TestApp>
+        <NoteContent event={event} />
+      </TestApp>
+    );
+
+    await waitFor(() => expect(screen.queryAllByTestId('video-player')).toHaveLength(0));
   });
 });

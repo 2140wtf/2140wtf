@@ -40,6 +40,7 @@ import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/canZap';
 import { notificationSuccess } from '@/lib/haptics';
 import { extractVideoUrls, extractAudioUrls, IMETA_MEDIA_URL_REGEX, IMETA_MEDIA_URL_TEST_REGEX, mimeFromExt } from '@/lib/mediaUrls';
+import { attachmentsOutsideBody, removeMediaUrlFromContent } from '@/lib/composerMedia';
 
 /** Lazy-loaded EmojiPicker — keeps emoji-mart + its data out of the main bundle. */
 const LazyEmojiPicker = lazy(() => import('@/components/EmojiPicker').then(m => ({ default: m.EmojiPicker })));
@@ -195,8 +196,9 @@ interface ComposerAttachment {
 
 function composerAttachmentKind(file: File): ComposerAttachmentKind {
   if (file.type.startsWith('image/')) return 'image';
-  if (file.type.startsWith('video/') || isVideoFile(file)) return 'video';
+  // MIME wins: `.webm` can be audio, and `isVideoFile` matches by extension.
   if (file.type.startsWith('audio/')) return 'audio';
+  if (file.type.startsWith('video/') || isVideoFile(file)) return 'video';
   return 'file';
 }
 
@@ -338,6 +340,9 @@ export function ComposeBox({
   const [composerAttachments, setComposerAttachments] = useState<ComposerAttachment[]>([]);
   const composerAttachmentsRef = useRef<ComposerAttachment[]>([]);
   composerAttachmentsRef.current = composerAttachments;
+  /** Bumped on reset so an in-flight upload cannot write into the next draft. */
+  const composeGenerationRef = useRef(0);
+  const hasUploadingAttachments = composerAttachments.some((a) => a.status === 'uploading');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { insertAtCursor, insertEmoji: insertEmojiAtCursor } = useInsertText(textareaRef, content, setContent);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -347,6 +352,7 @@ export function ComposeBox({
   const [isPublishingVoice, setIsPublishingVoice] = useState(false);
 
   const resetComposeState = useCallback(() => {
+    composeGenerationRef.current += 1;
     setContent('');
     setCwEnabled(false);
     setCwText('');
@@ -576,6 +582,11 @@ export function ComposeBox({
     return visibleEmbeds.length > 0 || hasPreviewImages || previewVideos.length > 0 || previewAudios.length > 0 || hasMentions || hasCustomEmojis;
   }, [visibleEmbeds, hasPreviewImages, previewVideos, previewAudios, hasMentions, hasCustomEmojis]);
 
+  // A controlled preview (reply modal) can be true while the draft is empty.
+  // Falling back to the editor prevents a stuck modal with no textarea and no
+  // Edit toggle.
+  const showPreview = previewMode && hasPreviewableContent;
+
   // Notify parent of previewable content changes
   useEffect(() => {
     if (onHasPreviewableContentChange) {
@@ -665,6 +676,7 @@ export function ComposeBox({
   const handleFileUpload = useCallback(async (file: File) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const objectUrl = URL.createObjectURL(file);
+    const generation = composeGenerationRef.current;
     setComposerAttachments((prev) => [
       ...prev,
       { id, objectUrl, mime: file.type, kind: composerAttachmentKind(file), status: 'uploading' },
@@ -696,6 +708,13 @@ export function ComposeBox({
       const tags = await uploadFile(uploadableFile);
       const [[, url]] = tags;
 
+      // The composer was reset (published or cleared) while this upload was
+      // in flight. Never write the URL into the next draft.
+      if (composeGenerationRef.current !== generation) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+
       // Compute dim + blurhash and inject into NIP-94 tags.
       // Skip any the server already provided (Nostrify passes "dim" through).
       if (isImage) {
@@ -716,6 +735,10 @@ export function ComposeBox({
       );
     } catch (error) {
       console.error('Upload failed:', error);
+      if (composeGenerationRef.current !== generation) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
       setComposerAttachments((prev) =>
         prev.map((att) => (att.id === id ? { ...att, status: 'error' } : att)),
       );
@@ -739,12 +762,7 @@ export function ComposeBox({
           next.delete(remoteUrl);
           return next;
         });
-        setContent((content) =>
-          content
-            .split('\n')
-            .filter((line) => line.trim() !== remoteUrl)
-            .join('\n'),
-        );
+        setContent((content) => removeMediaUrlFromContent(content, remoteUrl));
       }
     }
     setComposerAttachments((prev) => prev.filter((att) => att.id !== id));
@@ -754,17 +772,20 @@ export function ComposeBox({
     const items = e.clipboardData?.items;
     if (!items) return;
 
-    // Check for image files in clipboard
+    // Upload every pasted image, in clipboard order. The old loop broke after
+    // the first match, silently dropping the rest.
+    const files: File[] = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (item.type.startsWith('image/')) {
-        e.preventDefault(); // Prevent default paste behavior for images
-        const file = item.getAsFile();
-        if (file) {
-          await handleFileUpload(file);
-        }
-        break;
-      }
+      if (!item.type.startsWith('image/')) continue;
+      const file = item.getAsFile();
+      if (file) files.push(file);
+    }
+    if (files.length === 0) return;
+
+    e.preventDefault(); // Prevent default paste behavior for images
+    for (const file of files) {
+      await handleFileUpload(file);
     }
   }, [handleFileUpload]);
 
@@ -912,6 +933,13 @@ export function ComposeBox({
 
   const handleSubmit = async () => {
     if (!content.trim() || !user || charCount > MAX_CHARS) return;
+    if (hasUploadingAttachments) {
+      toast({
+        title: 'Upload still in progress',
+        description: 'Wait for the attachment to finish uploading before posting.',
+      });
+      return;
+    }
     if (!isEnabled('notes')) {
       toast({
         title: 'Notes publishing disabled',
@@ -1301,7 +1329,7 @@ export function ComposeBox({
               onClick={() => setInternalPreviewMode(false)}
               className={cn(
                 "px-3.5 py-1.5 text-xs font-medium rounded-md transition-all",
-                !previewMode 
+                !showPreview 
                   ? "bg-background text-foreground shadow-sm" 
                   : "text-muted-foreground hover:text-foreground"
               )}
@@ -1312,7 +1340,7 @@ export function ComposeBox({
               onClick={() => setInternalPreviewMode(true)}
               className={cn(
                 "px-3.5 py-1.5 text-xs font-medium rounded-md transition-all",
-                previewMode 
+                showPreview 
                   ? "bg-background text-foreground shadow-sm" 
                   : "text-muted-foreground hover:text-foreground"
               )}
@@ -1342,7 +1370,7 @@ export function ComposeBox({
         <div className={cn("flex-1 min-w-0", forceExpanded && "flex flex-col min-h-0")}>
           {/* Scrollable content area (textarea, poll, CW, quoted event) */}
           <div className={cn(forceExpanded && "flex-1 min-h-0 overflow-y-auto")}>
-          {!previewMode ? (
+          {!showPreview ? (
           /* ── Edit mode — Textarea ────────────────────────────── */
           <div className="relative">
             <textarea
@@ -1386,11 +1414,10 @@ export function ComposeBox({
           mockEvent && (
             <div className="pt-2.5 pb-2 min-h-[100px]">
               <div className="text-lg opacity-85">
-                <NoteContent
-                  event={mockEvent}
-                  className="text-foreground"
-                  disableMediaEmbeds={composerAttachments.some((a) => a.kind === 'video' || a.kind === 'audio')}
-                />
+                {/* Media renders inline at its position in the body. Uploaded
+                    files are inserted as URLs, so this is what makes a video
+                    URL above the text preview above it. */}
+                <NoteContent event={mockEvent} className="text-foreground" />
               </div>
             </div>
           )
@@ -1398,8 +1425,11 @@ export function ComposeBox({
 
         {composerAttachments.length > 0 && (
           <div>
-            {(previewMode
-              ? composerAttachments.filter((a) => a.kind === 'video' || a.kind === 'audio')
+            {(showPreview
+              // Ready media is rendered inline by NoteContent at the URL's
+              // position. Only attachments not represented in the body (still
+              // uploading, failed, or URL removed) need a standalone preview.
+              ? attachmentsOutsideBody(content, composerAttachments)
               : composerAttachments
             ).map((att) => (
               <ComposerAttachmentPreview
@@ -1830,11 +1860,11 @@ export function ComposeBox({
                 ) : (
                   <Button
                     onClick={handleSubmit}
-                    disabled={!content.trim() || isPending || isCommentPending || !user || charCount > MAX_CHARS}
+                    disabled={!content.trim() || isPending || isCommentPending || !user || charCount > MAX_CHARS || hasUploadingAttachments}
                     className="rounded-full px-5 font-bold"
                     size="sm"
                   >
-                    {isPending || isCommentPending ? 'Posting...' : 'Post!'}
+                    {isPending || isCommentPending ? 'Posting...' : hasUploadingAttachments ? 'Uploading…' : 'Post!'}
                   </Button>
                 )}
               </div>
