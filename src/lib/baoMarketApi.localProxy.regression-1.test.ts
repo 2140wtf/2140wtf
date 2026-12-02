@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 /**
  * Regression: ISSUE-001/002 — in local dev/preview neither BAO API host
@@ -27,5 +31,11 @@ describe('bao markets API base selection on local origins', () => {
   it('uses the public API base for remote origins on both networks', async () => {
     expect(await resolve('demo', '2140.wtf', '443')).toBe('https://relay.bao.network/bao-api/v1');
     expect(await resolve('testnet', '2140.wtf', '443')).toBe('https://api-testnet.bao.markets/v1');
+  });
+
+  it('honours the explicit API override on every origin and network', async () => {
+    vi.stubEnv('VITE_BAO_FUNDRAISING_API_URL', 'https://custom.example/bao-api');
+    expect(await resolve('demo', 'localhost', '5173')).toBe('https://custom.example/bao-api/v1');
+    expect(await resolve('testnet', '2140.wtf', '443')).toBe('https://custom.example/bao-api/v1');
   });
 });

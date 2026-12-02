@@ -46,6 +46,17 @@ describe('fetchBaoWalletBalances', () => {
     expect(event.tags).toContainEqual(['method', 'GET']);
   });
 
+  it('rejects a 200 non-JSON response instead of reporting zero balances', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('<!doctype html><title>app</title>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      }),
+    );
+
+    await expect(fetchBaoWalletBalances(fakeSigner)).rejects.toThrow(/expected JSON/);
+  });
+
   it('parses per-rail sats from the response envelope', async () => {
     mockFetchOnce(200, {
       data: {

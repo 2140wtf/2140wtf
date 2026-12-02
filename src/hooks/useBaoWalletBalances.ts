@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { fetchBaoWalletBalances, type BaoWalletBalances } from '@/lib/baoWalletApi';
+import { baoMarketNetwork } from '@/lib/baoRelayMarkets';
 
 /**
  * The user's custodial balances on bao.markets, per rail.
@@ -15,7 +16,7 @@ export function useBaoWalletBalances() {
   const { user } = useCurrentUser();
 
   const { refetch, ...query } = useQuery<BaoWalletBalances>({
-    queryKey: ['bao-wallet-balances', user?.pubkey],
+    queryKey: ['bao-wallet-balances', baoMarketNetwork(), user?.pubkey],
     enabled: !!user,
     staleTime: 15_000,
     // Fetch immediately when the BAO tab mounts. The scheduled refreshes below

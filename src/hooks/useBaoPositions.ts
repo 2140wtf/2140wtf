@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { fetchBaoPositions, fetchBaoSmjPositions, type BaoPosition } from '@/lib/baoWalletApi';
+import { baoMarketNetwork } from '@/lib/baoRelayMarkets';
 
 /**
  * The logged-in user's open positions on bao.markets ("my trades") — CLOB/AMM
@@ -12,7 +13,7 @@ export function useBaoPositions() {
   const { user } = useCurrentUser();
 
   return useQuery<BaoPosition[]>({
-    queryKey: ['bao-positions', user?.pubkey],
+    queryKey: ['bao-positions', baoMarketNetwork(), user?.pubkey],
     enabled: !!user,
     staleTime: 30_000,
     refetchInterval: 60_000,

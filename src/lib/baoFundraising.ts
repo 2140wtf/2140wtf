@@ -116,8 +116,8 @@ export function isBaoRailLive(rail: BaoRail): boolean {
 export const BAO_MARKETS_URL = 'https://bao.markets';
 
 /** Base URL of the bao.markets API (no trailing slash). */
-export function baoApiBase(): string {
-  if (getBaoNetwork() === 'testnet') return baoNetworkEndpoints('testnet').fundApi;
+export function baoApiBase(network: import('@/lib/baoNetwork').BaoNetworkId = getBaoNetwork()): string {
+  if (network === 'testnet') return baoNetworkEndpoints('testnet').fundApi;
   const fromEnv = (import.meta.env.VITE_BAO_FUNDRAISING_API_URL as string | undefined)?.replace(/\/+$/, '');
   if (fromEnv) return fromEnv;
   // No local API: dev and deployed builds alike talk to the public bao.markets
