@@ -357,6 +357,12 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
   return (
     <div className="court-panel" data-testid="court-panel">
       <h2 className="dispute-status-head">⚖ ₿AO Court</h2>
+      <p style={{ margin: '0 0 0.5rem', fontSize: '0.75rem', color: 'var(--np-muted)' }} data-testid="court-legacy-note">
+        Legacy flat-bond preview. The live court uses per-round bonds, strict
+        confirmation and a signed audit chain; this console does not surface
+        those states yet.
+      </p>
+
       {!explainerSeen && (
         <div className="dispute-status-card" data-testid="court-explainer">
           <strong>What juror bonds are for.</strong> Jurors post a sat bond before
@@ -393,7 +399,7 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
             <div style={{ marginTop: '0.4rem' }} data-testid="bond-preview">
               {previewBond === null
                 ? <span style={{ color: 'var(--np-accent)' }}>invalid bond parameters</span>
-                : <>Bond required: <strong>{previewBond.toLocaleString('en-US')} sats</strong> (5% of volume, ×2^{round - 1}, floor 10k)</>}
+                : <>Legacy estimate: <strong>{previewBond.toLocaleString('en-US')} sats</strong> (5% of volume, ×2^{round - 1}, floor 10k)</>}
             </div>
           </div>
         </div>
