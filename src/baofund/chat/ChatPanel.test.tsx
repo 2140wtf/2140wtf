@@ -156,13 +156,6 @@ it('opens the room a join link names, without a paste', async () => {
   expect(h.importLink).toHaveBeenCalledWith(`${window.location.origin}/chat/join#frag-abc`);
 });
 
-it('adopts a fal.live join link as the canonical invite URL', async () => {
-  window.history.replaceState(null, '', '/fal-live/join#frag-live');
-  await render({ embedded: true });
-  // One canonical form: the frame opens the room, the stored link stays /chat/join.
-  expect(h.importLink).toHaveBeenCalledWith(`${window.location.origin}/chat/join#frag-live`);
-});
-
 it('never adopts a fragment standing on the chat page itself', async () => {
   // Anchors and campaign hashes live on the surfaces too; only a join path is
   // an invite, or every deep link would be imported as a room.
@@ -186,9 +179,9 @@ it('still lands in the default room when the URL carries no invite', async () =>
 });
 
 it('does not let the named default room open over an invite', async () => {
-  // /fal-live passes defaultRoomName; that landing is a second way to steal the
-  // session from the invited room.
-  window.history.replaceState(null, '', '/fal-live/join#frag-live');
+  // The fund chat passes defaultRoomName; that landing is a second way to
+  // steal the session from the invited room.
+  window.history.replaceState(null, '', '/chat/join#frag-live');
   await render({ embedded: true, defaultRoomName: 'Troll₿ox' });
   expect(h.selectRoom).not.toHaveBeenCalled();
 });

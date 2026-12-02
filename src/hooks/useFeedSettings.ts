@@ -127,24 +127,13 @@ export function useFeedSettings() {
     [orderedItems],
   );
 
-  // Migration: make sure FAL LIVE TV is visible in the sidebar right below
-  // Feed. It was added after many accounts synced their sidebarOrder, so
-  // their stored order lacks it and the item vanished for logged-in users
-  // (logged-out users get the default order and always see it). Re-inserts
-  // whenever a stale synced order arrives without it, then syncs the fixed
-  // order back so the account heals.
+  // Migration: FAL LIVE TV was removed. Scrub it from stored sidebar orders
+  // (including synced ones) so accounts do not keep a dangling entry.
   useEffect(() => {
     const order = config.sidebarOrder;
-    if (order.length === 0 || order.includes("fal-live")) return;
+    if (!order.includes("fal-live")) return;
 
-    const next = [...order];
-    const feedIdx = next.indexOf("feed");
-    if (feedIdx !== -1) {
-      next.splice(feedIdx + 1, 0, "fal-live");
-    } else {
-      next.unshift("fal-live");
-    }
-
+    const next = order.filter((id) => id !== "fal-live");
     updateConfig((current) => ({ ...current, sidebarOrder: next }));
     if (user) {
       updateSettings.mutateAsync({ sidebarOrder: next }).catch(() => {});

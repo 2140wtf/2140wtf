@@ -117,19 +117,6 @@ export function InitialSyncGate({ children }: InitialSyncGateProps) {
     );
   }
 
-  // The Fal Live TV studio page (iframe + trollbox) is self-contained: it
-  // doesn't depend on synced settings, so holding it behind the initial-sync
-  // spinner makes the trollbox feel broken-slow for authed users. Render it
-  // immediately; NostrSync still reconciles settings in the background.
-  if (user && location.pathname.startsWith("/fal-live")) {
-    hasShownApp.current = true;
-    return (
-      <OnboardingContext.Provider value={contextValue}>
-        {children}
-      </OnboardingContext.Provider>
-    );
-  }
-
   // Normal logged-in sync flow
   if (phase === "syncing" || phase === "found") {
     return (

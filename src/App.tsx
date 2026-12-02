@@ -161,7 +161,6 @@ const hardcodedConfig: AppConfig = {
   },
   sidebarOrder: [
     "feed",
-    "fal-live",
     "wallet",
     "market",
     "notifications",
