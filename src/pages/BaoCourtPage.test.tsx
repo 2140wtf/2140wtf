@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TestApp } from '@/test/TestApp';
 import { BaoCourtPage } from './BaoCourtPage';
@@ -19,6 +19,15 @@ vi.mock('@/baofund/court/CourtPanel', () => ({
 }));
 
 describe('BaoCourtPage', () => {
+  beforeEach(() => {
+    panelSpy.mockClear();
+    try { localStorage.clear(); } catch { /* jsdom storage */ }
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('renders the FROST court shell and passes the fund relay', async () => {
     render(
       <TestApp>
@@ -29,5 +38,19 @@ describe('BaoCourtPage', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/AO Court/);
     expect(screen.getByTestId('court-panel')).toBeInTheDocument();
     expect(panelSpy).toHaveBeenCalledWith(expect.objectContaining({ relayUrl: expect.stringContaining('relay.bao.fund') }));
+  });
+
+  it('labels the demo universe honestly and uses the demo relay', async () => {
+    vi.stubEnv('VITE_BAO_FUND_NETWORK', 'demo');
+
+    render(
+      <TestApp>
+        <BaoCourtPage />
+      </TestApp>,
+    );
+
+    expect(await screen.findByText(/demo court/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Liquid testnet · Bitcoin testnet4/)).not.toBeInTheDocument();
+    expect(panelSpy).toHaveBeenCalledWith(expect.objectContaining({ relayUrl: 'wss://relay.bao.markets' }));
   });
 });

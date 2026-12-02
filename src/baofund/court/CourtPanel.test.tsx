@@ -85,6 +85,7 @@ it('shows human-readable disputes and hides test rows by default', async () => {
 
   const text = container.textContent ?? '';
   // Names + words, not ids: campaign title, milestone, transition verbs.
+  expect(text).toContain('Legacy flat-bond preview');
   expect(text).toContain('Solar Microgrid - milestone 2');
   expect(text).toContain('Refund requested - Release proposed');
   expect(text).toContain('Join the jury');

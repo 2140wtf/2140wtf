@@ -3,19 +3,25 @@
  *
  * Candidacies and disputes are PUBLIC court data on the fund relay; the juror
  * console drains the encrypted gift-wrapped inbox with the NIP-60 signer.
- * Settlement rails are Cashu + Liquid testnet + Bitcoin testnet4 (no signet).
+ *
+ * The page is universe-aware: the demo universe reads demo (signet) campaigns
+ * and `relay.bao.markets`; the testnet universe reads the fund relay and the
+ * non-custodial testnet rails. The header must say which one is active —
+ * claiming "Liquid testnet · Bitcoin testnet4" over demo data is misleading.
  */
 import { useMemo } from "react";
 
 import { useAuth } from "@/baofund/auth/useAuth";
 import { CourtPanel } from "@/baofund/court/CourtPanel";
 import { baoRelayUrl } from "@/baofund/lib/baoFundraising";
+import { isDemoNetwork } from "@/baofund/lib/fundNetwork";
 import { useFundFeed } from "@/baofund/relay/fundFeed";
 import "@/baofund/theme/newspaperTheme.css";
 import "@/baofund/theme/appTokens.css";
 
 export function BaoCourtPage() {
   const auth = useAuth();
+  const demo = isDemoNetwork();
   const feed = useFundFeed(auth.signer ?? undefined);
 
   const signEvent = useMemo(
@@ -46,9 +52,24 @@ export function BaoCourtPage() {
           <h1 className="text-xl font-bold tracking-tight">₿AO Court</h1>
           <p className="text-xs" style={{ color: "var(--np-muted)" }}>
             When a funded campaign goes wrong, a randomly picked jury decides the
-            outcome. Post a small testnet bond to join the jury, vote once, and
-            earn a share of the fee if you vote with the majority. Rails: Cashu ·
-            Liquid testnet · Bitcoin testnet4.
+            outcome.{" "}
+            {demo ? (
+              <>
+                This is the <strong>demo court</strong>: campaigns and relay data
+                come from the demo (signet) deployment. Testnet rails are not used
+                by this view.
+              </>
+            ) : (
+              <>
+                This is the <strong>Public Testnet court</strong>. Settlement
+                rails: Cashu · Liquid testnet · Bitcoin testnet4.
+              </>
+            )}
+          </p>
+          <p className="mt-1 text-[11px]" style={{ color: "var(--np-muted)" }}>
+            Juror candidacy below is the legacy flat-bond preview. The live court
+            uses per-round bonds, strict confirmation and a signed audit chain;
+            those states are not wired into this console yet.
           </p>
         </header>
         <CourtPanel
