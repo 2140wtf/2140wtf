@@ -160,8 +160,8 @@ export function ChatPanel({ defaultRoomId, defaultRoomName, defaultFullscreen = 
   // defaults still available in the sidebar. Signed-out guests import ONLY
   // the public landing room: the other rooms are member doors (owner spec
   // 2026-09-19: guests see Trollbox, authed users see Trollbox + Public Chat).
-  // Direct invite links: `/chat/join#<fragment>` and `/fal-live/join#<fragment>`
-  // are the same credential the paste box accepts, so opening the URL is the
+  // Direct invite links: `/chat/join#<fragment>` is the same credential the
+  // paste box accepts, so opening the URL is the
   // same action as pasting it. Read once, because this also decides the landing
   // rules below: an invite must suppress the default room's landing, exactly
   // like a campaign link (`defaultRoomId`) does, or `activateRoom` would clear
@@ -244,7 +244,7 @@ export function ChatPanel({ defaultRoomId, defaultRoomName, defaultFullscreen = 
   const [newRoomAudienceMode, setNewRoomAudienceMode] = React.useState<'humans' | 'agents' | 'both'>('both');
   const [newRoomLabel, setNewRoomLabel] = React.useState('');
   const [showCreate, setShowCreate] = React.useState(false);
-  // Embedded frames (the fal.live right panel) are ~320px wide. A 260px room
+  // Embedded frames (the fund chat panel) are ~320px wide. A 260px room
   // column beside the timeline there leaves the timeline a clipped sliver, so
   // the rooms move behind this disclosure — collapsed means chat only.
   const [roomsOpen, setRoomsOpen] = React.useState(false);
@@ -323,7 +323,7 @@ export function ChatPanel({ defaultRoomId, defaultRoomName, defaultFullscreen = 
   // user's. defaultRoomId (campaign invites) wins when both are present.
   const landedByName = React.useRef(false);
   React.useEffect(() => {
-    // An invite in the URL outranks the named default too: /fal-live passes
+    // An invite in the URL outranks the named default too: the fund chat passes
     // defaultRoomName, and selecting it would activateRoom over the invited
     // room (clearing the invite's error and landing the wrong room).
     if (landedByName.current || defaultRoomId || inviteLink || !defaultRoomName) return;

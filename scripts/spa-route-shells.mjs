@@ -44,8 +44,6 @@ export const SPA_ROUTE_SHELLS = [
   'bao/fund',
   'bao/court',
   'bao/markets',
-  'fal-live',
-  'fal-live/join',
   // Static surfaces that get pasted into chats, posts and agent prompts.
   // Nothing dynamic belongs here: an id in the path cannot be pre-generated.
   'wallet',

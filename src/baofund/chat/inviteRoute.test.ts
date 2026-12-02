@@ -7,17 +7,16 @@ import { CANONICAL_JOIN_PATH, isJoinPath, joinLinkFromLocation, normalizeJoinPat
 const FRAGMENT = 'eyJrIjoiYWFhIiwiY3MiOiIwMTJhYmMiLCJyb29tIjoicjEifQ-_x';
 
 describe('invite join paths', () => {
-  it('accepts both surface join paths, with or without the trailing slash', () => {
+  it('accepts the join path, with or without the trailing slash', () => {
     expect(isJoinPath('/chat/join')).toBe(true);
     expect(isJoinPath('/chat/join/')).toBe(true);
-    expect(isJoinPath('/fal-live/join')).toBe(true);
-    expect(isJoinPath('/fal-live/join//')).toBe(true);
+    expect(isJoinPath('/chat/join//')).toBe(true);
   });
 
   it('never adopts a fragment on the surfaces themselves', () => {
-    // The chat page and the community/fal-live pages carry unrelated hashes
-    // (anchors, campaign refs); only an explicit join path is an invite.
-    for (const path of ['/', '/chat', '/community', '/fal-live', '/testnet', '/chat/joinery']) {
+    // The chat page and the community page carry unrelated hashes (anchors,
+    // campaign refs); only an explicit join path is an invite.
+    for (const path of ['/', '/chat', '/community', '/testnet', '/chat/joinery']) {
       expect(isJoinPath(path)).toBe(false);
       expect(joinLinkFromLocation(path, `#${FRAGMENT}`, 'https://2140.wtf')).toBeNull();
     }
@@ -30,14 +29,12 @@ describe('invite join paths', () => {
 });
 
 describe('joinLinkFromLocation', () => {
-  it('rebuilds the one canonical invite URL from either join path', () => {
+  it('rebuilds the canonical invite URL from the join path', () => {
     expect(joinLinkFromLocation('/chat/join', `#${FRAGMENT}`, 'https://2140.wtf')).toBe(
       `https://2140.wtf${CANONICAL_JOIN_PATH}#${FRAGMENT}`,
     );
-    // The fal.live frame opens the room too, but the link it stores and
-    // re-shares is the canonical one - two URL forms would mean two
-    // credential sets for the same room.
-    expect(joinLinkFromLocation('/fal-live/join/', `#${FRAGMENT}`, 'https://2140.wtf')).toBe(
+    // The trailing slash is the same route, and the stored link is canonical.
+    expect(joinLinkFromLocation('/chat/join/', `#${FRAGMENT}`, 'https://2140.wtf')).toBe(
       `https://2140.wtf${CANONICAL_JOIN_PATH}#${FRAGMENT}`,
     );
   });

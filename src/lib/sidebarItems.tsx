@@ -123,12 +123,6 @@ export const SIDEBAR_ITEMS: SidebarItemDef[] = [
   // Default top navigation
   { id: "feed", label: "Feed", path: "/feed", icon: Box },
   {
-    id: "fal-live",
-    label: "FAL LIVE TV",
-    path: "/fal-live",
-    icon: Sparkles,
-  },
-  {
     id: "messages",
     label: "Chat",
     path: "/messages",

@@ -6,15 +6,14 @@
  * only accepted by pasting it into the panel, and `/chat/join` had no shell, so
  * GitHub Pages answered 404 before the app ever looked at the fragment.
  *
- * The chat surfaces now adopt the invite their own join path carries: the PATH
- * decides which surface opens the room, and the canonical `/chat/join` form is
- * what gets validated and persisted. That second part is not cosmetic -
- * `community/join.d.ts` is explicit that two URLs in circulation means two
- * credential sets for the same room.
+ * The chat surface adopts the invite its join path carries, and the canonical
+ * `/chat/join` form is what gets validated and persisted. `community/join.d.ts`
+ * is explicit that two URLs in circulation means two credential sets for the
+ * same room.
  */
 
 /** Paths that adopt the invite their fragment carries. */
-export const JOIN_PATHS = ['/chat/join', '/fal-live/join'] as const;
+export const JOIN_PATHS = ['/chat/join'] as const;
 
 /** The single URL form an invite is stored, re-shared and re-imported as. */
 export const CANONICAL_JOIN_PATH = '/chat/join';

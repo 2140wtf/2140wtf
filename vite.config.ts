@@ -202,13 +202,6 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/lo-api/, '/api'),
         },
-        // fal.live REST API (no CORS headers upstream; production hosts should
-        // add the equivalent rule forwarding /fal-api/* to fal.ai upstream).
-        '/fal-api': {
-          target: 'https://fal.ai',
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/fal-api/, ''),
-        },
         // BAO markets APIs for local dev/preview. Demo only CORS-allows
         // `localhost` (not 127.0.0.1) and testnet allows neither local origin,
         // so both networks are reached same-origin here. Keep the testnet
@@ -273,13 +266,6 @@ export default defineConfig(({ mode }) => {
           target: 'https://lightningobservatory.com',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/lo-api/, '/api'),
-        },
-        // fal.live REST API (no CORS headers upstream; production hosts should
-        // add the equivalent rule forwarding /fal-api/* to fal.ai upstream).
-        '/fal-api': {
-          target: 'https://fal.ai',
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/fal-api/, ''),
         },
         // BAO markets APIs for local dev/preview. Demo only CORS-allows
         // `localhost` (not 127.0.0.1) and testnet allows neither local origin,
