@@ -64,17 +64,11 @@ function assertJsonResponse(res: Response, label: string): void {
   }
 }
 
-/**
- * Fetch the caller's per-rail balances from the bao.markets API.
- *
- * The custodial demo ledger is demo-only; selecting Testnet in markets must not
- * silently repoint this read at the testnet API.
- */
-export async function fetchBaoWalletBalances(
-  signer: BaoApiSigner,
-  network: import('@/lib/baoNetwork').BaoNetworkId = 'demo',
-): Promise<BaoWalletBalances> {
-  const url = `${baoApiBase(network)}/v1/wallet/balance`;
+/** Fetch the caller's per-rail balances from the bao.markets API. */
+export async function fetchBaoWalletBalances(signer: BaoApiSigner): Promise<BaoWalletBalances> {
+  // Follow the same network as markets: one npub sees one balance/position
+  // set for the universe the app is currently in.
+  const url = `${baoApiBase()}/v1/wallet/balance`;
   const res = await fetch(url, {
     method: 'GET',
     headers: { Authorization: await baoNip98Header(signer, url, 'GET') },
@@ -157,8 +151,7 @@ export function isSendRouteMissing(e: unknown): boolean {
  * The API binds the NIP-98 auth to the exact body via the payload hash.
  */
 export async function sendDemoSats(signer: BaoApiSigner, input: BaoSendInput): Promise<BaoSendResult> {
-  // Demo sats are the demo ledger's currency; never follow the markets network.
-  const url = `${baoApiBase('demo')}/v1/wallet/send`;
+  const url = `${baoApiBase()}/v1/wallet/send`;
   const body = JSON.stringify({
     rail: input.rail,
     amount_sats: input.amountSats,

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { fetchBaoWalletBalances, type BaoWalletBalances } from '@/lib/baoWalletApi';
+import { baoMarketNetwork } from '@/lib/baoRelayMarkets';
 
 /**
  * The user's custodial balances on bao.markets, per rail.
@@ -11,13 +12,11 @@ import { fetchBaoWalletBalances, type BaoWalletBalances } from '@/lib/baoWalletA
  * wallet, so this is the only way the client can show them. Auth is NIP-98
  * (sign-only) — works with nsec, NIP-07 and NIP-46 bunker logins alike.
  */
-export function useBaoWalletBalances(
-  network: import('@/lib/baoNetwork').BaoNetworkId = 'demo',
-) {
+export function useBaoWalletBalances() {
   const { user } = useCurrentUser();
 
   const { refetch, ...query } = useQuery<BaoWalletBalances>({
-    queryKey: ['bao-wallet-balances', network, user?.pubkey],
+    queryKey: ['bao-wallet-balances', baoMarketNetwork(), user?.pubkey],
     enabled: !!user,
     staleTime: 15_000,
     // Fetch immediately when the BAO tab mounts. The scheduled refreshes below
@@ -29,7 +28,7 @@ export function useBaoWalletBalances(
     // A scheduled/manual refresh is already available. Retrying here can
     // prompt remote signers twice and cannot repair a rejected authorization.
     retry: false,
-    queryFn: () => fetchBaoWalletBalances(user!.signer, network),
+    queryFn: () => fetchBaoWalletBalances(user!.signer),
   });
 
   useEffect(() => {
