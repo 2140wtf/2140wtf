@@ -1,6 +1,8 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 
 import { getContentWarning } from '@/lib/contentWarning';
+import { isAudioUrl, isVideoUrl } from '@/lib/mediaTypeDetection';
+import { ALL_MEDIA_EXTS } from '@/lib/mediaUrls';
 
 export type MediaType = 'image' | 'video' | 'audio';
 
@@ -15,8 +17,8 @@ function detectType(url: string, mime?: string, eventKind?: number): MediaType {
     if (mime.startsWith('audio/')) return 'audio';
     if (mime.startsWith('image/')) return 'image';
   }
-  if (/\.(mp4|webm|mov|qt|m3u8)(\?.*)?$/i.test(url)) return 'video';
-  if (/\.(mp3|ogg|flac|wav|aac|opus)(\?.*)?$/i.test(url)) return 'audio';
+  if (isVideoUrl(url)) return 'video';
+  if (isAudioUrl(url)) return 'audio';
   // Fall back to event kind for extensionless URLs (e.g. Blossom content-addressed URLs)
   if (eventKind !== undefined) {
     if (VIDEO_KINDS.has(eventKind)) return 'video';
@@ -91,7 +93,7 @@ function parseImeta(tags: string[][]): ImetaMedia[] {
 }
 
 function extractMediaUrls(content: string): string[] {
-  return content.match(/https?:\/\/[^\s]+\.(jpg|jpeg|png|gif|webp|svg|mp4|webm|mov|qt|mp3|ogg|flac|wav|aac|opus)(\?[^\s]*)?/gi) ?? [];
+  return content.match(new RegExp(`https?:\\/\\/[^\\s]+\\.(${ALL_MEDIA_EXTS})(\\?[^\\s]*)?`, 'gi')) ?? [];
 }
 
 export function eventToMediaItem(event: NostrEvent): MediaItem | null {

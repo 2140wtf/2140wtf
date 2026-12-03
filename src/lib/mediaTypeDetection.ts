@@ -1,11 +1,13 @@
+import { AUDIO_EXTS, IMAGE_EXTS, VIDEO_EXTS } from '@/lib/mediaUrls';
+
 /** Audio file extensions used to detect audio URLs. */
-const AUDIO_EXTENSIONS = /\.(mp3|mpga|ogg|oga|wav|flac|aac|m4a|opus|weba|webm|spx|caf)(\?.*)?$/i;
+const AUDIO_EXTENSIONS = new RegExp(`\\.(${AUDIO_EXTS})(\\?.*)?$`, 'i');
 
 /** Image file extensions used to detect image URLs. */
-const IMAGE_EXTENSIONS = /\.(jpe?g|png|gif|webp|svg|avif)(\?.*)?$/i;
+const IMAGE_EXTENSIONS = new RegExp(`\\.(${IMAGE_EXTS})(\\?.*)?$`, 'i');
 
 /** Video file extensions used to detect video URLs. */
-const VIDEO_EXTENSIONS = /\.(mp4|webm|mov|qt)(\?.*)?$/i;
+const VIDEO_EXTENSIONS = new RegExp(`\\.(${VIDEO_EXTS})(\\?.*)?$`, 'i');
 
 /** Check whether a URL points to an audio file by extension. */
 export function isAudioUrl(url: string): boolean {

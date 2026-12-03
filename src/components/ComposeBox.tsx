@@ -194,6 +194,31 @@ interface ComposerAttachment {
   status: 'uploading' | 'ready' | 'error';
 }
 
+/** Restore the NIP-94 tags saved beside a draft, but only for URLs still in it. */
+function readDraftAttachmentTags(draftKey: string, content: string): Map<string, string[][]> {
+  const map = new Map<string, string[][]>();
+  if (!content.trim()) return map;
+  try {
+    const raw = localStorage.getItem(`${draftKey}:attachments`);
+    if (!raw) return map;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return map;
+    for (const entry of parsed) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      const [url, tags] = entry;
+      if (typeof url !== 'string' || !content.includes(url)) continue;
+      if (!Array.isArray(tags)) continue;
+      const clean = tags.filter(
+        (tag): tag is string[] => Array.isArray(tag) && tag.every((part) => typeof part === 'string'),
+      );
+      if (clean.length > 0) map.set(url, clean);
+    }
+  } catch {
+    // Corrupt or unavailable storage: start without attachment metadata.
+  }
+  return map;
+}
+
 function composerAttachmentKind(file: File): ComposerAttachmentKind {
   if (file.type.startsWith('image/')) return 'image';
   // MIME wins: `.webm` can be audio, and `isVideoFile` matches by extension.
@@ -336,7 +361,9 @@ export function ComposeBox({
   const [zapMax, setZapMax] = useState('');
   const [removedEmbeds, setRemovedEmbeds] = useState<Set<string>>(new Set());
   /** Maps uploaded file URLs to their NIP-94 tags (grouped per upload). */
-  const [uploadedFileGroups, setUploadedFileGroups] = useState<Map<string, string[][]>>(new Map());
+  const [uploadedFileGroups, setUploadedFileGroups] = useState<Map<string, string[][]>>(() =>
+    initialContent ? new Map() : readDraftAttachmentTags(draftKey, content),
+  );
   const [composerAttachments, setComposerAttachments] = useState<ComposerAttachment[]>([]);
   const composerAttachmentsRef = useRef<ComposerAttachment[]>([]);
   composerAttachmentsRef.current = composerAttachments;
@@ -374,7 +401,10 @@ export function ComposeBox({
     }
     setComposerAttachments([]);
     // Clear the auto-saved draft
-    try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+    try {
+      localStorage.removeItem(draftKey);
+      localStorage.removeItem(`${draftKey}:attachments`);
+    } catch { /* ignore */ }
   }, [initialMode, draftKey]);
 
   // Use controlled preview mode if provided, otherwise use internal state
@@ -399,7 +429,9 @@ export function ComposeBox({
     el.style.height = `${el.scrollHeight}px`;
   }, [content, previewMode]);
 
-  // Auto-save draft content to localStorage (debounced to avoid thrashing)
+  // Auto-save draft content + attachment metadata (debounced to avoid thrashing).
+  // The tags carry the poster/dim/blurhash that make a restored draft render
+  // instead of coming back as a black video box.
   useEffect(() => {
     if (initialContent) return; // Don't auto-save when content was pre-filled
     const timer = setTimeout(() => {
@@ -409,12 +441,19 @@ export function ComposeBox({
         } else {
           localStorage.removeItem(draftKey);
         }
+        const attachmentsKey = `${draftKey}:attachments`;
+        const entries = [...uploadedFileGroups].filter(([url]) => content.includes(url));
+        if (entries.length > 0) {
+          localStorage.setItem(attachmentsKey, JSON.stringify(entries));
+        } else {
+          localStorage.removeItem(attachmentsKey);
+        }
       } catch {
         // localStorage might be full or unavailable
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [content, draftKey, initialContent]);
+  }, [content, draftKey, initialContent, uploadedFileGroups]);
 
   // Revoke blob URLs if the composer unmounts with attachments still in memory.
   useEffect(() => {

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- A restored post draft keeps its upload metadata: the composer saves each attachment's NIP-94 tags beside the draft text and reapplies them on reload, so videos return with their poster/dim instead of as a black box.
+- Media URL detection uses one extension list: `m4v`, `mkv`, `avi`, `flv`, `av1`, `m3u8`, `oga`, `weba`, `spx`, `caf` and `mpga` are classified consistently by the note, profile, and media-collage paths.
 - Pages deploys use the current Pages actions: `configure-pages` v6, `upload-pages-artifact` v5 (with `include-hidden-files` so `/.well-known/*` still ships), and `deploy-pages` v5. The old pins upload the artifact but `deploy-pages` v4 fails to find it, so main built but production stayed on the previous bundle.
 - ₿AO Markets trade panel follows the selected deployment: Public Testnet no longer says "Demo Mode" or offers a one-click trade that would fail without an on-chain deposit, DLC/bilateral markets send you to bao.markets instead of an AMM route, the on-chain rail sends the API's `l1` value, and only rails the market advertises are selectable; the "bao.markets" link opens the testnet market on testnet.
 - Composer video attachments are playable before posting: a local blob player shows during upload (and stays when you attach another file), Preview no longer hides the play control until a frame decodes, Blossom fallbacks retry without a fake `.mp4` suffix, and a failed poster no longer leaves a mute black box.
