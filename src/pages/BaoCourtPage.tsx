@@ -9,19 +9,21 @@
  * non-custodial testnet rails. The header must say which one is active —
  * claiming "Liquid testnet · Bitcoin testnet4" over demo data is misleading.
  */
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { useAuth } from "@/baofund/auth/useAuth";
 import { CourtPanel } from "@/baofund/court/CourtPanel";
 import { baoRelayUrl } from "@/baofund/lib/baoFundraising";
-import { isDemoNetwork } from "@/baofund/lib/fundNetwork";
+import { getFundNetwork, subscribeFundNetwork } from "@/baofund/lib/fundNetworkStore";
 import { useFundFeed } from "@/baofund/relay/fundFeed";
 import "@/baofund/theme/newspaperTheme.css";
 import "@/baofund/theme/appTokens.css";
 
 export function BaoCourtPage() {
   const auth = useAuth();
-  const demo = isDemoNetwork();
+  // Subscribe so a universe switch updates the copy and relay without a reload.
+  const network = useSyncExternalStore(subscribeFundNetwork, getFundNetwork);
+  const demo = network === "demo";
   const feed = useFundFeed(auth.signer ?? undefined);
 
   const signEvent = useMemo(

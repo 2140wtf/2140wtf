@@ -126,6 +126,7 @@ import {
 } from "@/baofund/court-core/batchAttestation";
 import { isVerifiedEvent } from "@/lib/nostrEvents";
 import { courtGroupPin, courtProposalPin } from "@/lib/courtPins";
+import { baoRelayUrl } from "@/baofund/lib/baoFundraising";
 
 // Re-exported for callers that reason about the trust anchor directly.
 export { courtProposalPin };
@@ -140,7 +141,6 @@ export const COURT_CHALLENGE_KIND = 39016;
 /** Distinct juror confirmations required before a case reads `confirmed`. */
 export const CONFIRMATION_THRESHOLD = 3;
 
-const RELAY = "wss://relay.bao.markets";
 const QUERY_LIMIT = 500;
 const QUERY_TIMEOUT_MS = 15_000;
 const LIVE_BATCH_MS = 1_000;
@@ -614,13 +614,27 @@ export interface UseCourtConfirmationsResult {
   isLoading: boolean;
 }
 
-export function useCourtConfirmations(): UseCourtConfirmationsResult {
+export interface UseCourtConfirmationsOptions {
+  /** Override the relay; defaults to the active universe's court relay. */
+  relayUrl?: string;
+}
+
+export function useCourtConfirmations(
+  options?: UseCourtConfirmationsOptions,
+): UseCourtConfirmationsResult {
   const [events, setEvents] = useState<NostrEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const seenIds = useRef<Set<string>>(new Set());
+  // Demo reads relay.bao.markets; testnet reads relay.bao.fund. Hardcoding
+  // the markets relay made the testnet panel show no confirmations.
+  const relayUrl = options?.relayUrl ?? baoRelayUrl();
 
   useEffect(() => {
-    const relay = new NRelay1(RELAY);
+    // A universe switch must not retain the other relay's confirmations.
+    setEvents([]);
+    seenIds.current = new Set();
+    setIsLoading(true);
+    const relay = new NRelay1(relayUrl);
     const controller = new AbortController();
     const kinds = [
       COURT_OUTCOME_PROPOSAL_KIND,
@@ -783,7 +797,7 @@ export function useCourtConfirmations(): UseCourtConfirmationsResult {
       controller.abort();
       relay.close().catch(() => {});
     };
-  }, []);
+  }, [relayUrl]);
 
   const statusForCase = useCallback(
     (caseId: string) => deriveConfirmationStatus(caseId, events, Math.floor(Date.now() / 1000)),
