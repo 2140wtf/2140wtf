@@ -42,6 +42,21 @@
 .dispute-status-timeline li.cur { opacity: 1; font-weight: 600; }
 .dispute-status-meta { margin-top: 0.35rem; font-size: 0.8rem; opacity: 0.6; }
 
+/* v0.18.1 escalation lane + audit chain (config-gated, read-only) */
+.court-ladder-table { border-collapse: collapse; margin: 0.35rem 0; font-size: 0.82rem; }
+.court-ladder-table th, .court-ladder-table td { padding: 1px 0.75rem 1px 0; text-align: left; }
+.court-ladder-table th { font-weight: 600; opacity: 0.7; border-bottom: 1px solid var(--np-rule); }
+.court-lane { margin-top: 0.45rem; font-size: 0.82rem; }
+.court-lane-line { opacity: 0.9; }
+.court-lane-muted { opacity: 0.6; }
+.court-lane-warn { color: #b3591e; }
+.court-lane-row { padding: 1px 0; opacity: 0.9; }
+.court-audit-badge { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.court-audit-badge[data-state='ok'] { color: #2e6b34; }
+.court-audit-badge[data-state='bad'], .court-audit-badge[data-state='unconfigured'] { color: #b3591e; }
+.court-audit-badge[data-state='empty'] { color: var(--np-muted); }
+.court-audit-row { font-size: 0.8rem; opacity: 0.8; margin-top: 2px; }
+
 /* S1 modal */
 .dispute-modal { max-width: 480px; }
 .dispute-modal-sub { font-size: 0.88rem; opacity: 0.75; }

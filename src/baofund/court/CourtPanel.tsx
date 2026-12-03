@@ -14,6 +14,12 @@
  *     into the engine's createCourtInbox and drained with the app's NIP-60
  *     signer (seed/passkey/NIP-07-with-nip44). Signer-less methods see the
  *     wraps as "locked" - an honest degradation, never a fake decrypt.
+ *   - the v0.18.1 lane (CONFIG-gated, read-only): the challenger ladder bond
+ *     schedule (multiples of b0, from the vendored ladder economics), the
+ *     observed case policy, verified escalation requests and the signed
+ *     kind-39009 audit chain. With no host wire contract this build shows
+ *     "not configured"; it never invents a kind, a policy tag or a chain id.
+ *     There is deliberately no publish/escalate path here.
  *
  * Publishing/decrypting never touches key material here: everything goes
  * through the caller-provided signer (same rule as OpenDisputeModal).
@@ -54,6 +60,24 @@ import {
   isTestDispute,
   type CampaignNameSource,
 } from '../lib/court/disputeCopy';
+import { COURT_AUDIT_KIND } from '@/baofund/court-core/courtAudit.js';
+import { confirmSupermajority } from '@/baofund/court-core/confirmationMachineCore.js';
+import {
+  escalationCaseId,
+  foldAuditChain,
+  foldCaseLane,
+  ladderBondTable,
+  MAX_AUDIT_ENTRIES,
+  MAX_LANE_EVENTS,
+  type AuditChainView,
+  type CaseLaneView,
+  type LaneEvent,
+} from '../lib/court/caseLane';
+import {
+  courtAuditChainId,
+  courtAuditSigners,
+  courtEscalationKind,
+} from '../lib/court/courtLaneConfig';
 import './court.css';
 
 const COURT_KIND_DISPUTE = 38025;
@@ -145,6 +169,15 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
   // the roster index was never read, so a first-time juror could never vote.
   const [selectionByIdx, setSelectionByIdx] = React.useState<Map<string, Map<string, number>>>(new Map());
   const [thresholds, setThresholds] = React.useState<Map<string, number>>(new Map());
+  // ── v0.18.1 lane state: escalation requests + the signed audit chain ──
+  // Both are CONFIG-gated. With no wire contract in this build there is no
+  // filter and no subscription, and the panel says "not configured" instead of
+  // reporting "0 escalations" for a lane it never asked about.
+  const escalationKind = React.useMemo(() => courtEscalationKind(), []);
+  const auditSigners = React.useMemo(() => courtAuditSigners(), []);
+  const auditChainId = React.useMemo(() => courtAuditChainId(), []);
+  const [escalationEvents, setEscalationEvents] = React.useState<LaneEvent[]>([]);
+  const [auditEvents, setAuditEvents] = React.useState<LaneEvent[]>([]);
   // My local commit store: salt AND the committed outcome. Losing either
   // forfeits the bond (α=1.0 non-reveal / hash mismatch); a legacy bare-salt
   // record is migrated structurally (outcome null → live select fallback).
@@ -207,6 +240,64 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
     try { return calculateBondAmount(marketVolume, round); } catch { return null; }
   }, [marketVolume, round]);
 
+  // ── v0.18.1 lane folds (pure; no reducer is ever run here) ──
+  // Grouping by case is untrusted bookkeeping - the fold re-verifies and
+  // re-binds every event, so a forged caseId can only file an event under a
+  // case whose fold then refuses it.
+  const laneEventsByCase = React.useMemo(() => {
+    const byCase = new Map<string, LaneEvent[]>();
+    if (escalationKind === null) return byCase;
+    for (const event of escalationEvents) {
+      const caseId = escalationCaseId(event);
+      if (!caseId) continue;
+      const list = byCase.get(caseId);
+      if (list) list.push(event);
+      else byCase.set(caseId, [event]);
+    }
+    return byCase;
+  }, [escalationEvents, escalationKind]);
+
+  const lanes = React.useMemo(() => {
+    const byCase = new Map<string, CaseLaneView>();
+    if (escalationKind === null) return byCase;
+    for (const [caseId, events] of laneEventsByCase) {
+      byCase.set(caseId, foldCaseLane({
+        caseId,
+        expectedKind: escalationKind,
+        events,
+        policy: { rosterSize: thresholds.get(caseId) ?? null },
+      }));
+    }
+    return byCase;
+  }, [escalationKind, laneEventsByCase, thresholds]);
+
+  const laneFor = React.useCallback(
+    (d: DisputeRow): CaseLaneView =>
+      lanes.get(d.eventId) ?? foldCaseLane({
+        caseId: d.eventId,
+        // Nothing observes escalations without a kind, and an empty event list
+        // folds to the bond/policy reference either way.
+        expectedKind: escalationKind ?? 0,
+        events: [],
+        policy: { rosterSize: thresholds.get(d.eventId) ?? null },
+      }),
+    [lanes, escalationKind, thresholds],
+  );
+
+  const audit = React.useMemo(
+    () => foldAuditChain({
+      events: auditEvents,
+      allowedSigners: auditSigners,
+      expectedChainId: auditChainId,
+    }),
+    [auditEvents, auditSigners, auditChainId],
+  );
+
+  // The reference ladder schedule. The case challenge bond b0 is not published
+  // in an escalation request (a hash and a txid, never an amount), so the table
+  // is multiples only - and every case may declare a lower cap than the ceiling.
+  const ladderReference = React.useMemo(() => ladderBondTable(), []);
+
   // ── Relay subscribe: disputes (public), my candidacies, my gift wraps ──
   React.useEffect(() => {
     if (!relayUrl) return;
@@ -224,6 +315,14 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
     // S6: the vendor dispute id (39025 id) drives the vote query; all public.
     filters.push({ kinds: [BAO_COURT_VOTE_COMMIT_KIND, BAO_COURT_VOTE_REVEAL_KIND], limit: 200 });
     filters.push({ kinds: [BAO_COURT_SELECTION_KIND], limit: 50 });
+    // v0.18.1 lane: only asked for when this build actually has a contract for
+    // it. No kind -> no filter -> the UI shows "not configured", never a zero.
+    if (escalationKind !== null) {
+      filters.push({ kinds: [escalationKind], limit: MAX_LANE_EVENTS });
+    }
+    if (auditSigners.length > 0) {
+      filters.push({ kinds: [COURT_AUDIT_KIND], authors: [...auditSigners], limit: MAX_AUDIT_ENTRIES });
+    }
     const open = () => {
       if (closed) return;
       try { ws = new WebSocket(relayUrl); } catch { schedule(); return; }
@@ -240,7 +339,15 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
         // hostile relay could otherwise inject forged disputes/selections
         // that the panel rendered with campaign names and thresholds.
         if (!ev || !verifyEvent(ev as never)) return;
-        if (ev.kind === COURT_KIND_DISPUTE) {
+        if (escalationKind !== null && ev.kind === escalationKind) {
+          setEscalationEvents((p) => (
+            p.some((x) => x.id === ev.id) || p.length >= MAX_LANE_EVENTS ? p : [...p, ev as LaneEvent]
+          ));
+        } else if (auditSigners.length > 0 && ev.kind === COURT_AUDIT_KIND) {
+          setAuditEvents((p) => (
+            p.some((x) => x.id === ev.id) || p.length >= MAX_AUDIT_ENTRIES ? p : [...p, ev as LaneEvent]
+          ));
+        } else if (ev.kind === COURT_KIND_DISPUTE) {
           const row = toRow(ev);
           if (row) setDisputes((p) => new Map(p).set(ev.id, row));
         } else if (ev.kind === BAO_COURT_VOTE_COMMIT_KIND || ev.kind === BAO_COURT_VOTE_REVEAL_KIND) {
@@ -288,7 +395,7 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
       try { ws?.send(JSON.stringify(['CLOSE', 'court-s4'])); } catch { /* already closed */ }
       ws?.close();
     };
-  }, [relayUrl, myPubkey]);
+  }, [relayUrl, myPubkey, escalationKind, auditSigners]);
 
   // ── Candidacy publish (kind 39001) ──
   const joinCandidacy = async (d: DisputeRow) => {
@@ -359,9 +466,22 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
       <h2 className="dispute-status-head">⚖ ₿AO Court</h2>
       <p style={{ margin: '0 0 0.5rem', fontSize: '0.75rem', color: 'var(--np-muted)' }} data-testid="court-legacy-note">
         Legacy flat-bond preview. The live court uses per-round bonds, strict
-        confirmation and a signed audit chain; this console does not surface
-        those states yet.
+        confirmation and a signed audit chain. This console shows the ladder bond
+        schedule, observed case policy and audit-chain status, but only reads an
+        escalation lane when a host request kind is configured - and it never
+        publishes an escalation.
       </p>
+
+      {escalationKind === null && (
+        <div
+          className="court-lane-line court-lane-muted"
+          data-testid="lane-not-configured"
+          style={{ marginBottom: '0.5rem' }}
+        >
+          Escalation lane: not configured for this build (no host request kind).
+          Nothing is observed here - this is not a claim that no escalation happened.
+        </div>
+      )}
 
       {!explainerSeen && (
         <div className="dispute-status-card" data-testid="court-explainer">
@@ -401,6 +521,37 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
                 ? <span style={{ color: 'var(--np-accent)' }}>invalid bond parameters</span>
                 : <>Legacy estimate: <strong>{previewBond.toLocaleString('en-US')} sats</strong> (5% of volume, ×2^{round - 1}, floor 10k)</>}
             </div>
+            <div style={{ marginTop: '0.6rem' }} data-testid="ladder-bond-table">
+              <strong>Challenger ladder bond</strong>{' '}
+              <span style={{ color: 'var(--np-muted)' }}>
+                (paid by the party escalating a resolved round - a separate bond
+                from the juror bond above, never the same payment)
+              </span>
+              <table className="court-ladder-table">
+                <thead>
+                  <tr>
+                    <th>Round</th>
+                    <th>Bond to open (× b₀)</th>
+                    <th>Cumulative (× b₀)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ladderReference.rounds.map((r) => (
+                    <tr key={r.round}>
+                      <td>{r.round}</td>
+                      <td>{r.roundMultiple}×</td>
+                      <td>{r.cumulativeMultiple}×</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div style={{ color: 'var(--np-muted)' }}>
+                Multiples of the case challenge bond b₀: an escalation request
+                carries a bond txid and witness hashes, never an amount. Protocol
+                ceiling {ladderReference.rounds.length} rounds - a case may
+                declare a lower cap, and this console does not guess one.
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -434,6 +585,11 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
                   {transition}{transition && windowCopy ? ' · ' : ''}{windowCopy}
                 </div>
               )}
+              <LaneSummary
+                lane={laneFor(d)}
+                configured={escalationKind !== null}
+                rosterSize={thresholds.get(d.eventId) ?? null}
+              />
               <div style={{ marginTop: '0.3rem' }}>
                 <button type="button" className="dispute-btn" disabled={!signEvent || !previewBond}
                   title={`Dispute ${d.eventId.slice(0, 12)}…`}
@@ -515,8 +671,184 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
         ))}
       </div>
 
+      <AuditChainCard audit={audit} />
+
       {status && <div className="dispute-status-phase" role="status">{status}</div>}
       {error && <div className="dispute-status-phase" style={{ color: 'var(--np-accent)' }} role="alert">{error}</div>}
+    </div>
+  );
+}
+
+/**
+ * LaneSummary - the v0.18.1 escalation lane for one dispute.
+ *
+ * Read-only by design: this console verifies observed requests and shows the
+ * ladder arithmetic; it never publishes an escalation (that needs a bonded UTXO
+ * witness the fund surface does not produce). Policy the case has not declared
+ * reads "not declared" - never "legacy", which would be a claim the event stream
+ * has not made.
+ */
+function LaneSummary({ lane, configured, rosterSize }: {
+  lane: CaseLaneView;
+  configured: boolean;
+  rosterSize: number | null;
+}): React.ReactElement {
+  const strictCopy = lane.strict === true
+    ? 'strict (fresh per-round bond)'
+    : lane.strict === false
+      ? 'one bond funds the ladder'
+      : 'not declared';
+  const capCopy = lane.policy.maxLadderRounds === null
+    ? 'not declared'
+    : `${lane.policy.maxLadderRounds} rounds`;
+  const quorumCopy = lane.policy.confirmQuorum === null
+    ? 'not declared'
+    : String(lane.policy.confirmQuorum);
+  const supermajority = rosterSize !== null && rosterSize >= 3
+    ? confirmSupermajority(rosterSize)
+    : null;
+
+  return (
+    <div className="court-lane" data-testid="case-lane">
+      <div className="court-lane-line">
+        Ladder: {lane.latestRound > 0 ? `round ${lane.latestRound} opened` : 'no rounds opened'}
+        {' · '}Strict: {strictCopy}
+        {' · '}Cap: {capCopy}
+        {' · '}Quorum: {quorumCopy}
+        {supermajority !== null && (
+          <span style={{ color: 'var(--np-muted)' }}>
+            {' '}(roster {rosterSize}, supermajority {supermajority})
+          </span>
+        )}
+      </div>
+
+      {!configured && (
+        <div className="court-lane-line court-lane-muted">
+          Case policy is not declared for this build either - see the panel note above.
+        </div>
+      )}
+
+      {configured && lane.escalations.length === 0 && lane.concessions.length === 0 && lane.refusedCount === 0 && (
+        <div className="court-lane-line court-lane-muted">
+          No escalation requests observed for this case.
+        </div>
+      )}
+
+      {configured && lane.escalations.map((row) => (
+        <div
+          key={row.eventId}
+          className="court-lane-row"
+          data-testid={`escalation-row-${row.openedRound}`}
+          title={[
+            `request ${row.eventId}`,
+            `challenger ${row.challengerPubkey}`,
+            `request hash ${row.requestHash}`,
+            `membership bond ${row.bondProofHash}`,
+            row.roundBondProofHash ? `per-round bond ${row.roundBondProofHash}` : 'no per-round bond (legacy)',
+          ].join(' · ')}
+        >
+          round {row.openedRound} opened by the challenger
+          {' · '}{row.perRoundWitness === 'fresh' ? 'fresh per-round bond' : 'one bond funds the ladder'}
+          {' · '}{new Date(row.signedAtSec * 1000).toLocaleString()}
+        </div>
+      ))}
+
+      {configured && lane.concessions.map((row) => (
+        <div
+          key={row.eventId}
+          className="court-lane-row"
+          data-testid="concession-row"
+          title={`request ${row.eventId} · challenger ${row.challengerPubkey}`}
+        >
+          round {row.resolvedRound}: the challenger conceded (no further round)
+        </div>
+      ))}
+
+      {configured && lane.refusedCount > 0 && (
+        <div
+          className="court-lane-line court-lane-warn"
+          data-testid="lane-refusals"
+          title={lane.refusals.map((r) => `${r.eventId}: ${r.reason}`).join('\n')}
+        >
+          {lane.refusedCount} escalation event{lane.refusedCount === 1 ? '' : 's'} rejected
+          {' '}(signature, binding, case, or bond-witness rule)
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * AuditChainCard - kind-39009 status for the pinned court auditor.
+ *
+ * `chain` is a five-character tag and strfry indexes single-character tags only,
+ * so the subscription is by author and this card groups client-side. A chain
+ * verified against an unpinned signer set is a chain anyone can mint, so with no
+ * pin the card reports "not configured" and verifies nothing.
+ */
+function AuditChainCard({ audit }: { audit: AuditChainView }): React.ReactElement {
+  const state = !audit.configured
+    ? 'unconfigured'
+    : audit.error !== null
+      ? 'bad'
+      : audit.length === 0
+        ? 'empty'
+        : audit.verified
+          ? 'ok'
+          : 'bad';
+  const badge = !audit.configured
+    ? 'not configured'
+    : audit.error !== null
+      ? 'NOT verified'
+      : audit.length === 0
+        ? 'no entries'
+        : audit.verified
+          ? 'verified'
+          : 'NOT verified';
+  return (
+    <div className="dispute-status-card" data-testid="court-audit">
+      <div className="dispute-status-head">
+        <strong>Court audit chain</strong>
+        <span
+          className="court-audit-badge"
+          data-state={state}
+          title={audit.configured
+            ? `chain ${audit.chainId ?? 'unknown'}${audit.head ? ` · head ${audit.head.hash}` : ''}`
+            : undefined}
+        >{badge}</span>
+      </div>
+      {!audit.configured ? (
+        <div className="dispute-status-phase court-lane-muted" data-testid="audit-not-configured">
+          Audit chain: not configured for this build (no pinned auditor key).
+          Nothing here is verified, and the absence of entries is not evidence.
+        </div>
+      ) : audit.error !== null ? (
+        <div className="dispute-status-phase" data-testid="audit-status">
+          Audit chain FAILED verification ({audit.error})
+          {audit.length > 0 ? ` · ${audit.length} ${audit.length === 1 ? 'entry' : 'entries'}` : ''}
+          {audit.chainCount > 0 ? ` · ${audit.chainCount} chain${audit.chainCount === 1 ? '' : 's'} observed` : ''}
+        </div>
+      ) : audit.length === 0 ? (
+        <div className="dispute-status-phase">No court audit entries on this relay.</div>
+      ) : (
+        <div className="dispute-status-phase" data-testid="audit-status">
+          <div>
+            {audit.verified ? 'Signed audit chain verified' : 'Audit chain unverified'}
+            {' · '}{audit.length} {audit.length === 1 ? 'entry' : 'entries'}
+            {audit.head ? ` · head #${audit.head.sequence}` : ''}
+            {audit.chainCount > 1 ? ` · ${audit.chainCount} chains observed` : ''}
+          </div>
+          {audit.actions.map((row) => (
+            <div
+              key={row.eventId}
+              className="court-audit-row"
+              title={`${row.eventId} · chain ${row.chainId} · ${new Date(row.timestamp * 1000).toISOString()}`}
+            >
+              #{row.sequence} {row.action} · {row.subject}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
