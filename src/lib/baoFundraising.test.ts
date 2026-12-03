@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   BAO_FUNDRAISER_CREATE_KIND,
+  baoRelayUrl,
   contributeToFundraiser,
   createFundraiserRelayFirst,
   fetchScoreJobEvents,
@@ -70,7 +71,19 @@ function stubFetch(...responses: { body: unknown; ok?: boolean }[]) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
+});
+
+describe('baoRelayUrl', () => {
+  it('defaults to the canonical relay.bao.markets host', () => {
+    expect(baoRelayUrl()).toBe('wss://relay.bao.markets');
+  });
+
+  it('honours VITE_BAO_RELAY_URL for a local/private relay', () => {
+    vi.stubEnv('VITE_BAO_RELAY_URL', 'wss://relay.example');
+    expect(baoRelayUrl()).toBe('wss://relay.example');
+  });
 });
 
 describe('createFundraiserRelayFirst', () => {
@@ -98,7 +111,7 @@ describe('createFundraiserRelayFirst', () => {
 
     const template = publish.mock.calls[0][0];
     expect(template.kind).toBe(BAO_FUNDRAISER_CREATE_KIND);
-    expect(template.relay).toBe('wss://relay.bao.network');
+    expect(template.relay).toBe('wss://relay.bao.markets');
     expect(template.tags.find((t: string[]) => t[0] === 'n')).toEqual(['n', 'demo']);
     // Random d tag per intent — addressable kinds replace on (pubkey, d),
     // so a stable d would let a second intent overwrite an un-ingested one.
