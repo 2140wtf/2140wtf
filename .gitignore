@@ -35,6 +35,7 @@ deploy.sh
 .env
 .env.*
 !.env.example
+!.env.production
 
 # Build-time configuration
 app.json
