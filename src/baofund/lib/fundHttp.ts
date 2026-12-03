@@ -31,10 +31,12 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 /**
- * NIP-98 (kind 27235) auth for the BAO Fund API: `u` = full
- * request URL, `method` uppercased, a `nonce` tag, and - for body requests -
- * a `payload` tag with the sha256 hex of the exact body string. The API
- * consumes the event id to prevent replays, so every call signs fresh.
+ * NIP-98 (kind 27235) auth for the BAO Fund API: `u` = the request audience
+ * (the actual request URL, or the canonical sign-origin URL when the browser
+ * goes through the same-origin proxy), `method` uppercased, a `nonce` tag,
+ * and - for body requests - a `payload` tag with the sha256 hex of the exact
+ * body string. The API consumes the event id to prevent replays, so every
+ * call signs fresh.
  */
 async function nip98Header(
   signer: FundHttpSigner,
@@ -60,6 +62,47 @@ async function nip98Header(
  */
 export function fundApiOrigin(): string {
   return validateFundApiBase(fundNetworkApiBase());
+}
+
+/** True when the configured base is a same-origin path (e.g. `/fund-api`)
+ *  rather than an absolute URL. Only relative bases use the sign origin. */
+function isRelativeBase(base: string): boolean {
+  return !/^[a-z][a-z0-9+.-]*:/i.test(base.trim());
+}
+
+/**
+ * Canonical Fund API origin used ONLY for the NIP-98 `u` when the browser
+ * reaches the API through the same-origin `/fund-api` proxy (dev, or a
+ * self-hosted proxy). The API's NIP-98 allowlist validates the audience
+ * against `app.bao.network` / `bao.fund`, so a localhost `u` is rejected
+ * with `AUTH_AUDIENCE_MISMATCH`. Must be a bare https origin: no
+ * credentials, path, query or fragment. Absent = legacy behavior (sign the
+ * actual request URL).
+ */
+function fundApiSignOrigin(): string | undefined {
+  const raw = (import.meta.env.VITE_BAO_FUND_API_SIGN_ORIGIN as string | undefined)?.trim();
+  if (!raw) return undefined;
+  let url: URL;
+  try { url = new URL(raw); }
+  catch { throw new FundHttpError('Configure a valid BAO Fund API sign origin', 0, 'fund_api_configuration'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+      (url.pathname !== '/' && url.pathname !== '')) {
+    throw new FundHttpError('BAO Fund API sign origin must be a bare https origin', 0, 'fund_api_configuration');
+  }
+  return url.origin;
+}
+
+/** NIP-98 audience for a request the browser sends to `url`: the canonical
+ *  sign-origin URL when a same-origin proxy base is configured, otherwise
+ *  the real request URL. Validation happens before any signing or fetch. */
+function fundNip98Audience(url: string, base: string): string {
+  if (!isRelativeBase(base)) return url;
+  const signOrigin = fundApiSignOrigin();
+  if (!signOrigin) return url;
+  let parsed: URL;
+  try { parsed = new URL(url); }
+  catch { throw new FundHttpError('Configure a BAO Fund API URL', 0, 'fund_api_configuration'); }
+  return `${signOrigin}${parsed.pathname}${parsed.search}`;
 }
 
 /** Reject legacy shared service paths, credentials and accidental /v1 bases.
@@ -128,12 +171,26 @@ function nip98AuthHeaderName(url: string): 'Authorization' | 'X-Nostr-Auth' {
   }
 }
 
+/** Transport + audience split: the header NAME follows the URL the browser
+ *  actually fetches (same-origin rides X-Nostr-Auth), while the signed `u`
+ *  may be the canonical sign-origin URL behind the proxy. */
+async function nip98AuthHeadersFor(
+  signer: FundHttpSigner,
+  fetchUrl: string,
+  audienceUrl: string,
+  method: string,
+  body?: string,
+): Promise<Record<string, string>> {
+  return { [nip98AuthHeaderName(fetchUrl)]: await nip98Header(signer, audienceUrl, method, body) };
+}
+
 /**
  * NIP-98 transport headers for a RAW fetch call site (anything that cannot
  * use `fundFetch`/`fundRequest`). Never build an auth header by hand: the
  * same-origin/cross-origin choice above is the whole point of this module.
  * Callers spread the result into their own headers (e.g. `...await
- * nip98AuthHeaders(signer, url, 'GET')`).
+ * nip98AuthHeaders(signer, url, 'GET')`). A same-origin Fund API URL behind
+ * the proxy is signed with the configured canonical sign origin.
  */
 export async function nip98AuthHeaders(
   signer: FundHttpSigner,
@@ -141,13 +198,23 @@ export async function nip98AuthHeaders(
   method: string,
   body?: string,
 ): Promise<Record<string, string>> {
-  return { [nip98AuthHeaderName(url)]: await nip98Header(signer, url, method, body) };
+  const base = fundNetworkApiBase();
+  let sameOrigin = false;
+  try { sameOrigin = new URL(url).origin === globalThis.location?.origin; } catch { /* malformed: sign as-is */ }
+  const audience = sameOrigin ? fundNip98Audience(url, base) : url;
+  return nip98AuthHeadersFor(signer, url, audience, method, body);
 }
 
-async function doFetch(url: string, opts: FundFetchOptions, method: string, bodyStr: string | undefined): Promise<Response> {
+async function doFetch(
+  url: string,
+  audience: string,
+  opts: FundFetchOptions,
+  method: string,
+  bodyStr: string | undefined,
+): Promise<Response> {
   const headers: Record<string, string> = {};
   if (bodyStr !== undefined) headers['Content-Type'] = 'application/json';
-  if (opts.signer) Object.assign(headers, await nip98AuthHeaders(opts.signer, url, method, bodyStr));
+  if (opts.signer) Object.assign(headers, await nip98AuthHeadersFor(opts.signer, url, audience, method, bodyStr));
   return fetch(url, {
     method,
     redirect: 'error',
@@ -169,10 +236,14 @@ async function runEngine(path: string, opts: FundFetchOptions): Promise<Response
   }
   const method = (opts.method ?? 'GET').toUpperCase();
   const bodyStr = opts.body !== undefined ? JSON.stringify(opts.body) : undefined;
-  const base = opts.base === undefined ? fundApiOrigin() : validateFundApiBase(opts.base);
+  const configuredBase = opts.base === undefined ? fundNetworkApiBase() : opts.base;
+  const base = validateFundApiBase(configuredBase);
   const resource = opts.base === undefined && path.startsWith('/v1/') ? path.slice(3) : path;
   const url = opts.base === undefined ? `${base}/v1${resource}` : `${base}${resource}`;
-  const res = await doFetch(url, opts, method, bodyStr);
+  // Configuration is validated even for unsigned calls: a malformed sign
+  // origin fails closed before any I/O.
+  const audience = fundNip98Audience(url, configuredBase);
+  const res = await doFetch(url, audience, opts, method, bodyStr);
   if (!res.ok) {
     const body = await parseJson(res);
     throw new FundHttpError(wireErrorMessage(body, res.status), res.status, wireErrorCode(body));

@@ -144,6 +144,116 @@ describe('NIP-98 header transport follows the CORS allowlist', () => {
   });
 });
 
+describe('NIP-98 sign origin behind the same-origin proxy', () => {
+  function useProxyBase() {
+    vi.stubEnv('VITE_BAO_FUND_API_URL', '/fund-api');
+  }
+
+  it('fetches the same-origin proxy URL but signs the canonical absolute u', async () => {
+    useProxyBase();
+    vi.stubEnv('VITE_BAO_FUND_API_SIGN_ORIGIN', 'https://app.bao.network/');
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(200, {}));
+    vi.stubGlobal('fetch', fetchMock);
+    await fundFetch('/v1/fundraisers?limit=1', { signer });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${location.origin}/fund-api/v1/fundraisers?limit=1`);
+    const headers = init.headers as Record<string, string>;
+    expect(headers['X-Nostr-Auth']).toMatch(/^Nostr /);
+    expect(headers.Authorization).toBeUndefined();
+    const ev = JSON.parse(atob(headers['X-Nostr-Auth'].slice('Nostr '.length)));
+    expect(ev.tags).toContainEqual([
+      'u',
+      'https://app.bao.network/fund-api/v1/fundraisers?limit=1',
+    ]);
+    expect(ev.tags).toContainEqual(['method', 'GET']);
+  });
+
+  it('keeps the payload hash/method while relocating u to the sign origin', async () => {
+    useProxyBase();
+    vi.stubEnv('VITE_BAO_FUND_API_SIGN_ORIGIN', 'https://app.bao.network');
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(200, {}));
+    vi.stubGlobal('fetch', fetchMock);
+    await fundFetch('/v1/chat/provision', { method: 'POST', body: { name: 'room' }, signer });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${location.origin}/fund-api/v1/chat/provision`);
+    const ev = JSON.parse(atob((init.headers as Record<string, string>)['X-Nostr-Auth']!.slice('Nostr '.length)));
+    expect(ev.kind).toBe(27235);
+    expect(ev.tags).toContainEqual(['u', 'https://app.bao.network/fund-api/v1/chat/provision']);
+    expect(ev.tags).toContainEqual(['method', 'POST']);
+    expect(ev.tags).toContainEqual(['payload', await sha256Hex('{"name":"room"}')]);
+    expect(ev.tags.some(([k]: string[]) => k === 'nonce')).toBe(true);
+  });
+
+  it('an absolute API base keeps signing the real request URL and ignores the sign origin', async () => {
+    vi.stubEnv('VITE_BAO_FUND_API_URL', PROXY);
+    vi.stubEnv('VITE_BAO_FUND_API_SIGN_ORIGIN', 'https://app.bao.network');
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(200, {}));
+    vi.stubGlobal('fetch', fetchMock);
+    await fundFetch('/v1/fundraisers', { signer });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${PROXY}/v1/fundraisers`);
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toMatch(/^Nostr /);
+    const ev = JSON.parse(atob(headers.Authorization.slice('Nostr '.length)));
+    expect(ev.tags).toContainEqual(['u', `${PROXY}/v1/fundraisers`]);
+  });
+
+  it('without the env var the signed u stays the same-origin request URL', async () => {
+    useProxyBase();
+    delete (import.meta.env as Record<string, unknown>).VITE_BAO_FUND_API_SIGN_ORIGIN;
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(200, {}));
+    vi.stubGlobal('fetch', fetchMock);
+    await fundFetch('/v1/fundraisers', { signer });
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    const ev = JSON.parse(atob((init.headers as Record<string, string>)['X-Nostr-Auth']!.slice('Nostr '.length)));
+    expect(ev.tags).toContainEqual(['u', `${location.origin}/fund-api/v1/fundraisers`]);
+  });
+
+  it.each([
+    'http://app.bao.network',
+    'ftp://app.bao.network',
+    'https://app.bao.network/fund-api',
+    'https://app.bao.network?x=1',
+    'https://app.bao.network/#fragment',
+    'https://user:secret@app.bao.network',
+    'not a url',
+  ])('rejects malformed sign origin %s before signing or I/O', async origin => {
+    useProxyBase();
+    vi.stubEnv('VITE_BAO_FUND_API_SIGN_ORIGIN', origin);
+    const fetchMock = vi.fn();
+    const localSigner = { signEvent: vi.fn() };
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fundFetch('/v1/wallet/send', { method: 'POST', signer: localSigner }))
+      .rejects.toMatchObject({ code: 'fund_api_configuration' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(localSigner.signEvent).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed sign origin even when the call is unsigned', async () => {
+    useProxyBase();
+    vi.stubEnv('VITE_BAO_FUND_API_SIGN_ORIGIN', 'https://app.bao.network/fund-api');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fundFetch('/v1/fundraisers'))
+      .rejects.toMatchObject({ code: 'fund_api_configuration' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('raw nip98AuthHeaders applies the sign origin only to same-origin Fund URLs', async () => {
+    useProxyBase();
+    vi.stubEnv('VITE_BAO_FUND_API_SIGN_ORIGIN', 'https://app.bao.network');
+    const fundUrl = `${location.origin}/fund-api/v1/chat/fund-rooms`;
+    const fundHeaders = await nip98AuthHeaders(signer, fundUrl, 'GET');
+    const ev = JSON.parse(atob(fundHeaders['X-Nostr-Auth']!.slice('Nostr '.length)));
+    expect(ev.tags).toContainEqual(['u', 'https://app.bao.network/fund-api/v1/chat/fund-rooms']);
+
+    const marketUrl = 'https://api-testnet.bao.markets/v1/chat/my-rooms';
+    const marketHeaders = await nip98AuthHeaders(signer, marketUrl, 'GET');
+    const marketEv = JSON.parse(atob(marketHeaders.Authorization.slice('Nostr '.length)));
+    expect(marketEv.tags).toContainEqual(['u', marketUrl]);
+  });
+});
+
 describe('mutations never auto-retry', () => {
   it('a failing POST is single-shot even with a public host available', async () => {
     const fetchMock = vi.fn(async () => jsonResponse(502, { error: { code: 'DOWN', message: 'upstream exploded' } }));
@@ -253,7 +363,7 @@ describe('envelope + signal plumbing', () => {
 });
 
 it('blocks resource traversal before signing and disables HTTP redirects', async () => {
-  const fetchMock = vi.fn(async () => jsonResponse(200, {})); const localSigner = { signEvent: vi.fn(async event => event) };
+  const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(200, {})); const localSigner = { signEvent: vi.fn(async event => event) };
   vi.stubGlobal('fetch', fetchMock);
   for (const path of ['/v1/../bao-api', '/v1/%2e%2e/wallet', '//other.example/api']) {
     await expect(fundFetch(path, { signer: localSigner })).rejects.toMatchObject({ code: 'fund_api_path' });
