@@ -950,7 +950,7 @@ export interface CrossAppNip60Restore {
  * signer that supports NIP-44 (including NIP-07, where no nsec is available).
  *
  * The caller decides which relays to query via `queryFn` (target the other
- * app's relay, e.g. wss://relay.bao.network) and how to merge the proofs.
+ * app's relay, e.g. wss://relay.bao.markets) and how to merge the proofs.
  */
 export async function restoreCrossAppNip60Wallet(
   identitySigner: Nip60Signer,

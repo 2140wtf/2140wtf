@@ -53,3 +53,10 @@ describe('AUTH-gated relay exclusions (user-requested policy)', () => {
     }
   });
 });
+
+describe('BAO poll relay defaults', () => {
+  it('uses the canonical relay.bao.markets host, not the retired alias', () => {
+    expect(BAO_POLL_RELAYS).toContain('wss://relay.bao.markets');
+    expect(BAO_POLL_RELAYS).not.toContain('wss://relay.bao.network');
+  });
+});

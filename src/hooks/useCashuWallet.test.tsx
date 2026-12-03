@@ -2601,7 +2601,7 @@ describe('useCashuWallet BAO NIP-61 receive isolation', () => {
     const stored = await getProofsForMint(mintUrl, encKey, undefined, namespace) as Array<{ secret: string }>;
     expect(stored.map((proof) => proof.secret)).toEqual(['received-bao-proof']);
     expect(publishToRelays).toHaveBeenCalledWith(
-      ['wss://relay.bao.network'],
+      ['wss://relay.bao.markets'],
       expect.objectContaining({ kind: 7375 }),
     );
     expect(genericPublish).not.toHaveBeenCalled();
@@ -2621,7 +2621,7 @@ describe('useCashuWallet BAO NIP-61 receive isolation', () => {
     const recipientIdentity = createNip60Signer(generateSecretKey());
     const recipientInfo = await buildNutzapInfoEvent(
       [mintUrl],
-      ['wss://relay.bao.network'],
+      ['wss://relay.bao.markets'],
       getPublicKey(generateSecretKey()),
       recipientIdentity,
     );
@@ -2661,11 +2661,11 @@ describe('useCashuWallet BAO NIP-61 receive isolation', () => {
 
     expect(sent.status).toBe('sent');
     expect(queryRelays).toHaveBeenCalledWith(
-      ['wss://relay.bao.network'],
+      ['wss://relay.bao.markets'],
       expect.objectContaining({ kinds: [10019], authors: [recipientIdentity.pubkey] }),
     );
     expect(publishToRelays).toHaveBeenCalledWith(
-      ['wss://relay.bao.network'],
+      ['wss://relay.bao.markets'],
       expect.objectContaining({ kind: 9321 }),
     );
     expect(genericPublish).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 9321 }));

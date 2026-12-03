@@ -30,7 +30,7 @@ const DEMO: BaoNetworkEndpoints = {
   api: 'https://relay.bao.network/bao-api/v1',
   apiLocal: '/bao-api-demo/v1',
   fundApi: 'https://relay.bao.network/bao-api',
-  relay: 'wss://relay.bao.network',
+  relay: 'wss://relay.bao.markets',
   marketNetwork: 'demo',
   label: 'Demo',
 };
@@ -39,6 +39,8 @@ const DEMO: BaoNetworkEndpoints = {
 // retired with the bao.network domain (2026-11-04) and are NXDOMAIN; the
 // hyphenated bao.markets pair is the live testnet deployment. Pointing at the
 // dotted names left the testnet picker with no API and an unconnectable relay.
+// Demo's relay moved to `relay.bao.markets` too (same strfry relay); only the
+// REST API hosts still answer on `relay.bao.network/bao-api`.
 const TESTNET: BaoNetworkEndpoints = {
   api: 'https://api-testnet.bao.markets/v1',
   apiLocal: '/bao-api-testnet/v1',

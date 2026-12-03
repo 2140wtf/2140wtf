@@ -11,7 +11,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 export const BAO_TRADE_KIND = 38001;
 
 /** Default BAO relay where trade/order events are published. */
-export const BAO_RELAY_URL = 'wss://relay.bao.network';
+export const BAO_RELAY_URL = 'wss://relay.bao.markets';
 
 /** Parsed BAO order event. */
 export interface BaoOrderEvent {

@@ -31,7 +31,7 @@ export const BAO_POLL_RELAYS = [
   'wss://nostr.jcloud.es',
   'wss://nostr.swiss-enigma.ch',
   'wss://relay.nsecbunker.com',
-  'wss://relay.bao.network',
+  'wss://relay.bao.markets',
   // purplepag.es and nostr-relay.psfoundation.info removed: measured dead
   // (HTTP 502 / never EOSEs — see scripts/relay-latency-bench.mjs). They held
   // every poll query until the abort.

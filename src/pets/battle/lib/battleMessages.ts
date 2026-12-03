@@ -35,10 +35,10 @@ export const BATTLE_ATTESTATION_TAG = 'battle-attestation';
  * ALWAYS also published to — and queried from — the ₿AO relay, regardless of
  * the user's relay settings. This guarantees a shared bulletin board between
  * the two players' apps even when their effective relay pools don't overlap.
- * Tracks BAO_TEST_RELAY_URL in @/lib/appRelays.ts (owned by the relay
- * session — update together; revisit at mainnet rollout).
+ * Tracks BAO_MARKETS_RELAY in @/lib/baoRelayMarkets.ts (the canonical
+ * `relay.bao.markets` host — update together; revisit at mainnet rollout).
  */
-export const BATTLE_ATTESTATION_RELAY = 'wss://relay.bao.network/';
+export const BATTLE_ATTESTATION_RELAY = 'wss://relay.bao.markets/';
 
 /**
  * Mutual outcome attestation (encrypted TO THE ESCROW OPERATOR, not the

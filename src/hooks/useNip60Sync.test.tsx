@@ -35,6 +35,7 @@ vi.mock('@/hooks/useAppContext', () => ({
       relayMetadata: {
         relays: [
           { url: 'wss://relay.bao.network', read: true, write: true },
+          { url: 'wss://relay.bao.markets', read: true, write: true },
           { url: 'wss://relay.ditto.pub', read: true, write: true },
         ],
       },
@@ -60,7 +61,7 @@ describe('useNip60Sync relay isolation', () => {
     mocks.group.mockReturnValue({ query: mocks.groupQuery, event: mocks.groupEvent });
   });
 
-  it('keeps the main NIP-60 wallet off the BAO demo relay', async () => {
+  it('keeps the main NIP-60 wallet off the BAO demo relay (canonical host and retired alias)', async () => {
     const { result } = renderHook(() => useNip60Sync());
     expect(result.current?.relays).toEqual(['wss://relay.ditto.pub']);
 
@@ -71,6 +72,7 @@ describe('useNip60Sync relay isolation', () => {
 
     expect(mocks.group).toHaveBeenCalledWith(['wss://relay.ditto.pub']);
     expect(mocks.group).not.toHaveBeenCalledWith(['wss://relay.bao.network']);
+    expect(mocks.group).not.toHaveBeenCalledWith(['wss://relay.bao.markets']);
   });
 
   it('still permits an explicitly targeted BAO wallet operation', async () => {

@@ -2,7 +2,7 @@
  * Relay-first bao.markets discovery.
  *
  * Kind-38000 market definition events are queried directly from
- * wss://relay.bao.network through the app's nostr pool, so market cards render
+ * wss://relay.bao.markets through the app's nostr pool, so market cards render
  * even when the bao.markets API is down. Live odds/charts still come from the
  * API (AMM state lives in the API database); the relay carries definitions.
  *
@@ -17,8 +17,13 @@ import type { NostrEvent } from "@nostrify/nostrify";
 import { parseBaoMarket, type BaoMarket, BAO_MARKET_KIND } from "@/lib/baoMarketParser";
 import { baoNetworkEndpoints, getBaoNetwork } from "@/lib/baoNetwork";
 
-/** Relay that carries the canonical kind-38000 market definitions (demo). */
-export const BAO_MARKETS_RELAY = "wss://relay.bao.network";
+/**
+ * Relay that carries the canonical kind-38000 market definitions (demo).
+ *
+ * `relay.bao.markets` is the canonical host; the dotted `bao.network` names
+ * are aliases that have lapsed before. Same strfry relay, same NIP-11 pubkey.
+ */
+export const BAO_MARKETS_RELAY = "wss://relay.bao.markets";
 
 /** Relay for the selected network. */
 export function baoMarketsRelay(): string {
