@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { baoMarketWebUrl } from './baoNetwork';
+import { baoMarketWebUrl, baoNetworkEndpoints } from './baoNetwork';
+
+describe('baoNetworkEndpoints', () => {
+  it('uses the canonical relay.bao.markets host for the demo relay', () => {
+    expect(baoNetworkEndpoints('demo').relay).toBe('wss://relay.bao.markets');
+  });
+
+  it('keeps the demo REST API on relay.bao.network', () => {
+    expect(baoNetworkEndpoints('demo').api).toBe('https://relay.bao.network/bao-api/v1');
+    expect(baoNetworkEndpoints('demo').fundApi).toBe('https://relay.bao.network/bao-api');
+  });
+});
 
 describe('baoMarketWebUrl', () => {
   it('links a demo market inside the demo namespace', () => {

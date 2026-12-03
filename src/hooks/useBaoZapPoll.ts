@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { NRelay1, type NostrEvent } from '@nostrify/nostrify';
 
-const RELAY = 'wss://relay.bao.network';
+const RELAY = 'wss://relay.bao.markets';
 const QUERY_TIMEOUT_MS = 10_000;
 
 function getPollTagId(event: NostrEvent): string | undefined {

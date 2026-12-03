@@ -67,7 +67,7 @@ function normalizeUrl(url: string): string {
  * App default relays that are used as a fallback when the user has no NIP-65 relay list,
  * and can be optionally combined with user relays.
  *
- * NOTE: BAO's relay (wss://relay.bao.network) is deliberately NOT an app
+ * NOTE: BAO's relay (wss://relay.bao.markets) is deliberately NOT an app
  * default — the app runs on public relays. ₿AO features that need BAO
  * infrastructure (markets, court, treasury Nutzap info) connect to it
  * explicitly from their own modules.

@@ -30,13 +30,17 @@ export function useNip60Sync(): Nip60SyncApi | undefined {
 
     const signer = createIdentityNip60Signer(user);
 
-    const baoRelay = BAO_MARKETS_RELAY.replace(/\/+$/, '').toLowerCase();
+    // The BAO demo wallet uses a flat kind:17375 on its own relay. Keeping
+    // the main wallet off that relay prevents either replaceable config from
+    // overwriting the other when a user adds it to NIP-65. Exclude the retired
+    // `bao.network` alias too: it is the same strfry relay, and users who added
+    // it while it was the default would otherwise reintroduce the collision.
+    const baoRelays = new Set(
+      [BAO_MARKETS_RELAY, 'wss://relay.bao.network'].map((url) => url.replace(/\/+$/, '').toLowerCase()),
+    );
     const configuredRelays = (config.relayMetadata?.relays ?? [])
       .filter((relay) => typeof relay.url === 'string' && relay.url.length > 0)
-      // The BAO demo wallet uses a flat kind:17375 on its own relay. Keeping
-      // the main wallet off that relay prevents either replaceable config from
-      // overwriting the other when a user adds relay.bao.network to NIP-65.
-      .filter((relay) => relay.url.replace(/\/+$/, '').toLowerCase() !== baoRelay);
+      .filter((relay) => !baoRelays.has(relay.url.replace(/\/+$/, '').toLowerCase()));
     const readRelays = configuredRelays.filter((relay) => relay.read !== false).map((relay) => relay.url);
     const writeRelays = configuredRelays.filter((relay) => relay.write !== false).map((relay) => relay.url);
     const relays = [...new Set([...readRelays, ...writeRelays])];

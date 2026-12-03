@@ -17,7 +17,7 @@ export const BAO_POSITION_SYNC_KIND = 30078;
 export const BAO_POSITION_SYNC_VERSION = 1;
 
 export const BAO_SYNC_RELAYS = [
-  'wss://relay.bao.network',
+  'wss://relay.bao.markets',
   'wss://nos.lol',
 ] as const;
 

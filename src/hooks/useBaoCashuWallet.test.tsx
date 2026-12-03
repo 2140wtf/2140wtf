@@ -74,7 +74,7 @@ describe('useBaoCashuWallet API proof collection', () => {
       expect.any(String),
       expect.any(Array),
       mocks.receiveNutzap,
-      { relayUrls: ['wss://relay.bao.network'] },
+      { relayUrls: ['wss://relay.bao.markets'] },
     );
   });
 
@@ -117,7 +117,7 @@ describe('useBaoCashuWallet API proof collection', () => {
       '',
       expect.any(Array),
       mocks.receiveNutzap,
-      { relayUrls: ['wss://relay.bao.network'] },
+      { relayUrls: ['wss://relay.bao.markets'] },
     );
   });
 });

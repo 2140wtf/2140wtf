@@ -142,7 +142,7 @@ export type NutzapSendResult =
  * so when a recipient's Nutzap info isn't found on the app relays we query
  * this relay directly before giving up.
  */
-const TREASURY_INFO_FALLBACK_RELAY = 'wss://relay.bao.network';
+const TREASURY_INFO_FALLBACK_RELAY = 'wss://relay.bao.markets';
 
 export interface CashuWalletActions {
   setMintUrl: (url: string) => void;
@@ -1890,7 +1890,7 @@ export function useCashuWallet(
    * BAO demo wallet only: recover the NIP-60 wallet bao.markets published for
    * this identity on the BAO relay, and merge its proofs into the local BAO
    * wallet. bao.markets derives its wallet key from the nsec (unavailable to
-   * NIP-07 logins) and publishes only to relay.bao.network (deliberately not
+   * NIP-07 logins) and publishes only to relay.bao.markets (deliberately not
    * an app relay), so the standard restore path can never see it. Instead we
    * read the identity-signed kind:17375 config on the BAO relay, recover the
    * wallet key from it (works with any NIP-44 signer), and pull the foreign
@@ -4841,7 +4841,7 @@ export function useCashuWallet(
       // NIP-61: the Nutzap must also reach the relays the recipient listed in
       // their kind:10019 — the recipient's wallet typically subscribes only
       // those relays, and our app relay set may not overlap (the 2140 treasury
-      // lists only relay.bao.network, which is not an app default relay).
+      // lists only relay.bao.markets, which is not an app default relay).
       // Fan out to any recipient relays we don't already cover; failures are
       // saved for background retry so the payment is not stranded.
       const appRelayUrls = new Set((isBaoNamespaceRef.current ? [BAO_MARKETS_RELAY] : (sync.relays ?? [])).map(normalizeRelayUrlForCompare));

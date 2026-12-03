@@ -4,6 +4,8 @@ import { hexToBytes } from '@noble/hashes/utils.js';
 import type { NostrEvent } from '@nostrify/nostrify';
 
 import {
+  BAO_MARKETS_RELAY,
+  baoMarketsRelay,
   isValidBaoRelayMarketEvent,
   mergeApiAndRelayMarkets,
   parseBaoRelayMarket,
@@ -15,6 +17,13 @@ const sk = hexToBytes('000000000000000000000000000000000000000000000000000000000
 const pubkey = getPublicKey(sk);
 
 const NETWORK = 'demo';
+
+describe('BAO relay defaults', () => {
+  it('points at the canonical relay.bao.markets host', () => {
+    expect(BAO_MARKETS_RELAY).toBe('wss://relay.bao.markets');
+    expect(baoMarketsRelay()).toBe('wss://relay.bao.markets');
+  });
+});
 
 interface MarketEventOverrides {
   dTag?: string;
