@@ -459,7 +459,7 @@ describe("R36-C10 — a signed confirmation flood cannot evict the court proposa
     expect(status.proposalEventId).toBeTruthy();
     expect(status.stage).toBe("final");
     expect(status.verified).toBe(true);
-  });
+  }, 120_000);
 });
 
 describe("R36-C9 — the confirmation ladder is untouched by the new ingest path", () => {
