@@ -31,9 +31,11 @@ import { sha256 } from "@noble/hashes/sha2.js";
 let backfillEvents: NostrEvent[] = [];
 let liveEvents: NostrEvent[] = [];
 
+const relayCalls = vi.hoisted(() => ({ urls: [] as string[] }));
+
 vi.mock("@nostrify/nostrify", () => {
   class MockNRelay1 {
-    constructor(_url: string) {}
+    constructor(url: string) { relayCalls.urls.push(url); }
     async query() {
       return backfillEvents;
     }
@@ -198,6 +200,7 @@ function proposalWithBatchProof(batch: NostrEvent): NostrEvent {
 }
 
 beforeEach(() => {
+  relayCalls.urls.length = 0;
   backfillEvents = [];
   liveEvents = [];
   vi.clearAllMocks();
@@ -387,5 +390,18 @@ describe("useCourtConfirmations (hook, mocked relay)", () => {
       await new Promise((resolve) => setTimeout(resolve, 1200));
     });
     expect(result.current.statusForCase(CASE_ID).confirmations).toBe(1);
+  });
+});
+
+describe("useCourtConfirmations relay", () => {
+  it("defaults to the active universe relay", async () => {
+    vi.stubEnv("VITE_BAO_FUND_NETWORK", "testnet");
+    renderHook(() => useCourtConfirmations());
+    await waitFor(() => expect(relayCalls.urls).toContain("wss://relay.bao.fund"));
+  });
+
+  it("honours an explicit relayUrl override", async () => {
+    renderHook(() => useCourtConfirmations({ relayUrl: "wss://relay.example" }));
+    await waitFor(() => expect(relayCalls.urls).toContain("wss://relay.example"));
   });
 });
