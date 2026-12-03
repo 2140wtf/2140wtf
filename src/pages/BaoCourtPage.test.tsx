@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TestApp } from '@/test/TestApp';
+import { setFundNetwork } from '@/baofund/lib/fundNetworkStore';
 import { BaoCourtPage } from './BaoCourtPage';
 
 vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: null }) }));
@@ -26,6 +27,7 @@ describe('BaoCourtPage', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    try { window.history.replaceState(null, '', '/'); } catch { /* jsdom */ }
   });
 
   it('renders the FROST court shell and passes the fund relay', async () => {
@@ -52,5 +54,25 @@ describe('BaoCourtPage', () => {
     expect(await screen.findByText(/demo court/i)).toBeInTheDocument();
     expect(screen.queryByText(/Liquid testnet · Bitcoin testnet4/)).not.toBeInTheDocument();
     expect(panelSpy).toHaveBeenCalledWith(expect.objectContaining({ relayUrl: 'wss://relay.bao.markets' }));
+  });
+
+  it('reacts to a universe switch without a reload', async () => {
+    vi.stubEnv('VITE_BAO_FUND_NETWORK', 'demo');
+
+    render(
+      <TestApp>
+        <BaoCourtPage />
+      </TestApp>,
+    );
+
+    expect(await screen.findByText(/demo court/i)).toBeInTheDocument();
+
+    act(() => setFundNetwork('testnet'));
+
+    expect(await screen.findByText(/Public Testnet court/i)).toBeInTheDocument();
+    expect(screen.queryByText(/demo court/i)).not.toBeInTheDocument();
+    expect(panelSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ relayUrl: 'wss://relay.bao.fund' }),
+    );
   });
 });
