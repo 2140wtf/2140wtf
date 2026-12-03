@@ -667,7 +667,13 @@ export function ChatComposer({ relayUrl, groupId, messages, replyTo, onCancelRep
         const encryption = enc
           ? { algorithm: enc.algorithm, key: enc.key, nonce: enc.nonce }
           : undefined;
-        return { url, mime, isImage: mime.startsWith("image/"), encryption };
+        return {
+          url,
+          mime,
+          isImage: mime.startsWith("image/"),
+          isVideo: mime.startsWith("video/"),
+          encryption,
+        };
       }),
     [uploadedFileGroups],
   );
@@ -1450,10 +1456,15 @@ export function ChatComposer({ relayUrl, groupId, messages, replyTo, onCancelRep
           {attachments.map((att) => (
             <div
               key={att.url}
-              className="group relative size-20 rounded-lg overflow-hidden border border-border bg-secondary/40 shrink-0"
+              className={cn(
+                'group relative rounded-lg border border-border bg-secondary/40 shrink-0',
+                att.isVideo ? 'w-40 h-24' : 'size-20 overflow-hidden',
+              )}
             >
               {att.isImage ? (
                 <AttachmentPreviewImage url={att.url} mime={att.mime} encryption={att.encryption} />
+              ) : att.isVideo ? (
+                <AttachmentPreviewVideo url={att.url} mime={att.mime} encryption={att.encryption} />
               ) : (
                 <div className="size-full flex flex-col items-center justify-center gap-1 text-muted-foreground p-1">
                   <Paperclip className="size-5" />
@@ -2037,4 +2048,38 @@ function AttachmentPreviewImage({
     );
   }
   return <img src={resolved.src} alt="attachment" className="size-full object-cover" />;
+}
+
+/** Playable video chip. Plain uploads use the Blossom URL; encrypted ones are
+ *  fetched + AES-GCM-decrypted first (same resolver as the message path). */
+function AttachmentPreviewVideo({
+  url,
+  mime,
+  encryption,
+}: {
+  url: string;
+  mime: string;
+  encryption?: ImetaEncryption;
+}) {
+  const resolved = useResolvedMediaSrc(encryption ? { url, encryption, mime } : url);
+  if (resolved.status !== "ready") {
+    return (
+      <div className="size-full flex items-center justify-center bg-secondary/40 rounded-lg">
+        {resolved.status === "loading" ? (
+          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        ) : (
+          <Paperclip className="size-5 text-muted-foreground" />
+        )}
+      </div>
+    );
+  }
+  return (
+    <video
+      src={resolved.src}
+      controls
+      playsInline
+      preload="metadata"
+      className="size-full rounded-lg bg-black object-contain"
+    />
+  );
 }

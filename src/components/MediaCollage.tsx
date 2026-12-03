@@ -6,7 +6,7 @@
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { Images, Play, ShieldAlert } from 'lucide-react';
+import { ImageOff, Images, Play, ShieldAlert } from 'lucide-react';
 import { Blurhash } from 'react-blurhash';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { isValidBlurhash } from '@/lib/blurhash';
@@ -18,6 +18,7 @@ import { Lightbox, LOADING_SENTINEL } from '@/components/ImageGallery';
 import { PhotoBottomBar } from '@/components/PhotoBottomBar';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useAppContext } from '@/hooks/useAppContext';
+import { useBlossomFallback } from '@/hooks/useBlossomFallback';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { parseDimToAspectRatio, eventToMediaItem, type MediaType, type MediaItem } from '@/lib/mediaUtils';
@@ -133,6 +134,15 @@ function MediaThumb({ item, onClick }: { item: MediaItem; onClick: () => void })
   // readyState too, and show the NIP-92 poster if the video has one.
   const videoRef = useRef<HTMLVideoElement>(null);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { src, onError: onBlossomError } = useBlossomFallback(item.url);
+
+  useEffect(() => {
+    setLoaded(false);
+    setPosterFailed(false);
+    setFailed(false);
+  }, [item.url]);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -163,7 +173,7 @@ function MediaThumb({ item, onClick }: { item: MediaItem; onClick: () => void })
     >
       {/* Video poster (NIP-92 `image`) — shown until the video decodes a frame,
           so a poster-bearing video never renders as a black tile. */}
-      {item.type === 'video' && item.thumbnail && !posterFailed && (
+      {item.type === 'video' && item.thumbnail && !posterFailed && !failed && (
         <img
           src={item.thumbnail}
           alt={item.alt ?? ''}
@@ -184,14 +194,14 @@ function MediaThumb({ item, onClick }: { item: MediaItem; onClick: () => void })
           style={{ width: '100%', height: '100%' }}
         />
       )}
-      {!isValidBlurhash(item.blurhash) && !loaded && item.type !== 'audio' && (
+      {!failed && !isValidBlurhash(item.blurhash) && !loaded && item.type !== 'audio' && (
         <Skeleton className="absolute inset-0 w-full h-full rounded-none" />
       )}
 
-      {item.type === 'video' && !showBlur && (
+      {item.type === 'video' && !showBlur && !failed && (
         <video
           ref={videoRef}
-          src={item.url}
+          src={src}
           data-no-native-poster=""
           poster={BLANK_POSTER}
           className={cn('absolute inset-0 w-full h-full object-cover transition-opacity duration-300 group-hover:scale-[1.04]', loaded ? 'opacity-100' : 'opacity-0')}
@@ -200,16 +210,29 @@ function MediaThumb({ item, onClick }: { item: MediaItem; onClick: () => void })
           loop
           playsInline
           preload="metadata"
+          onError={() => {
+            if (!onBlossomError()) setFailed(true);
+          }}
         />
       )}
-      {item.type === 'image' && !showBlur && (
+      {item.type === 'image' && !showBlur && !failed && (
         <img
-          src={item.url}
+          src={src}
           alt={item.alt ?? ''}
           className={cn('absolute inset-0 w-full h-full object-cover transition-all duration-300 group-hover:scale-[1.04]', loaded ? 'opacity-100' : 'opacity-0')}
           loading="lazy"
           onLoad={() => setLoaded(true)}
+          onError={() => {
+            if (!onBlossomError()) setFailed(true);
+          }}
         />
+      )}
+
+      {failed && !showBlur && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-muted/90 text-muted-foreground">
+          <ImageOff className="size-5" />
+          <span className="text-[10px] font-medium">Unavailable</span>
+        </div>
       )}
       {item.type === 'audio' && !showBlur && (
         <AudioThumb pubkey={item.event.pubkey} />
@@ -226,7 +249,7 @@ function MediaThumb({ item, onClick }: { item: MediaItem; onClick: () => void })
       )}
 
       {/* Play badge for video */}
-      {item.type === 'video' && !showBlur && (
+      {item.type === 'video' && !showBlur && !failed && (
         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
           <div className="bg-black/50 rounded-full p-2">
             <Play className="size-5 text-white fill-white" />

@@ -449,6 +449,9 @@ export function VideoPlayer({ src: originalSrc, poster, className, dim, blurhash
       {loadFailed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-black/70">
           <p className="text-sm text-white/90">Video could not be loaded</p>
+          <p className="text-[11px] text-white/60">
+            This browser may not support the video's codec (for example HEVC).
+          </p>
           {safeOriginalSrc && (
             <a
               href={safeOriginalSrc}
