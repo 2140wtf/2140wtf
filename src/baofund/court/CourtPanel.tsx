@@ -20,6 +20,9 @@
  *     kind-39009 audit chain. With no host wire contract this build shows
  *     "not configured"; it never invents a kind, a policy tag or a chain id.
  *     There is deliberately no publish/escalate path here.
+ *   - the audit HEAD ANCHOR (kind 31337): the host keeps the full chain in
+ *     Postgres and publishes only a signed head receipt. This panel verifies the
+ *     receipt and says "receipt only" - it never claims the chain is verified.
  *
  * Publishing/decrypting never touches key material here: everything goes
  * through the caller-provided signer (same rule as OpenDisputeModal).
@@ -78,6 +81,9 @@ import {
   courtAuditSigners,
   courtEscalationKind,
 } from '../lib/court/courtLaneConfig';
+import { getFundNetwork, subscribeFundNetwork } from '../lib/fundNetworkStore';
+import { useCourtAuditAnchors } from '@/hooks/useCourtAuditAnchors';
+import type { CourtAuditAnchorView } from '../lib/court/courtAuditAnchor';
 import './court.css';
 
 const COURT_KIND_DISPUTE = 38025;
@@ -292,6 +298,12 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
     }),
     [auditEvents, auditSigners, auditChainId],
   );
+
+  // The published receipt: the host keeps the full chain and publishes only a
+  // signed head anchor. The universe switch is read from the fund store so the
+  // anchor follows the same demo|testnet choice as the panel's relay.
+  const network = React.useSyncExternalStore(subscribeFundNetwork, getFundNetwork);
+  const anchor = useCourtAuditAnchors(network);
 
   // The reference ladder schedule. The case challenge bond b0 is not published
   // in an escalation request (a hash and a txid, never an amount), so the table
@@ -671,6 +683,13 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
         ))}
       </div>
 
+      <AuditAnchorCard
+        anchor={anchor.view}
+        relay={anchor.relay}
+        network={network}
+        isLoading={anchor.isLoading}
+        isError={anchor.isError}
+      />
       <AuditChainCard audit={audit} />
 
       {status && <div className="dispute-status-phase" role="status">{status}</div>}
@@ -779,41 +798,125 @@ function LaneSummary({ lane, configured, rosterSize }: {
 }
 
 /**
- * AuditChainCard - kind-39009 status for the pinned court auditor.
+ * AuditAnchorCard - the RECEIPT the host actually publishes.
  *
- * `chain` is a five-character tag and strfry indexes single-character tags only,
- * so the subscription is by author and this card groups client-side. A chain
- * verified against an unpinned signer set is a chain anyone can mint, so with no
- * pin the card reports "not configured" and verifies nothing.
+ * The host keeps the authoritative kind-39009 chain in Postgres and does not
+ * publish it; it publishes a signed kind-31337 head anchor instead. A verified
+ * anchor proves "a pinned auditor signed (chain, N, H) for this network at T" -
+ * it does NOT prove the chain, its history, or any entry. The copy says so on
+ * every state, and only a fully-verified anchor gets the green badge.
  */
-function AuditChainCard({ audit }: { audit: AuditChainView }): React.ReactElement {
-  const state = !audit.configured
+function AuditAnchorCard({
+  anchor,
+  relay,
+  network,
+  isLoading,
+  isError,
+}: {
+  anchor: CourtAuditAnchorView;
+  relay: string;
+  network: 'demo' | 'testnet';
+  isLoading: boolean;
+  isError: boolean;
+}): React.ReactElement {
+  const latest = anchor.latest;
+  const state = !anchor.configured
     ? 'unconfigured'
-    : audit.error !== null
-      ? 'bad'
-      : audit.length === 0
-        ? 'empty'
-        : audit.verified
-          ? 'ok'
-          : 'bad';
-  const badge = !audit.configured
-    ? 'not configured'
-    : audit.error !== null
-      ? 'NOT verified'
-      : audit.length === 0
-        ? 'no entries'
-        : audit.verified
-          ? 'verified'
-          : 'NOT verified';
+    : anchor.verified
+      ? 'ok'
+      : anchor.observedCount > 0
+        ? 'warn'
+        : 'empty';
+  const badge = !anchor.configured
+    ? 'not pinned'
+    : anchor.verified
+      ? 'head anchored'
+      : anchor.observedCount > 0
+        ? 'not verified'
+        : 'no anchor';
+  const primaryRejection = anchor.rejections[0]?.reason ?? null;
+  const anchoredTitle = latest
+    ? [
+      `chain ${latest.chainId}`,
+      `head ${latest.headHash}`,
+      `head timestamp ${new Date(latest.headTimestamp * 1000).toISOString()}`,
+      `anchored ${new Date(latest.anchoredAt * 1000).toISOString()}`,
+      `signer ${latest.signer}`,
+      `event ${latest.eventId}`,
+    ].join(' · ')
+    : undefined;
+
   return (
-    <div className="dispute-status-card" data-testid="court-audit">
+    <div className="dispute-status-card" data-testid="court-audit-anchor">
       <div className="dispute-status-head">
-        <strong>Court audit chain</strong>
+        <strong>Court audit head anchor</strong>
         <span
           className="court-audit-badge"
           data-state={state}
+          data-network={network}
+          title={anchoredTitle}
+        >{badge}</span>
+      </div>
+
+      {!anchor.configured ? (
+        <div className="dispute-status-phase court-lane-muted" data-testid="anchor-not-pinned">
+          No auditor key pinned for this network.
+        </div>
+      ) : isError ? (
+        <div className="dispute-status-phase court-lane-muted" data-testid="anchor-error">
+          Could not reach {relay} for the Court head anchor. This is a fetch
+          failure - it is not a statement that no anchor exists.
+        </div>
+      ) : isLoading && anchor.observedCount === 0 ? (
+        <div className="dispute-status-phase court-lane-muted">Reading the Court head anchor…</div>
+      ) : anchor.verified && latest ? (
+        <>
+          <div className="dispute-status-phase" data-testid="anchor-verified">
+            Head anchored · seq {latest.sequence}
+          </div>
+          <div className="dispute-status-phase court-lane-muted" data-testid="anchor-receipt-note">
+            Receipt only - the host holds the full audit chain; it is not published.
+          </div>
+        </>
+      ) : anchor.observedCount > 0 ? (
+        <div className="dispute-status-phase" data-testid="anchor-unverified">
+          {primaryRejection === 'signer'
+            ? 'Anchor observed, signer not pinned.'
+            : `Head anchor observed but not verified (${(primaryRejection ?? 'unknown').replace(/_/g, ' ')}).`}
+          {' '}Nothing is claimed about the chain.
+        </div>
+      ) : (
+        <div className="dispute-status-phase" data-testid="anchor-none">
+          No {network} Court head anchors published on {relay}.
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * AuditChainCard - an optional LOCAL copy of kind-39009 entries.
+ *
+ * The host's authoritative chain lives in Postgres and is NOT published. This
+ * card therefore never says "verified": at most it reports that entries were
+ * observed here and whether that local copy is internally consistent against the
+ * pinned signer. The published receipt is the head anchor above.
+ */
+function AuditChainCard({ audit }: { audit: AuditChainView }): React.ReactElement {
+  const badge = !audit.configured
+    ? 'not configured'
+    : audit.error !== null
+      ? 'local copy failed'
+      : 'not published';
+  return (
+    <div className="dispute-status-card" data-testid="court-audit">
+      <div className="dispute-status-head">
+        <strong>Court audit full chain</strong>
+        <span
+          className="court-audit-badge"
+          data-state={!audit.configured ? 'unconfigured' : audit.error !== null ? 'bad' : 'empty'}
           title={audit.configured
-            ? `chain ${audit.chainId ?? 'unknown'}${audit.head ? ` · head ${audit.head.hash}` : ''}`
+            ? `local copy${audit.chainId ? ` · chain ${audit.chainId}` : ''}${audit.head ? ` · highest #${audit.head.sequence}` : ''}`
             : undefined}
         >{badge}</span>
       </div>
@@ -824,18 +927,21 @@ function AuditChainCard({ audit }: { audit: AuditChainView }): React.ReactElemen
         </div>
       ) : audit.error !== null ? (
         <div className="dispute-status-phase" data-testid="audit-status">
-          Audit chain FAILED verification ({audit.error})
+          Local copy FAILED verification ({audit.error})
           {audit.length > 0 ? ` · ${audit.length} ${audit.length === 1 ? 'entry' : 'entries'}` : ''}
-          {audit.chainCount > 0 ? ` · ${audit.chainCount} chain${audit.chainCount === 1 ? '' : 's'} observed` : ''}
+          {' '}· the host's full chain is not published.
         </div>
       ) : audit.length === 0 ? (
-        <div className="dispute-status-phase">No court audit entries on this relay.</div>
+        <div className="dispute-status-phase" data-testid="audit-status">
+          No kind-39009 entries on this relay - the host holds the full chain and
+          publishes only head anchors (see above).
+        </div>
       ) : (
         <div className="dispute-status-phase" data-testid="audit-status">
           <div>
-            {audit.verified ? 'Signed audit chain verified' : 'Audit chain unverified'}
-            {' · '}{audit.length} {audit.length === 1 ? 'entry' : 'entries'}
-            {audit.head ? ` · head #${audit.head.sequence}` : ''}
+            {audit.length} {audit.length === 1 ? 'entry' : 'entries'} observed on this relay - a
+            local copy, not the host's authoritative chain.
+            {audit.head ? ` · highest #${audit.head.sequence}` : ''}
             {audit.chainCount > 1 ? ` · ${audit.chainCount} chains observed` : ''}
           </div>
           {audit.actions.map((row) => (

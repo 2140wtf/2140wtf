@@ -7,7 +7,36 @@ import {
   buildCourtEscalationRequest,
   courtEscalationRequestSignedContent,
 } from '@/baofund/court-core/courtEscalationRequest';
+import { resetFundNetwork, setFundNetwork } from '@/baofund/lib/fundNetworkStore';
+import type { CourtAuditAnchorView } from '@/baofund/lib/court/courtAuditAnchor';
 import { CourtPanel } from './CourtPanel';
+
+// The head anchor is fetched by a React Query hook. It is mocked here so the
+// panel's four honest states are exercisable without a relay; the real hook has
+// its own test (useCourtAuditAnchors.test.tsx).
+const anchorState = vi.hoisted(() => ({
+  view: null as unknown,
+  networks: [] as string[],
+}));
+
+vi.mock('@/hooks/useCourtAuditAnchors', () => ({
+  useCourtAuditAnchors: (network: 'demo' | 'testnet') => {
+    anchorState.networks.push(network);
+    return {
+      view: anchorState.view ?? {
+        configured: false,
+        verified: false,
+        latest: null,
+        observedCount: 0,
+        rejected: 0,
+        rejections: [],
+      },
+      relay: network === 'testnet' ? 'wss://relay-testnet.bao.markets' : 'wss://relay.bao.markets',
+      isLoading: false,
+      isError: false,
+    };
+  },
+}));
 
 class Socket {
   static OPEN = 1;
@@ -34,6 +63,8 @@ beforeEach(() => {
   Socket.sockets = [];
   vi.stubGlobal('WebSocket', Socket);
   try { window.localStorage.clear(); } catch { /* jsdom storage */ }
+  anchorState.view = null;
+  anchorState.networks = [];
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -44,6 +75,7 @@ afterEach(async () => {
   container.remove();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  resetFundNetwork();
 });
 
 // Validly signed fixtures: the panel verifies signatures before folding.
@@ -210,7 +242,7 @@ it('does not subscribe to either lane filter without config', async () => {
   expect(kinds).not.toContain(39_009);
 });
 
-it('shows a verified audit chain only when the pinned signer verifies it', async () => {
+it('shows observed kind-39009 entries as an unpublished local copy, never as a verified chain', async () => {
   vi.stubEnv('VITE_FUND_COURT_AUDIT_PUBKEYS', ME_PUB);
   vi.stubEnv('VITE_FUND_COURT_AUDIT_CHAIN_ID', CHAIN);
   const sock = await render();
@@ -220,14 +252,18 @@ it('shows a verified audit chain only when the pinned signer verifies it', async
   });
 
   const text = container.textContent ?? '';
-  expect(text).toContain('Signed audit chain verified');
-  expect(text).toContain('2 entries');
-  expect(text).toContain('head #2');
+  expect(text).toContain('2 entries observed on this relay');
+  expect(text).toContain('not the host');
+  expect(text).toContain('highest #2');
   expect(text).toContain('court-action-2');
-  expect(container.querySelector('.court-audit-badge')?.getAttribute('data-state')).toBe('ok');
+  // The host keeps the full chain in Postgres; a local copy is not that chain.
+  expect(text).not.toContain('Signed audit chain verified');
+  const badge = container.querySelector('[data-testid="court-audit"] .court-audit-badge');
+  expect(badge?.textContent).toBe('not published');
+  expect(badge?.getAttribute('data-state')).toBe('empty');
 });
 
-it('reports a chain signed by an unpinned key as NOT verified', async () => {
+it('reports a local copy signed by an unpinned key as failed, not verified', async () => {
   vi.stubEnv('VITE_FUND_COURT_AUDIT_PUBKEYS', 'c'.repeat(64));
   const sock = await render();
 
@@ -236,9 +272,126 @@ it('reports a chain signed by an unpinned key as NOT verified', async () => {
   });
 
   const text = container.textContent ?? '';
-  expect(text).toContain('Audit chain FAILED verification (signer_not_allowed)');
+  expect(text).toContain('Local copy FAILED verification (signer_not_allowed)');
   expect(text).not.toContain('Signed audit chain verified');
-  expect(container.querySelector('.court-audit-badge')?.getAttribute('data-state')).toBe('bad');
+  const badge = container.querySelector('[data-testid="court-audit"] .court-audit-badge');
+  expect(badge?.getAttribute('data-state')).toBe('bad');
+});
+
+/* -------------------------------------------------------------------------- */
+/* Court audit HEAD ANCHOR (kind 31337) - receipt only                         */
+/* -------------------------------------------------------------------------- */
+
+const ANCHOR_NOW = 1_799_000_000;
+const ANCHOR_HEAD = 'ab'.repeat(32);
+
+function anchorView(overrides: Partial<CourtAuditAnchorView> = {}): CourtAuditAnchorView {
+  return {
+    configured: true,
+    verified: true,
+    latest: {
+      eventId: 'd'.repeat(64),
+      signer: ME_PUB,
+      chainId: '1229580ed2eaa1f4f1a6132dad549d4e33be763048860b73e2ad4fc85f485c15',
+      network: 'testnet',
+      sequence: 81,
+      headHash: ANCHOR_HEAD,
+      headTimestamp: ANCHOR_NOW,
+      anchoredAt: ANCHOR_NOW + 30,
+    },
+    observedCount: 1,
+    rejected: 0,
+    rejections: [],
+    ...overrides,
+  };
+}
+
+it('renders a verified head anchor as a receipt, never as chain verification', async () => {
+  anchorState.view = anchorView();
+  await render();
+  const text = container.textContent ?? '';
+
+  expect(text).toContain('Head anchored · seq 81');
+  expect(text).toContain('Receipt only');
+  expect(text).toContain('the host holds the full audit chain; it is not published');
+  expect(text).not.toContain('chain verified');
+  expect(text).not.toContain('Chain verified');
+
+  const badge = container.querySelector('[data-testid="court-audit-anchor"] .court-audit-badge');
+  expect(badge?.getAttribute('data-state')).toBe('ok');
+  // Ids (chain/head/signer/event) live in the title only.
+  const title = badge?.getAttribute('title') ?? '';
+  expect(title).toContain(ANCHOR_HEAD);
+  expect(title).toContain('1229580ed2eaa1f4f1a6132dad549d4e33be763048860b73e2ad4fc85f485c15');
+  expect(text).not.toContain(ANCHOR_HEAD);
+});
+
+it('marks an observed anchor from an unpinned signer as amber, not verified', async () => {
+  anchorState.view = anchorView({
+    verified: false,
+    latest: null,
+    observedCount: 1,
+    rejected: 1,
+    rejections: [{ reason: 'signer', count: 1 }],
+  });
+  await render();
+  const text = container.textContent ?? '';
+
+  expect(text).toContain('Anchor observed, signer not pinned.');
+  const badge = container.querySelector('[data-testid="court-audit-anchor"] .court-audit-badge');
+  expect(badge?.getAttribute('data-state')).toBe('warn');
+});
+
+it('says no testnet anchors were published when the relay has none', async () => {
+  anchorState.view = anchorView({
+    verified: false,
+    latest: null,
+    observedCount: 0,
+    rejected: 0,
+  });
+  await render();
+  const text = container.textContent ?? '';
+
+  expect(text).toContain('No testnet Court head anchors published on wss://relay-testnet.bao.markets.');
+  const badge = container.querySelector('[data-testid="court-audit-anchor"] .court-audit-badge');
+  expect(badge?.getAttribute('data-state')).toBe('empty');
+});
+
+it('says no demo anchors were published on the demo relay, not "not configured"', async () => {
+  setFundNetwork('demo');
+  anchorState.view = anchorView({
+    verified: false,
+    latest: null,
+    observedCount: 0,
+    rejected: 0,
+  });
+  await render();
+  const text = container.textContent ?? '';
+
+  expect(anchorState.networks).toContain('demo');
+  expect(text).toContain('No demo Court head anchors published on wss://relay.bao.markets.');
+  expect(text).not.toContain('No auditor key pinned for this network');
+});
+
+it('says no auditor key is pinned when this build has no anchor pin', async () => {
+  await render();
+  const text = container.textContent ?? '';
+
+  expect(text).toContain('No auditor key pinned for this network.');
+  const badge = container.querySelector('[data-testid="court-audit-anchor"] .court-audit-badge');
+  expect(badge?.getAttribute('data-state')).toBe('unconfigured');
+});
+
+it('keeps the existing audit-full-chain card labelled as not published', async () => {
+  vi.stubEnv('VITE_FUND_COURT_AUDIT_PUBKEYS', ME_PUB);
+  await render();
+  const text = container.textContent ?? '';
+  expect(text).toContain('Court audit full chain');
+  expect(text).toContain('No kind-39009 entries on this relay');
+  expect(text).toContain('publishes only head anchors');
+  expect(text).not.toContain('Signed audit chain verified');
+  const badge = container.querySelector('[data-testid="court-audit"] .court-audit-badge');
+  expect(badge?.textContent).toBe('not published');
 });
 
 it('renders a verified escalation row with ids kept in the title', async () => {

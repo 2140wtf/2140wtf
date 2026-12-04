@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  courtAuditAnchorSigners,
   courtAuditChainId,
   courtAuditSigners,
   courtEscalationKind,
@@ -62,8 +63,43 @@ describe('courtAuditSigners', () => {
   });
 });
 
-describe('courtAuditChainId', () => {
-  it('is undefined when unset, blank or malformed', () => {
+describe('courtAuditAnchorSigners', () => {
+  it('is empty when unset or blank', () => {
+    expect(courtAuditAnchorSigners('testnet')).toEqual([]);
+    vi.stubEnv('VITE_FUND_COURT_AUDIT_ANCHOR_PUBKEYS', ' , ');
+    expect(courtAuditAnchorSigners('testnet')).toEqual([]);
+  });
+
+  it('parses the published testnet auditor key out of the box', () => {
+    vi.stubEnv(
+      'VITE_FUND_COURT_AUDIT_ANCHOR_PUBKEYS',
+      '6eab8088ba978548fc0b7f3c6b139dca5ac0192b18f10d75bb046626b795f873',
+    );
+    expect(courtAuditAnchorSigners('testnet')).toEqual([
+      '6eab8088ba978548fc0b7f3c6b139dca5ac0192b18f10d75bb046626b795f873',
+    ]);
+    // The pin is network-agnostic: the same key is trusted for demo, and the
+    // network tag/chain id are what separate the two anchor streams.
+    expect(courtAuditAnchorSigners('demo')).toEqual([
+      '6eab8088ba978548fc0b7f3c6b139dca5ac0192b18f10d75bb046626b795f873',
+    ]);
+  });
+
+  it('normalises, de-duplicates and drops invalid entries', () => {
+    vi.stubEnv(
+      'VITE_FUND_COURT_AUDIT_ANCHOR_PUBKEYS',
+      ` ${PK_A.toUpperCase()} ,nope, ${PK_A} , ${'c'.repeat(63)} , ${PK_B} `,
+    );
+    expect(courtAuditAnchorSigners('testnet')).toEqual([PK_A, PK_B]);
+  });
+
+  it('fails closed on an invalid network selector', () => {
+    vi.stubEnv('VITE_FUND_COURT_AUDIT_ANCHOR_PUBKEYS', PK_A);
+    expect(courtAuditAnchorSigners('mainnet' as never)).toEqual([]);
+  });
+});
+
+describe('courtAuditChainId', () => {  it('is undefined when unset, blank or malformed', () => {
     expect(courtAuditChainId()).toBeUndefined();
     vi.stubEnv('VITE_FUND_COURT_AUDIT_CHAIN_ID', '  ');
     expect(courtAuditChainId()).toBeUndefined();

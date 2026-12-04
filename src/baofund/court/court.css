@@ -54,6 +54,7 @@
 .court-audit-badge { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; }
 .court-audit-badge[data-state='ok'] { color: #2e6b34; }
 .court-audit-badge[data-state='bad'], .court-audit-badge[data-state='unconfigured'] { color: #b3591e; }
+.court-audit-badge[data-state='warn'] { color: #b3591e; }
 .court-audit-badge[data-state='empty'] { color: var(--np-muted); }
 .court-audit-row { font-size: 0.8rem; opacity: 0.8; margin-top: 2px; }
 
