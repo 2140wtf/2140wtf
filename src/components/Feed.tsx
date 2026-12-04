@@ -527,8 +527,17 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
   // rank threshold — and unknown authors, who count as rank 0 — are removed.
   // Ranks come from NIP-85 assertions; while they load, the list stays
   // unfiltered so the feed never flashes empty.
+  //
+  // The Follows and Loved tabs are exempt: their authors are the people the
+  // viewer explicitly chose, so a missing rank must never hide them (and
+  // filtering a list of follows by "do I trust my follows" is circular).
   const wotFilter = useWotFilterSetting();
-  const wotActive = !!user && !kinds && wotFilter.enabled;
+  const wotActive =
+    !!user &&
+    !kinds &&
+    wotFilter.enabled &&
+    activeTab !== 'follows' &&
+    activeTab !== 'loved';
   const wotAuthors = useMemo(
     () => (wotActive ? visibleItems.map((item) => item.event.pubkey) : []),
     [wotActive, visibleItems],
@@ -728,7 +737,7 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
 
       {/* Feed content — saved feed tab gets its own stream */}
       {user && <div style={{ height: ARC_OVERHANG_PX }} />}
-      {wotActive && (
+      {wotActive && wotAuthors.length > 0 && (
         <WotFilterBar
           threshold={wotFilter.threshold}
           onThresholdChange={wotFilter.setThreshold}

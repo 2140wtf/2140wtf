@@ -62,6 +62,9 @@ export function WotContentFilterSection({
               your network. Your own follow graph and global NIP-85 scores decide; people you
               follow always get through, and unknown accounts score 0.
             </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Your Follows and Loved feeds are never filtered.
+            </p>
 
             {wot.enabled && (
               <>
