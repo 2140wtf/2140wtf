@@ -59,8 +59,8 @@ export function WotContentFilterSection({
 
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
               Hides posts — and collapses replies and notifications — from accounts outside
-              your network. People you follow always get through; unknown accounts score 0,
-              which is what stops reply spam.
+              your network. Your own follow graph and global NIP-85 scores decide; people you
+              follow always get through, and unknown accounts score 0.
             </p>
 
             {wot.enabled && (

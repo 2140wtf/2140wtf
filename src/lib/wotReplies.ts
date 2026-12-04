@@ -10,8 +10,13 @@
 // A verdict is three-valued on purpose:
 //   * `true`      — the author is inside the web of trust;
 //   * `false`     — the author is outside it (collapse);
-//   * `undefined` — the filter cannot decide yet (ranks not loaded, no user,
+//   * `undefined` — the filter cannot decide (no source is loaded, no user,
 //                   or the filter is off). Every caller fails open on this.
+//
+// Trust comes from two independent sources, so one relay outage cannot switch
+// the filter off: global NIP-85 ranks (`isTrustedByRank`) and the viewer's own
+// follow graph (`isWithinLocalWot`). Follows, the viewer and caller-supplied
+// exemptions always pass.
 //
 // Everything here is pure and synchronous — no relay access, no React.
 // ============================================================================
@@ -38,6 +43,61 @@ export function isTrustedByRank(
   if (threshold <= 0) return undefined;
   if (exempt?.has(pubkey)) return true;
   return (ranks.get(pubkey) ?? 0) >= threshold;
+}
+
+/** A follow distance within this many hops counts as inside the local graph. */
+export const LOCAL_WOT_DEPTH = 2;
+
+/**
+ * Whether a follow-graph distance is inside the local Web of Trust.
+ *
+ * `null`/`undefined` means the candidate is unreachable (or the graph is not
+ * loaded) and is not trusted by this source. Callers must check that the graph
+ * itself is resolved before reading `false` as "outside".
+ */
+export function isWithinLocalWot(
+  distance: number | null | undefined,
+  maxDistance: number = LOCAL_WOT_DEPTH,
+): boolean {
+  return distance !== null && distance !== undefined && distance <= maxDistance;
+}
+
+/**
+ * The combined verdict used by reply surfaces: global NIP-85 rank OR the
+ * viewer's own follow graph, whichever says yes.
+ *
+ * Fails open only when neither source has data. An empty rank map (the
+ * assertions relays answered with nothing) does not count as data on its own;
+ * a resolved local graph does, so spam still collapses during an NIP-85
+ * outage.
+ */
+export function isTrustedBySources({
+  pubkey,
+  ranks,
+  threshold,
+  exempt,
+  distance,
+  localResolved,
+}: {
+  pubkey: string;
+  ranks: ReadonlyMap<string, number> | undefined;
+  threshold: number;
+  exempt?: ReadonlySet<string>;
+  /** Follow distance from the viewer in the local graph, when known. */
+  distance?: number | null;
+  /** True once the viewer's follow graph has loaded (and has follow edges). */
+  localResolved: boolean;
+}): WotTrustVerdict {
+  if (threshold <= 0) return undefined;
+  if (exempt?.has(pubkey)) return true;
+
+  const rank = ranks?.get(pubkey);
+  if (rank !== undefined && rank >= threshold) return true;
+  if (localResolved && isWithinLocalWot(distance)) return true;
+
+  const ranksResolved = ranks !== undefined && ranks.size > 0;
+  if (!localResolved && !ranksResolved) return undefined;
+  return false;
 }
 
 /** Split a flat list of items by their author's trust verdict. */

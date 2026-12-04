@@ -2,9 +2,10 @@ import { useCallback, useMemo } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
+import { useWot } from '@/hooks/useWot';
 import { useWotFilterSetting } from '@/hooks/useWotFilterSetting';
 import { useWotRanks } from '@/hooks/useWotRanks';
-import { isTrustedByRank, type WotTrustVerdict } from '@/lib/wotReplies';
+import { isTrustedBySources, type WotTrustVerdict } from '@/lib/wotReplies';
 
 interface WotReplyTrustOptions {
   /** Pubkeys that always pass, on top of the viewer and their follows (e.g. the thread root's author). */
@@ -15,12 +16,16 @@ interface WotReplyTrustOptions {
  * Trust verdicts for reply authors, reusing the account's Web-of-Trust content
  * filter (the same switch and threshold as the feed).
  *
- * Returns `isTrusted(pubkey)` where `false` means "collapse this reply" and
- * `undefined` means "cannot decide yet" — callers fail open. The viewer, the
- * people they follow, and `options.exempt` always pass.
+ * Two independent sources decide:
+ *  - global NIP-85 rank cards (cheap, broad, but relay-dependent), and
+ *  - the viewer's own follow graph, two hops deep (already fetched for ₿AO
+ *    chat and auctions, cached for 10 minutes).
  *
- * Ranks are fetched once per distinct author set and cached by react-query,
- * so opening many threads reuses the same assertions.
+ * An author passes if either source says yes, so a dead assertions relay can
+ * no longer turn the filter off. Returns `isTrusted(pubkey)` where `false`
+ * means "collapse this reply" and `undefined` means "no source can decide" —
+ * callers fail open. The viewer, the people they follow, and
+ * `options.exempt` always pass.
  */
 export function useWotReplyTrust(
   authors: readonly string[],
@@ -48,18 +53,34 @@ export function useWotReplyTrust(
   );
   const { ranks, isLoading, isError, refetch } = useWotRanks(scoredCandidates, active);
 
+  // Local fallback: the viewer's follow graph (depth 2), shared with the chat
+  // agent filter. Disabled with the content filter so it costs nothing off.
+  const localGraph = useWot(scoredCandidates, { enabled: active });
+  const localResolved =
+    active && (follows?.length ?? 0) > 0 && localGraph.data !== undefined;
+  const ranksResolved = ranks !== undefined && ranks.size > 0;
+
   const isTrusted = useCallback(
     (pubkey: string): WotTrustVerdict =>
-      active ? isTrustedByRank(pubkey, ranks, wot.threshold, exempt) : undefined,
-    [active, exempt, ranks, wot.threshold],
+      active
+        ? isTrustedBySources({
+            pubkey,
+            ranks,
+            threshold: wot.threshold,
+            exempt,
+            distance: localGraph.scores.get(pubkey)?.distance,
+            localResolved,
+          })
+        : undefined,
+    [active, exempt, localGraph.scores, localResolved, ranks, wot.threshold],
   );
 
   return {
     isTrusted,
     /** True when the filter applies at all (signed in, enabled, threshold > 0). */
     active,
-    /** True once rank assertions have loaded (and the filter can decide). */
-    resolved: ranks !== undefined,
+    /** True once at least one trust source can answer. */
+    resolved: localResolved || ranksResolved,
     threshold: wot.threshold,
     isLoading,
     isError,

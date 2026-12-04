@@ -39,7 +39,7 @@ const FOLLOW_LISTS_TIMEOUT = 10_000;
  */
 export function useWot(
   candidates: string[],
-  opts: { anchor?: string; maxDepth?: number } = {},
+  opts: { anchor?: string; maxDepth?: number; enabled?: boolean } = {},
 ) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
@@ -72,7 +72,7 @@ export function useWot(
 
       return [anchorList, ...followLists];
     },
-    enabled: !!anchor,
+    enabled: !!anchor && opts.enabled !== false,
     staleTime: 10 * 60 * 1000, // 10 minutes
     gcTime: 60 * 60 * 1000, // 1 hour
   });
