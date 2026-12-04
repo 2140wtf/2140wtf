@@ -3,7 +3,7 @@
  * comments/replies on any Nostr event.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useNostr } from '@nostrify/react';
@@ -19,6 +19,9 @@ import { getAvatarShape } from '@/lib/avatarShape';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ProfileHoverCard } from '@/components/ProfileHoverCard';
 import { ComposeBox } from '@/components/ComposeBox';
+import { WotCollapsedReplies } from '@/components/WotCollapsedReplies';
+import { useWotReplyTrust } from '@/hooks/useWotReplyTrust';
+import { partitionFlatByTrust } from '@/lib/wotReplies';
 
 function getTag(tags: string[][], name: string): string | undefined {
   return tags.find(([n]) => n === name)?.[1];
@@ -164,6 +167,20 @@ export function CommentsSheet({ event, open, onClose }: CommentsModalProps) {
     return rawComments.filter((e) => seen.has(e.id) ? false : (seen.add(e.id), true));
   }, [rawComments, dataUpdatedAt]);
 
+  // Replies outside the Web of Trust start collapsed; the root's author always passes.
+  const wotExempt = useMemo(() => (event ? [event.pubkey] : []), [event]);
+  const wotTrust = useWotReplyTrust(comments.map((c) => c.pubkey), { exempt: wotExempt });
+  const wotComments = useMemo(
+    () => partitionFlatByTrust(comments, (c) => c.pubkey, wotTrust.isTrusted),
+    [comments, wotTrust.isTrusted],
+  );
+  const [showWotComments, setShowWotComments] = useState(false);
+
+  // A new thread starts collapsed again.
+  useEffect(() => {
+    setShowWotComments(false);
+  }, [event?.id]);
+
   const modalRef = useCallback((node: HTMLDivElement | null) => {
     setPortalContainer(node ?? undefined);
   }, []);
@@ -217,7 +234,19 @@ export function CommentsSheet({ event, open, onClose }: CommentsModalProps) {
                 </p>
                 </div>
               ) : (
-                comments.map((reply) => <CommentRow key={reply.id} event={reply} />)
+                <>
+                  {wotComments.visible.map((reply) => <CommentRow key={reply.id} event={reply} />)}
+                  {wotComments.hidden.length > 0 && (
+                    showWotComments ? (
+                      wotComments.hidden.map((reply) => <CommentRow key={reply.id} event={reply} />)
+                    ) : (
+                      <WotCollapsedReplies
+                        count={wotComments.hidden.length}
+                        onShow={() => setShowWotComments(true)}
+                      />
+                    )
+                  )}
+                </>
               )}
             </div>
           </PortalContainerProvider>

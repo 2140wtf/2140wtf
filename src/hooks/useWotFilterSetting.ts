@@ -10,6 +10,7 @@ export const DEFAULT_WOT_THRESHOLD = 40;
 const DEFAULT_WOT_FILTER: WotFilterSetting = {
   enabled: true,
   threshold: DEFAULT_WOT_THRESHOLD,
+  replies: true,
 };
 const SYNC_DEBOUNCE_MS = 600;
 
@@ -17,6 +18,12 @@ interface WotFilterSetting {
   enabled: boolean;
   /** Minimum global rank (0..100) an author needs to stay in the feed. */
   threshold: number;
+  /**
+   * Apply the same filter to replies and notifications: authors outside the
+   * network start collapsed (never removed). Defaults on, including for
+   * settings saved before this option existed.
+   */
+  replies: boolean;
 }
 
 function clampThreshold(value: unknown): number {
@@ -34,6 +41,8 @@ function parseSetting(raw: string | null): WotFilterSetting | null {
     return {
       enabled: value.enabled === true,
       threshold: clampThreshold(value.threshold),
+      // Older saved settings have no `replies`: default them on.
+      replies: value.replies !== false,
     };
   } catch {
     return null;
@@ -97,7 +106,11 @@ export function useWotFilterSetting() {
   useEffect(() => {
     const remote = settings?.wotFilter;
     const next = remote
-      ? { enabled: remote.enabled, threshold: clampThreshold(remote.threshold) }
+      ? {
+          enabled: remote.enabled,
+          threshold: clampThreshold(remote.threshold),
+          replies: remote.replies !== false,
+        }
       : readLocalSetting(storageKey, user ? legacyStorageKey : undefined);
     settingRef.current = next;
     setSetting(next);
@@ -130,7 +143,9 @@ export function useWotFilterSetting() {
   return {
     enabled: setting.enabled,
     threshold: setting.threshold,
+    replies: setting.replies,
     setEnabled: (enabled: boolean) => update({ enabled }),
     setThreshold: (threshold: number) => update({ threshold: clampThreshold(threshold) }),
+    setReplies: (replies: boolean) => update({ replies }),
   };
 }

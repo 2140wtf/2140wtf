@@ -25,6 +25,7 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useMuteList, type MuteListItem } from '@/hooks/useMuteList';
 import { useAuthor } from '@/hooks/useAuthor';
 import { FeedEditModal } from '@/components/FeedEditModal';
+import { WotContentFilterSection } from '@/components/WotContentFilterSection';
 import { buildKindOptions } from '@/lib/feedFilterUtils';
 import { EXTRA_KINDS, FEED_KINDS, SECTION_ORDER, SECTION_LABELS } from '@/lib/extraKinds';
 import { CONTENT_KIND_ICONS, SIDEBAR_ITEMS } from '@/lib/sidebarItems';
@@ -35,6 +36,9 @@ import type { ExtraKindDef, SubKindDef } from '@/lib/extraKinds';
 export function ContentSettings() {
   return (
     <div>
+      {/* Content filter — first, so spam controls are easy to find. */}
+      <WotContentFilterSection framed={false} showLink={false} className="pb-4" />
+
       {/* Intro */}
       <div className="px-3 pt-2 pb-4">
         <h2 className="text-sm font-semibold">What You See</h2>

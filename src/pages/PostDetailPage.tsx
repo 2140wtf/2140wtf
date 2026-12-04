@@ -79,6 +79,9 @@ import { ReplyComposeModal } from "@/components/ReplyComposeModal";
 import { RepostMenu } from "@/components/RepostMenu";
 import { ThemeContent } from "@/components/ThemeContent";
 import { ThreadedReplyList, FlatThreadedReplyList, type ReplyNode } from "@/components/ThreadedReplyList";
+import { WotCollapsedReplies } from "@/components/WotCollapsedReplies";
+import { useWotReplyTrust } from "@/hooks/useWotReplyTrust";
+import { partitionFlatByTrust, partitionTreeByTrust } from "@/lib/wotReplies";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarShape } from "@/lib/avatarShape";
 import { Button } from "@/components/ui/button";
@@ -546,6 +549,24 @@ function ProfileBadgesDetailView({ event }: { event: NostrEvent }) {
       });
   }, [commentsData, muteItems]);
 
+  // Replies from authors outside the viewer's Web of Trust collapse behind a
+  // single row. The verified account's own replies are always exempt.
+  const wotExempt = useMemo(() => [event.pubkey], [event.pubkey]);
+  const wotTrust = useWotReplyTrust(
+    orderedReplies.map((r) => r.reply.pubkey),
+    { exempt: wotExempt },
+  );
+  const wotReplies = useMemo(
+    () => partitionFlatByTrust(orderedReplies, (r) => r.reply.pubkey, wotTrust.isTrusted),
+    [orderedReplies, wotTrust.isTrusted],
+  );
+  const [showWotReplies, setShowWotReplies] = useState(false);
+
+  // A new post starts collapsed again.
+  useEffect(() => {
+    setShowWotReplies(false);
+  }, [event.id]);
+
   return (
     <div>
       <NoteCard event={event} />
@@ -557,7 +578,21 @@ function ProfileBadgesDetailView({ event }: { event: NostrEvent }) {
             ))}
           </div>
         ) : orderedReplies.length > 0 ? (
-          <FlatThreadedReplyList replies={orderedReplies} />
+          <>
+            {wotReplies.visible.length > 0 && (
+              <FlatThreadedReplyList replies={wotReplies.visible} />
+            )}
+            {wotReplies.hidden.length > 0 && (
+              showWotReplies ? (
+                <FlatThreadedReplyList replies={wotReplies.hidden} />
+              ) : (
+                <WotCollapsedReplies
+                  count={wotReplies.hidden.length}
+                  onShow={() => setShowWotReplies(true)}
+                />
+              )
+            )}
+          </>
         ) : (
           <div className="py-12 text-center text-muted-foreground text-sm">
             No replies yet. Be the first to reply!
@@ -1271,6 +1306,20 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     return source.filter((r) => !isEventMuted(r, muteItems));
   }, [isKind1, rawReplies, commentsData?.allComments, muteItems]);
 
+  // Web-of-Trust reply filter: the same switch and threshold as the feed.
+  // The thread root's author always stays visible.
+  const wotExempt = useMemo(() => [event.pubkey], [event.pubkey]);
+  const wotTrust = useWotReplyTrust(
+    (replies ?? []).map((r) => r.pubkey),
+    { exempt: wotExempt },
+  );
+  const [showWotReplies, setShowWotReplies] = useState(false);
+
+  // A new thread starts collapsed again.
+  useEffect(() => {
+    setShowWotReplies(false);
+  }, [event.id]);
+
   // Build a full reply tree for recursive threaded rendering.
   const replyTree = useMemo((): ReplyNode[] => {
     if (!replies || replies.length === 0) return [];
@@ -1342,6 +1391,22 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
       : topLevel;
     return [...filtered].sort((a, b) => a.created_at - b.created_at).map((r) => buildNode(r));
   }, [isKind1, isComment, replies, event.id, commentsData, muteItems]);
+
+  // Collapse reply trees whose authors are outside the Web of Trust, unless a
+  // trusted author answered inside them (partitionTreeByTrust keeps those open).
+  const wotReplyPartition = useMemo(
+    () =>
+      partitionTreeByTrust(
+        replyTree,
+        (node) => node.event.pubkey,
+        (node) =>
+          node.hiddenChildren
+            ? [...node.children, ...node.hiddenChildren]
+            : node.children,
+        wotTrust.isTrusted,
+      ),
+    [replyTree, wotTrust.isTrusted],
+  );
 
   // Seed the NIP-85 stats cache with client-side reply counts for each comment
   // in the thread. NIP-85 may not have stats for kind 1111 events, so this
@@ -2446,7 +2511,21 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
             ))}
           </div>
         ) : replyTree.length > 0 ? (
-          <ThreadedReplyList roots={replyTree} />
+          <>
+            {wotReplyPartition.visible.length > 0 && (
+              <ThreadedReplyList roots={wotReplyPartition.visible} />
+            )}
+            {wotReplyPartition.hiddenCount > 0 && (
+              showWotReplies ? (
+                <ThreadedReplyList roots={wotReplyPartition.hidden} />
+              ) : (
+                <WotCollapsedReplies
+                  count={wotReplyPartition.hiddenCount}
+                  onShow={() => setShowWotReplies(true)}
+                />
+              )
+            )}
+          </>
         ) : !parentEventId ? (
           <div className="py-12 text-center text-muted-foreground text-sm">
             No replies yet. Be the first to reply!

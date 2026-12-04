@@ -87,6 +87,11 @@ export interface EncryptedSettings {
     enabled: boolean;
     /** Minimum NIP-85 GrapeRank score (0..100) required in the home feed. */
     threshold: number;
+    /**
+     * Also collapse replies and notifications from authors outside the
+     * network. Absent in older settings, which read as `true`.
+     */
+    replies?: boolean;
   };
   /** Whether the user has enabled push notifications */
   notificationsEnabled?: boolean;

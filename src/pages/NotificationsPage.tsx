@@ -13,7 +13,9 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { NoteCard } from '@/components/NoteCard';
 import { SubHeaderBar } from '@/components/SubHeaderBar';
 import { TabButton } from '@/components/TabButton';
+import { WotCollapsedReplies } from '@/components/WotCollapsedReplies';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useWotReplyTrust } from '@/hooks/useWotReplyTrust';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useEvent } from '@/hooks/useEvent';
 import type { NostrEvent } from '@nostrify/nostrify';
@@ -212,6 +214,33 @@ export function NotificationsPage() {
     return filtered;
   }, [groupedItems, activeTab, muteItems, user]);
 
+  // Mentions and comments are the spam surface: authors outside the Web of
+  // Trust collapse behind one row. Reactions, zaps and reposts stay visible
+  // (a zap already costs the sender money).
+  const wotAuthors = useMemo(
+    () =>
+      filteredGroups
+        .filter((group) => group.kind === 1 || group.kind === 1111)
+        .flatMap((group) => group.actors.map((actor) => actor.event.pubkey)),
+    [filteredGroups],
+  );
+  const wotTrust = useWotReplyTrust(wotAuthors);
+  const isTrustedAuthor = wotTrust.isTrusted;
+  const [showWotNotifications, setShowWotNotifications] = useState(false);
+  const wotGroups = useMemo(() => {
+    const visible: GroupedNotificationItem[] = [];
+    const hidden: GroupedNotificationItem[] = [];
+    for (const group of filteredGroups) {
+      const isReply = group.kind === 1 || group.kind === 1111;
+      const outside =
+        isReply &&
+        group.actors.length > 0 &&
+        group.actors.every((actor) => isTrustedAuthor(actor.event.pubkey) === false);
+      (outside ? hidden : visible).push(group);
+    }
+    return { visible, hidden };
+  }, [filteredGroups, isTrustedAuthor]);
+
   const tabs: { key: NotificationTab; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'mentions', label: 'Mentions' },
@@ -262,7 +291,7 @@ export function NotificationsPage() {
           </div>
         ) : filteredGroups.length > 0 ? (
           <div>
-            {filteredGroups.map((group) => (
+            {wotGroups.visible.map((group) => (
               // Clicking a notification marks just that group as read (inner
               // links still navigate — this only clears the unread highlight).
               <div
@@ -276,6 +305,26 @@ export function NotificationsPage() {
                 />
               </div>
             ))}
+            {wotGroups.hidden.length > 0 && (
+              showWotNotifications ? (
+                wotGroups.hidden.map((group) => (
+                  <div
+                    key={group.key}
+                    onClick={() => {
+                      if (group.isNew) markIdsRead(group.actors.map((a) => a.event.id));
+                    }}
+                  >
+                    <GroupedNotificationView group={group} />
+                  </div>
+                ))
+              ) : (
+                <WotCollapsedReplies
+                  count={wotGroups.hidden.length}
+                  noun="notification"
+                  onShow={() => setShowWotNotifications(true)}
+                />
+              )
+            )}
             {hasNextPage && (
               <div ref={scrollRef} className="py-4">
                 {isFetchingNextPage && (

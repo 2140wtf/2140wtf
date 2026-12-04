@@ -12,7 +12,7 @@ vi.mock('@/hooks/useEncryptedSettings');
 const mutate = vi.fn();
 const pubkey = 'a'.repeat(64);
 
-function mockAccount(wotFilter?: { enabled: boolean; threshold: number }) {
+function mockAccount(wotFilter?: { enabled: boolean; threshold: number; replies?: boolean }) {
   vi.mocked(useCurrentUser).mockReturnValue({
     user: { pubkey },
   } as ReturnType<typeof useCurrentUser>);
@@ -36,6 +36,7 @@ describe('useWotFilterSetting', () => {
     await waitFor(() => expect(result.current).not.toBeNull());
     expect(result.current.enabled).toBe(true);
     expect(result.current.threshold).toBe(DEFAULT_WOT_THRESHOLD);
+    expect(result.current.replies).toBe(true);
     expect(DEFAULT_WOT_THRESHOLD).toBe(40);
   });
 
@@ -47,6 +48,17 @@ describe('useWotFilterSetting', () => {
     await waitFor(() => expect(result.current).not.toBeNull());
     expect(result.current.enabled).toBe(false);
     expect(result.current.threshold).toBe(73);
+    // Settings saved before the reply option existed read as "on".
+    expect(result.current.replies).toBe(true);
+  });
+
+  it('honours an explicit reply-filter opt-out', async () => {
+    mockAccount({ enabled: true, threshold: 40, replies: false });
+
+    const { result } = renderHook(() => useWotFilterSetting(), { wrapper: TestApp });
+
+    await waitFor(() => expect(result.current).not.toBeNull());
+    expect(result.current.replies).toBe(false);
   });
 
   it('applies changes immediately and debounces encrypted cross-device sync', async () => {
@@ -61,7 +73,7 @@ describe('useWotFilterSetting', () => {
     await act(() => vi.advanceTimersByTimeAsync(600));
     expect(mutate).toHaveBeenCalledOnce();
     expect(mutate).toHaveBeenCalledWith(
-      { wotFilter: { enabled: true, threshold: 62 } },
+      { wotFilter: { enabled: true, threshold: 62, replies: true } },
       expect.objectContaining({ onError: expect.any(Function) }),
     );
     vi.useRealTimers();
