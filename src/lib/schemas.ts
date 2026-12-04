@@ -396,6 +396,7 @@ export const EncryptedSettingsSchema = z.looseObject({
   wotFilter: z.object({
     enabled: z.boolean(),
     threshold: z.number().int().min(0).max(100),
+    replies: z.boolean().optional(),
   }).optional(),
   notificationsEnabled: z.boolean().optional(),
   notificationStyle: z.enum(['push', 'persistent']).optional(),

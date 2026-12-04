@@ -4,6 +4,7 @@ import { ChevronRight, Settings, Smartphone } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { PageHeader } from '@/components/PageHeader';
+import { WotContentFilterSection } from '@/components/WotContentFilterSection';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useAppContext } from '@/hooks/useAppContext';
 import { IntroImage } from '@/components/IntroImage';
@@ -24,6 +25,13 @@ interface SettingsSection {
 }
 
 const settingsSections: SettingsSection[] = [
+  {
+    id: 'content-filter',
+    label: 'Content filter',
+    description: 'Web of Trust: hide spam posts and collapse strangers in replies',
+    illustration: '/mute-intro.png',
+    path: '/settings/content',
+  },
   {
     id: 'privacy',
     label: 'Privacy & Publishing',
@@ -184,6 +192,11 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+
+      {/* Content filter — the anti-spam switch, first thing in Settings. */}
+      <div className="px-4 pb-4">
+        <WotContentFilterSection />
+      </div>
 
       {/* Settings menu */}
       <div className="px-4">
