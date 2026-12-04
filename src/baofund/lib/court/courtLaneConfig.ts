@@ -18,14 +18,18 @@
  *     arrive as a host-published, signed case declaration - not as an env var and
  *     not as a client-side guess. Until then every policy field renders as
  *     "not declared";
- *   - the AUDIT CHAIN ID is host-chosen (the engine asserts 32-byte hex, it does
- *     not derive it), and the auditor key is not necessarily the court group key.
+ *   - the AUDIT CHAIN ID of the PUBLISHED HEAD ANCHOR is derived from the
+ *     network (`sha256("BAO-Court/AuditChain/v1\0" + network)`), never
+ *     configured - see `courtAuditAnchor.ts`. The env chain id below only pins
+ *     an optional local copy of kind-39009 entries, which the host keeps
+ *     private and does not publish.
  *
  * No policy tags and no event kind are invented here. Unset or malformed means
  * "not configured", and the UI says that instead of guessing. Fail-closed on
  * purpose: a partially valid CSV keeps only its valid entries, and a bad kind
  * disables the subscription rather than widening it.
  */
+import type { BaoNetworkId } from '@/lib/baoNetwork';
 
 const HEX_32 = /^[0-9a-f]{64}$/;
 const POSITIVE_INT = /^[1-9]\d*$/;
@@ -36,6 +40,17 @@ function envText(name: string): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   return trimmed === '' ? null : trimmed;
+}
+
+/** Parse a comma-separated 64-hex pubkey pin: trim, lowercase, dedupe, drop junk. */
+function parsePubkeyCsv(raw: unknown): readonly string[] {
+  if (typeof raw !== 'string') return [];
+  const seen = new Set<string>();
+  for (const part of raw.split(',')) {
+    const candidate = part.trim().toLowerCase();
+    if (HEX_32.test(candidate)) seen.add(candidate);
+  }
+  return [...seen];
 }
 
 /**
@@ -64,28 +79,37 @@ export function courtEscalationKind(): number | null {
  * chain verified against an unpinned signer set is a chain anyone can mint.
  */
 export function courtAuditSigners(): readonly string[] {
-  const raw = import.meta.env.VITE_FUND_COURT_AUDIT_PUBKEYS as unknown;
-  if (typeof raw !== 'string') return [];
-  const seen = new Set<string>();
-  for (const part of raw.split(',')) {
-    const candidate = part.trim().toLowerCase();
-    if (HEX_32.test(candidate)) seen.add(candidate);
-  }
-  return [...seen];
+  return parsePubkeyCsv(import.meta.env.VITE_FUND_COURT_AUDIT_PUBKEYS as unknown);
 }
 
 /**
- * The expected audit chain id, or undefined when the build does not pin one.
+ * The pubkeys allowed to sign a Court audit HEAD ANCHOR (kind 31337) for a
+ * network.
  *
- * Undefined is a legitimate state: `verifyCourtAuditChain` then takes the chain
- * id from the first observed entry (self-consistency), while the signer pin is
- * what stops a stranger's well-formed chain from counting. Pinning the id is
- * still stronger - it also refuses a replay of a different deployment's chain.
+ * Same fail-closed CSV rules as the full-chain pin. The key is network-agnostic
+ * today (one auditor signs both deployments); `network` is still validated so a
+ * malformed selector cannot silently widen the pin, and so a future per-network
+ * split has one call site to change.
  *
- * Once the BAO Court host / ADR names a chain id, this build MUST set it: the
- * fingerprint comes from the host, never from a client-side derivation. Until
- * then the UI reports "not configured" rather than presenting an unpinned id as
- * the canonical one.
+ * Public key only - an anchor pin is a trust anchor, never a secret, which is
+ * why it can live in `.env.production`.
+ */
+export function courtAuditAnchorSigners(network: BaoNetworkId): readonly string[] {
+  if (network !== 'demo' && network !== 'testnet') return [];
+  return parsePubkeyCsv(import.meta.env.VITE_FUND_COURT_AUDIT_ANCHOR_PUBKEYS as unknown);
+}
+
+/**
+ * The optional chain id pin for a LOCAL copy of kind-39009 entries.
+ *
+ * The authoritative chain is host-side and unpublished; the head anchor's chain
+ * id is DERIVED (`courtAuditAnchor.ts`), not read here. This env var only pins
+ * an optional local mirror: `verifyCourtAuditChain` otherwise takes the chain id
+ * from the first observed entry (self-consistency), while the signer pin is what
+ * stops a stranger's well-formed chain from counting. Pinning the id is still
+ * stronger - it also refuses a replay of a different deployment's chain.
+ *
+ * A set value must be 32-byte hex; anything else is "not pinned".
  */
 export function courtAuditChainId(): string | undefined {
   const raw = envText('VITE_FUND_COURT_AUDIT_CHAIN_ID');
