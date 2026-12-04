@@ -541,12 +541,23 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
     scoredCount: wotScored,
     totalCount: wotTotal,
   } = useWotRanks(wotAuthors, wotActive);
+  // People you follow — and you — always pass: their rank may simply be
+  // missing, and the settings copy promises follows are never filtered.
+  const wotExempt = useMemo(
+    () => new Set([...(user ? [user.pubkey] : []), ...(followData?.pubkeys ?? [])]),
+    [followData?.pubkeys, user],
+  );
   const wotFilteredItems = useMemo(() => {
     if (!wotActive || wotFilter.threshold <= 0 || !wotRanks) return visibleItems;
+    // An empty score set means the assertions relays gave us nothing: fail
+    // open rather than hiding the whole feed.
+    if (wotRanks.size === 0) return visibleItems;
     return visibleItems.filter(
-      (item) => (wotRanks.get(item.event.pubkey) ?? 0) >= wotFilter.threshold,
+      (item) =>
+        wotExempt.has(item.event.pubkey) ||
+        (wotRanks.get(item.event.pubkey) ?? 0) >= wotFilter.threshold,
     );
-  }, [wotActive, wotFilter.threshold, wotRanks, visibleItems]);
+  }, [wotActive, wotExempt, wotFilter.threshold, wotRanks, visibleItems]);
   const wotHiddenCount = visibleItems.length - wotFilteredItems.length;
 
   // Distinguish the empty-state cases so the message + CTAs match the cause:

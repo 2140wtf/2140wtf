@@ -19,15 +19,22 @@ import type { NostrEvent } from '@nostrify/nostrify';
 // treat them as rank 0 ("unknown") when filtering.
 // ============================================================================
 
-/** Primary relay that aggregates NIP-85 trusted assertions from many providers. */
-export const NIP85_RELAY = 'wss://nip85.nostr1.com';
+/**
+ * Primary relay that aggregates NIP-85 trusted assertions from many
+ * providers. Brainstorm publishes GrapeRank rank cards here.
+ *
+ * `wss://nip85.nostr1.com` used to be the aggregator but now answers 410
+ * Gone, and `wss://nos.lol` carries almost no 30382 events, so both were
+ * removed: a dead relay made every author look like rank 0.
+ */
+export const NIP85_RELAY = 'wss://nip85.brainstorm.world';
 
 /**
- * Relays queried for assertions, most-specific first. The dedicated
- * aggregator is authoritative; general relays replicate many of the same
- * assertions and cover us when the aggregator is down or unreachable.
+ * Relays queried for assertions, most-specific first. Brainstorm is
+ * authoritative; Primal replicates many of the same cards and covers us when
+ * Brainstorm is unreachable.
  */
-export const NIP85_RELAYS = [NIP85_RELAY, 'wss://nos.lol'] as const;
+export const NIP85_RELAYS = [NIP85_RELAY, 'wss://relay.primal.net'] as const;
 
 /** NIP-85 Trusted Assertion kind. */
 export const NIP85_KIND = 30382;

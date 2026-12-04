@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   isTrustedByRank,
+  isTrustedBySources,
+  isWithinLocalWot,
   partitionFlatByTrust,
   partitionTreeByTrust,
 } from './wotReplies';
@@ -40,6 +42,83 @@ describe('isTrustedByRank', () => {
 
   it('fails open when the threshold is off', () => {
     expect(isTrustedByRank(SPAMMER, RANKS, 0)).toBeUndefined();
+  });
+});
+
+describe('isWithinLocalWot', () => {
+  it('trusts the viewer, follows and follows-of-follows', () => {
+    expect(isWithinLocalWot(0)).toBe(true);
+    expect(isWithinLocalWot(1)).toBe(true);
+    expect(isWithinLocalWot(2)).toBe(true);
+  });
+
+  it('rejects deeper or unreachable authors', () => {
+    expect(isWithinLocalWot(3)).toBe(false);
+    expect(isWithinLocalWot(null)).toBe(false);
+    expect(isWithinLocalWot(undefined)).toBe(false);
+  });
+});
+
+describe('isTrustedBySources', () => {
+  const base = { ranks: RANKS, threshold: THRESHOLD, localResolved: true };
+
+  it('passes a ranked author even when the local graph says nothing', () => {
+    expect(isTrustedBySources({ ...base, pubkey: TRUSTED, distance: null })).toBe(true);
+  });
+
+  it('passes a follow-of-a-follow from the local graph with no ranks at all', () => {
+    expect(
+      isTrustedBySources({
+        pubkey: 'e'.repeat(64),
+        ranks: new Map(),
+        threshold: THRESHOLD,
+        distance: 2,
+        localResolved: true,
+      }),
+    ).toBe(true);
+  });
+
+  it('rejects an unreachable author once one source has data', () => {
+    expect(
+      isTrustedBySources({ ...base, pubkey: SPAMMER, distance: null }),
+    ).toBe(false);
+  });
+
+  it('rejects an unranked author when only the rank source has data', () => {
+    expect(
+      isTrustedBySources({
+        pubkey: 'f'.repeat(64),
+        ranks: RANKS,
+        threshold: THRESHOLD,
+        distance: null,
+        localResolved: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('fails open only when neither source has data', () => {
+    expect(
+      isTrustedBySources({
+        pubkey: SPAMMER,
+        ranks: new Map(),
+        threshold: THRESHOLD,
+        distance: null,
+        localResolved: false,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('always passes an exempt author', () => {
+    expect(
+      isTrustedBySources({
+        pubkey: FOLLOW,
+        ranks: new Map(),
+        threshold: THRESHOLD,
+        exempt: new Set([FOLLOW]),
+        distance: null,
+        localResolved: false,
+      }),
+    ).toBe(true);
   });
 });
 
