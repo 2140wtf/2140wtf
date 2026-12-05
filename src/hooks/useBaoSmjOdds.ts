@@ -113,12 +113,16 @@ async function fetchSmjOdds(marketId: string, signal?: AbortSignal): Promise<Smj
  * /smj/:id endpoint carries the real pool distribution (e.g. 0/100 after
  * the first bet), so cards and dialogs show actual odds.
  */
-export function useBaoSmjOdds(marketIds: string[]): Record<string, SmjLiveMarket> {
+export function useBaoSmjOdds(
+  marketIds: string[],
+  options: { refetchInterval?: number } = {},
+): Record<string, SmjLiveMarket> {
   const results = useQueries({
     queries: marketIds.map((id) => ({
       queryKey: ['bao-smj-odds', baoMarketNetwork(), id],
       queryFn: ({ signal }) => fetchSmjOdds(id, signal),
       staleTime: 30_000,
+      refetchInterval: options.refetchInterval,
       retry: 1,
     })),
   });
