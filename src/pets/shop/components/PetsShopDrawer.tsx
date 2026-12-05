@@ -27,6 +27,7 @@ interface PetsShopDrawerProps {
     | 'baoWallet'
     | 'mode'
     | 'baoApiCashuBalance'
+    | 'baoApiBalanceUnavailable'
     | 'baoApiBalanceLoading'
     | 'refreshBaoApiBalances'
   >;
@@ -65,6 +66,7 @@ export function PetsShopDrawer({
     baoWallet,
     mode,
     baoApiCashuBalance,
+    baoApiBalanceUnavailable,
     baoApiBalanceLoading,
     refreshBaoApiBalances,
   } = walletState;
@@ -74,7 +76,13 @@ export function PetsShopDrawer({
     externalWallet,
     onCompanionUpdated,
     mode,
-    { baoApiCashuBalance, refreshBaoApiBalances },
+    {
+      // Keep the numeric balance: the purchase hook already falls back to the
+      // API when the local NIP-60 mint cannot cover the cost. `undefined`
+      // would make it prefer the API even when local sats can pay.
+      baoApiCashuBalance,
+      refreshBaoApiBalances,
+    },
   );
 
   // The rail label comes from the wallet mode that selected the active
@@ -142,7 +150,11 @@ export function PetsShopDrawer({
           </Badge>
           <Badge variant="secondary" className="flex items-center gap-1.5">
             <WalletIcon className="size-3" />
-            {baoSignetLoading && baoSignetBalance === 0 ? (
+            {baoApiBalanceUnavailable ? (
+              <span title="Couldn't fetch the custodial bao.markets balance">
+                {localBaoSignetBalance.toLocaleString()} ₿AO signet · API balance unavailable
+              </span>
+            ) : baoSignetLoading && baoSignetBalance === 0 ? (
               <Loader2 className="size-3 animate-spin" />
             ) : (
               <span>
@@ -203,7 +215,10 @@ export function PetsShopDrawer({
                       : splitSatsPayment(satsPrice, companion?.fiatBalance ?? 0, profile?.coins ?? 0);
                     const satsNeeded = satsSplit.walletSatsCost + (satsSplit.walletSatsCost > 0 ? feeReserve : 0);
                     const canAffordFiat = starterSpendable >= fiatPrice;
-                    const canAffordViaApi = !isCashuMode && baoApiCashuBalance >= satsSplit.walletSatsCost;
+                    const canAffordViaApi = !isCashuMode && (
+                      baoApiBalanceUnavailable
+                      || baoApiCashuBalance >= satsSplit.walletSatsCost
+                    );
                     const canAffordViaNip60 = demoSats >= satsNeeded;
                     const canAffordSats = satsSplit.walletSatsCost === 0 || canAffordViaApi || canAffordViaNip60;
                     const canAfford = canAffordFiat || canAffordSats;

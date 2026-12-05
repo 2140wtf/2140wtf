@@ -23,6 +23,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  DEFAULT_VERIFICATION_MODEL,
   fetchContributions,
   fetchVerificationModels,
   railLabel,
@@ -136,7 +137,10 @@ export function PledgeModal({
         setJudgeModel((prev) => prev || r.defaultModel);
       })
       .catch(() => {
-        /* registry unreachable - contribution proceeds with server default */
+        /* Registry unreachable: the contribution proceeds with the SERVER
+           default. Mirror that default in the picker instead of leaving the
+           select blank with no model selected. */
+        if (!cancelled) setJudgeModel((prev) => prev || DEFAULT_VERIFICATION_MODEL);
       });
     return () => {
       cancelled = true;
@@ -786,11 +790,23 @@ export function PledgeModal({
                     AI judge vote (pledges ≥ 1,000 sats)
                   </span>
                   <select value={judgeModel} onChange={(e) => setJudgeModel(e.target.value)}
+                    data-testid="pledge-judge-model"
                     className="mt-1 w-full border px-2 py-1.5 text-sm outline-none" style={{ borderColor: 'var(--np-rule)' }}>
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
+                    {models.length === 0 ? (
+                      // Registry unreachable: still show the server default the
+                      // pledge will use, rather than an empty dropdown.
+                      <option value={DEFAULT_VERIFICATION_MODEL}>Server default ({DEFAULT_VERIFICATION_MODEL})</option>
+                    ) : (
+                      models.map((m) => (
+                        <option key={m.id} value={m.id}>{m.name}</option>
+                      ))
+                    )}
                   </select>
+                  {models.length === 0 && (
+                    <span className="mt-1 block text-[10px]" style={{ color: 'var(--np-muted)' }}>
+                      Judge registry unreachable — your pledge uses the server&apos;s default model.
+                    </span>
+                  )}
                   <span className="mt-1 block text-[10px]" style={{ color: 'var(--np-muted)' }}>
                     Your sats-weighted vote picks which AI model verifies delivery.
                   </span>

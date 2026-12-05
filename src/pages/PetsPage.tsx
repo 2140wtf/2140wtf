@@ -1140,6 +1140,7 @@ interface PetsDashboardProps {
     | 'baoWallet'
     | 'mode'
     | 'baoApiCashuBalance'
+    | 'baoApiBalanceUnavailable'
     | 'baoApiBalanceLoading'
     | 'refreshBaoApiBalances'
   >;

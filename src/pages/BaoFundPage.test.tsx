@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TestApp } from '@/test/TestApp';
@@ -24,7 +24,8 @@ vi.mock('react-router-dom', async (original) => ({
   useLocation: () => ({ state: mocks.locationState, pathname: '/bao/fund', search: '', hash: '', key: 't' }),
 }));
 
-vi.mock('@/baofund/lib/baoFundraising', () => ({
+vi.mock('@/baofund/lib/baoFundraising', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/baofund/lib/baoFundraising')>()),
   fetchFundraiser: mocks.fetchFundraiser,
 }));
 
@@ -91,5 +92,25 @@ describe('BaoFundPage', () => {
 
     await waitFor(() => expect(mocks.pledge).toHaveBeenCalledWith(expect.objectContaining({ fundraiserId: 'fr-1' })));
     expect(screen.getByTestId('pledge-modal')).toBeInTheDocument();
+  });
+
+  it('keeps the real-money rail when funding from the campaign breakdown', async () => {
+    mocks.cards = [{
+      id: 'fr-real', frId: 'fr-real', title: 'Real campaign', description: '', category: 'bao-fund',
+      pledgedSats: 0, goalSats: 1000, endTimeSec: Math.floor(Date.now() / 1000) + 86400,
+      mainnetCashu: true, rail: 'cashu', frStatus: 'open',
+    }];
+    render(<LayoutStoreContext.Provider value={new LayoutStore()}><TestApp><BaoFundPage /></TestApp></LayoutStoreContext.Provider>);
+
+    fireEvent.click(await screen.findByText('Real campaign'));
+    const dialog = await screen.findByRole('dialog', { name: 'Fund Real campaign' });
+    // Bulk of the bug: the breakdown forgot `mainnetCashu`, so this label read
+    // "(testnet)" and the pledge opened as a testnet pledge (unfundable).
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Fund with real Cashu' }));
+
+    await waitFor(() => expect(mocks.pledge).toHaveBeenCalledWith(expect.objectContaining({
+      fundraiserId: 'fr-real',
+      mainnetCashu: true,
+    })));
   });
 });

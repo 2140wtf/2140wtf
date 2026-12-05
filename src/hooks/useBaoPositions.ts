@@ -21,7 +21,11 @@ export function useBaoPositions() {
     queryFn: async () => {
       const [clob, smj] = await Promise.all([
         fetchBaoPositions(user!.signer),
-        fetchBaoSmjPositions(user!.signer).catch(() => []),
+        // `fetchBaoSmjPositions` already maps "route not deployed" (404) to an
+        // empty list. Any OTHER failure (network/auth/500) means the list is
+        // incomplete: swallowing it showed only CLOB trades as if the user's
+        // pool bets had vanished. Surface it so "My trades" says it failed.
+        fetchBaoSmjPositions(user!.signer),
       ]);
       return [...clob, ...smj].sort((a, b) => b.updated_at - a.updated_at);
     },

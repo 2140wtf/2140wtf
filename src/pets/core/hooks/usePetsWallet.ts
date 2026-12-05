@@ -89,6 +89,12 @@ export interface UsePetsWalletResult {
   isBao: boolean;
   /** Custodial Cashu demo sats held by bao.markets for this account. */
   baoApiCashuBalance: number;
+  /**
+   * True when the FIRST custodial balance read failed (no cached data).
+   * `baoApiCashuBalance` is then 0 only because the fetch failed — callers
+   * must not present that as an empty wallet or disable purchases from it.
+   */
+  baoApiBalanceUnavailable: boolean;
   /** Whether the custodial BAO balance is loading for the first time. */
   baoApiBalanceLoading: boolean;
   /** Refresh custodial BAO balances after a scoped Store debit. */
@@ -113,6 +119,7 @@ export function usePetsWallet(): UsePetsWalletResult {
   const {
     data: baoApiBalances,
     isLoading: baoApiBalanceLoading,
+    isError: baoApiBalanceError,
     refetch: refetchBaoApiBalances,
   } = useBaoWalletBalances();
   const [mode, setModeState] = useState<PetsWalletMode>(
@@ -191,6 +198,11 @@ export function usePetsWallet(): UsePetsWalletResult {
     await refetchBaoApiBalances();
   }, [refetchBaoApiBalances]);
 
+  // A failed read with no cached value is UNKNOWN, not zero. `?? 0` below is
+  // only a display fallback; this flag lets the Shop say "unavailable" and
+  // keep the Buy button enabled instead of treating it as an empty wallet.
+  const baoApiBalanceUnavailable = baoApiBalanceError && !baoApiBalances;
+
   return useMemo(
     () => ({
       wallet: safeActiveWallet,
@@ -201,6 +213,7 @@ export function usePetsWallet(): UsePetsWalletResult {
       isCashu: mode === 'cashu',
       isBao: mode === 'bao',
       baoApiCashuBalance: baoApiBalances?.cashu ?? 0,
+      baoApiBalanceUnavailable,
       baoApiBalanceLoading,
       refreshBaoApiBalances,
     }),
@@ -211,6 +224,7 @@ export function usePetsWallet(): UsePetsWalletResult {
       mode,
       setMode,
       baoApiBalances?.cashu,
+      baoApiBalanceUnavailable,
       baoApiBalanceLoading,
       refreshBaoApiBalances,
     ],

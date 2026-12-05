@@ -456,7 +456,12 @@ export function BaoWalletTab({ seedPhrase, user, relayUrls }: BaoWalletTabProps)
           )}
           {selectedRail === 'cashu' && <CashuPanel wallet={cashuWallet} signer={user.signer} onApiChanged={() => void apiBalances.refetch()} apiCashuBalance={apiBalances.data?.cashu ?? null} />}
           {['liquid', 'spark', 'ark', 'fedimint', 'l1'].includes(selectedRail) && (
-            <DemoPlaceholderPanel rail={selectedConfig} balance={railBalance(selectedRail)} />
+            <DemoPlaceholderPanel
+              rail={selectedConfig}
+              // null = the bao.markets balance response is unavailable. Never
+              // render that as "0 sats" — a failed fetch is not an empty rail.
+              balance={apiBalances.data ? railBalance(selectedRail) : null}
+            />
           )}
         </CardContent>
       </Card>
@@ -1127,13 +1132,20 @@ function CashuPanel({ wallet, signer, onApiChanged, apiCashuBalance }: { wallet:
   );
 }
 
-function DemoPlaceholderPanel({ rail, balance }: { rail: WalletRailConfig; balance: number }) {
+function DemoPlaceholderPanel({ rail, balance }: { rail: WalletRailConfig; balance: number | null }) {
   return (
     <div className='space-y-5'>
       <div className='flex items-baseline gap-2'>
-        <span className='text-3xl font-bold'>{balance}</span>
-        <span className='text-muted-foreground'>demo sats on bao.markets</span>
+        <span className='text-3xl font-bold'>{balance === null ? '—' : balance}</span>
+        <span className='text-muted-foreground'>
+          {balance === null ? 'balance unavailable' : 'demo sats on bao.markets'}
+        </span>
       </div>
+      {balance === null && (
+        <p className='text-xs text-muted-foreground'>
+          Couldn't read your bao.markets {rail.label} balance. Tap refresh to retry.
+        </p>
+      )}
 
       <Tabs defaultValue='receive' className='w-full'>
         <TabsList className='grid w-full grid-cols-2'>

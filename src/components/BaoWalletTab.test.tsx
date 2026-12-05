@@ -1,11 +1,22 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The wallet tab pulls in relay/API hooks and the custodial panels; stub them
-// so the test exercises the Demo ↔ Testnet switch in isolation.
+// so the test exercises the Demo ↔ Testnet switch (and the balance-failure
+// state) in isolation.
+const walletBalances = vi.hoisted(() => ({
+  current: {
+    data: null as null | Record<string, number>,
+    refetch: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null as Error | null,
+  },
+}));
+
 vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/hooks/useBaoWalletBalances', () => ({
-  useBaoWalletBalances: () => ({ data: null, refetch: vi.fn(), isPending: false, isError: false, error: null }),
+  useBaoWalletBalances: () => walletBalances.current,
 }));
 vi.mock('@/hooks/useWallet', () => ({ useWallet: () => ({}) }));
 vi.mock('@/hooks/useNWCContext', () => ({ useNWC: () => ({}) }));
@@ -49,6 +60,16 @@ import { BaoWalletTab } from './BaoWalletTab';
 const user = { pubkey: 'a'.repeat(64), signer: {} as never };
 
 describe('BaoWalletTab network toggle', () => {
+  beforeEach(() => {
+    walletBalances.current = {
+      data: null,
+      refetch: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    };
+  });
+
   it('starts in the demo ledger and switches to the Testnet rails', async () => {
     render(<BaoWalletTab seedPhrase="" user={user} relayUrls={[]} />);
 
@@ -61,5 +82,22 @@ describe('BaoWalletTab network toggle', () => {
     expect(await screen.findByTestId('testnet4-card')).toBeInTheDocument();
     expect(await screen.findByTestId('liquid-card')).toBeInTheDocument();
     expect(screen.queryByText('₿AO testnet coins')).not.toBeInTheDocument();
+  });
+
+  it('shows a failed bao.markets balance read as unavailable, never as 0 sats', async () => {
+    walletBalances.current = {
+      data: null,
+      refetch: vi.fn(),
+      isPending: false,
+      isError: true,
+      error: new Error('balance API offline'),
+    };
+    render(<BaoWalletTab seedPhrase="" user={user} relayUrls={[]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Liquid/ }));
+
+    expect(await screen.findByText('balance unavailable')).toBeInTheDocument();
+    expect(screen.getByText(/Couldn't read your bao.markets Liquid balance/i)).toBeInTheDocument();
+    expect(screen.queryByText('0 demo sats on bao.markets')).not.toBeInTheDocument();
   });
 });

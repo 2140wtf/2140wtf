@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { PledgeModal, pledgeRailsFor } from './PledgeModal';
+import { DEFAULT_VERIFICATION_MODEL } from '../../lib/baoFundraising';
 import type { CampaignBreakdown } from './campaignBreakdown';
 
 const mocks = vi.hoisted(() => ({
@@ -248,6 +249,17 @@ it('renders the real dialog and closes through the close button', async () => {
   await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click(); });
   expect(onClose).toHaveBeenCalledOnce();
   expect(mocks.submit).not.toHaveBeenCalled();
+});
+it('falls back to the server default judge model when the registry is unreachable', async () => {
+  mocks.models.mockRejectedValueOnce(new Error('registry offline'));
+  await render();
+  // Flush the rejected registry fetch + the fallback state update.
+  await act(async () => { await Promise.resolve(); });
+  const select = container.querySelector<HTMLSelectElement>('[data-testid=pledge-judge-model]');
+  expect(select).toBeTruthy();
+  expect(select!.options.length).toBeGreaterThan(0);
+  expect(select!.value).toBe(DEFAULT_VERIFICATION_MODEL);
+  expect(container.textContent).toContain('Judge registry unreachable');
 });
 it('submits the selected testnet parameters and reuses its intent on retry', async () => {
   await render(); await submit(); await submit();
