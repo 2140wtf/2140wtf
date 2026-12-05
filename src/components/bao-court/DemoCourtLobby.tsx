@@ -49,9 +49,12 @@ export function DemoCourtLobby({
     pace: settings.demoPace,
   });
 
+  // -1 means "not on this jury". The old `findIndex(...) + 1 || 1` turned
+  // every unseated user (findIndex -1 -> 0 -> falsy) into "Juror #1".
   const myJurorIdx = useMemo(() => {
-    if (!user) return 1;
-    return room.selectedJurors.findIndex((j) => j.nostrPubkey === user.pubkey) + 1 || 1;
+    if (!user) return -1;
+    const idx = room.selectedJurors.findIndex((j) => j.nostrPubkey === user.pubkey);
+    return idx >= 0 ? idx + 1 : -1;
   }, [room.selectedJurors, user]);
 
   const sessionTriggeredRef = useRef(false);
@@ -81,7 +84,9 @@ export function DemoCourtLobby({
       case 'forming':
         return 'Jury\'s full — setting up your practice case…';
       case 'formed':
-        return `Your jury is ready — you're Juror #${myJurorIdx}. Opening the session…`;
+        return myJurorIdx > 0
+          ? `Your jury is ready — you're Juror #${myJurorIdx}. Opening the session…`
+          : 'Your jury is ready — you are not seated on this jury. Opening the session…';
       case 'error':
         return room.error ?? 'Something went wrong.';
       default:

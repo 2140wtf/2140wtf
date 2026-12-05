@@ -64,6 +64,7 @@ import {
   type CampaignNameSource,
 } from '../lib/court/disputeCopy';
 import { COURT_AUDIT_KIND } from '@/baofund/court-core/courtAudit.js';
+import { disputeAuthorIsChallenger } from '../lib/court/disputeAuthorship';
 import { confirmSupermajority } from '@/baofund/court-core/confirmationMachineCore.js';
 import {
   escalationCaseId,
@@ -138,13 +139,21 @@ interface CandidacyRow {
 
 interface InboxRow {
   wrapId: string;
+  /** LOCAL sighting time (unix seconds) - when this client first observed it. */
   firstSeen: number;
+  /** The wrap's own `created_at` (sender clock), kept for the tooltip. */
+  senderCreatedAt: number;
   relays: readonly string[];
 }
 
 /** Event → viewer-rumor shape check for dispute rows (round-1 rule: the
  *  dispute fold's parse already verifies signatures in disputeStatus.ts). */
 function toRow(e: { id: string; pubkey: string; created_at: number; tags: string[][] }): DisputeRow | null {
+  // Discovery has no escrow party record, so it enforces the one authorship
+  // relation the signed event itself carries: the author must be the
+  // `challenger` it names. A third party cannot file an "open dispute" about
+  // another escrow. The fold remains the authority for actual party membership.
+  if (!disputeAuthorIsChallenger(e)) return null;
   const escrow = e.tags.find((t) => t[0] === 'market')?.[1]
     ?? e.tags.find((t) => t[0] === 'escrow')?.[1];
   if (!escrow) return null;
@@ -415,14 +424,19 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
           }
         } else if (myPubkey && ev.kind === COURT_GIFT_WRAP_KIND) {
           const relayHost = (() => { try { return new URL(relayUrl).host; } catch { return relayUrl; } })();
+          // The wrap's created_at is the SENDER's clock (a gift wrap's
+          // timestamp is deliberately fuzzed by NIP-59). Show when THIS client
+          // observed it instead, and keep the sender time in the tooltip.
+          const observedAt = Math.floor(Date.now() / 1000);
           try {
-            inboxRef.current?.ingest(ev, relayHost, Math.floor(Date.now() / 1000));
+            inboxRef.current?.ingest(ev, relayHost, observedAt);
           } catch { /* malformed wrap - never rendered */ }
           setInbox((prev) => {
             if (prev.some((r) => r.wrapId === ev.id)) return prev;
             return [...prev, {
               wrapId: ev.id,
-              firstSeen: ev.created_at,
+              firstSeen: observedAt,
+              senderCreatedAt: ev.created_at,
               relays: [relayHost],
             }].slice(-50);
           });
@@ -767,8 +781,13 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
           <div className="dispute-status-phase">No court summons or ceremony messages.</div>
         ) : null}
         {inbox.map((r) => (
-          <div key={r.wrapId} className="dispute-status-phase" data-testid={`inbox-row-${r.wrapId.slice(0, 8)}`}>
-            Court message · {new Date(r.firstSeen * 1000).toLocaleString()} · via {r.relays.join(', ')}
+          <div
+            key={r.wrapId}
+            className="dispute-status-phase"
+            data-testid={`inbox-row-${r.wrapId.slice(0, 8)}`}
+            title={`Sender timestamp ${new Date(r.senderCreatedAt * 1000).toLocaleString()}`}
+          >
+            Court message · observed {new Date(r.firstSeen * 1000).toLocaleString()} · via {r.relays.join(', ')}
             <button type="button" className="dispute-btn" onClick={() => ackWrap(r.wrapId)}>Ack</button>
           </div>
         ))}

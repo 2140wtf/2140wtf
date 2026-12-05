@@ -5,6 +5,7 @@ import { NRelay1, type NostrEvent, type NostrFilter } from "@nostrify/nostrify";
 import { isNostrId } from "@/lib/nostrId";
 import { isVerifiedEvent } from "@/lib/nostrEvents";
 import { sanitizeDisplayText } from "@/lib/displayText";
+import { disputeAuthorIsChallenger } from "@/baofund/lib/court/disputeAuthorship";
 import {
   BAO_COURT_DISPUTE_KIND,
   type DisputeCase,
@@ -70,6 +71,11 @@ export function parseBaoCourtDispute(event: NostrEvent): BaoCourtDispute | null 
   } catch {
     return null;
   }
+  // The escrow fold requires the author to be a party to the escrow. The
+  // public discovery list has no escrow record, but it must not present a
+  // third party's claim about someone else's escrow: require the signer to be
+  // the `challenger` the event names (the relationship the builder writes).
+  if (!disputeAuthorIsChallenger(event)) return null;
 
   const tags = event.tags ?? [];
   const getTag = (name: string): string | undefined =>
@@ -100,7 +106,7 @@ export function parseBaoCourtDispute(event: NostrEvent): BaoCourtDispute | null 
   if (!proposedOutcome) return null;
   if (!isNostrId(event.pubkey)) return null;
 
-  const challengerPubkey = event.pubkey;
+  const challengerPubkey = event.pubkey.toLowerCase();
   const respondentPubkey =
     getTag("respondent") ??
     String(content.respondentPubkey ?? "");

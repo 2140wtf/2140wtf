@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { ConfirmationStatusRow } from "./ConfirmationStatusRow";
@@ -143,5 +143,15 @@ describe("ConfirmationStatusRow", () => {
   it("renders nothing without a status", () => {
     const { container } = render(<ConfirmationStatusRow status={null} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it("shows an unavailable/retry row when the read failed, never 'no confirmation'", () => {
+    const onRetry = vi.fn();
+    render(<ConfirmationStatusRow status={null} error onRetry={onRetry} />);
+
+    const row = screen.getByTestId("court-confirmation-unavailable");
+    expect(row.textContent).toContain("Confirmation status unavailable");
+    screen.getByRole("button", { name: "retry" }).click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

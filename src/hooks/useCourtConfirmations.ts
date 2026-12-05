@@ -612,6 +612,14 @@ export interface UseCourtConfirmationsResult {
   verifyBatchForCase: (caseId: string) => BatchVerification;
   /** True while the initial backfill query is in flight. */
   isLoading: boolean;
+  /**
+   * True when the relay read failed (backfill or live subscription). A failed
+   * read is NOT evidence of "no confirmation": consumers must render an
+   * unavailable/retry state instead of hiding the row.
+   */
+  isError: boolean;
+  /** Retry the relay read (re-runs the backfill + live subscription). */
+  refetch: () => void;
 }
 
 export interface UseCourtConfirmationsOptions {
@@ -630,16 +638,21 @@ export function useCourtConfirmations(
 ): UseCourtConfirmationsResult {
   const [events, setEvents] = useState<NostrEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+  const [refetchToken, setRefetchToken] = useState(0);
   const seenIds = useRef<Set<string>>(new Set());
   // Demo reads relay.bao.markets; testnet reads relay.bao.fund. Hardcoding
   // the markets relay made the testnet panel show no confirmations.
   const relayUrl = options?.relayUrl ?? baoRelayUrl();
   const enabled = options?.enabled ?? true;
 
+  const refetch = useCallback(() => setRefetchToken((n) => n + 1), []);
+
   useEffect(() => {
     // A universe switch must not retain the other relay's confirmations.
     setEvents([]);
     seenIds.current = new Set();
+    setError(null);
     if (!enabled) {
       setIsLoading(false);
       return;
@@ -792,8 +805,14 @@ export function useCourtConfirmations(
           pending.push(msg[2] as NostrEvent);
           scheduleFlush();
         }
-      } catch {
-        // Subscription errors are best-effort; the backfill result stands.
+      } catch (err) {
+        // A failed read is NOT "no confirmations observed". Surface it so the
+        // card can show "confirmation status unavailable - retry" instead of
+        // silently implying the case has no confirmation. Cleanup aborts are
+        // not relay failures.
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err : new Error(String(err)));
+        }
         setIsLoading(false);
       } finally {
         if (flushTimer) clearTimeout(flushTimer);
@@ -808,7 +827,7 @@ export function useCourtConfirmations(
       controller.abort();
       relay.close().catch(() => {});
     };
-  }, [relayUrl, enabled]);
+  }, [relayUrl, enabled, refetchToken]);
 
   const statusForCase = useCallback(
     (caseId: string) => deriveConfirmationStatus(caseId, events, Math.floor(Date.now() / 1000)),
@@ -850,5 +869,12 @@ export function useCourtConfirmations(
     return map;
   }, [events]);
 
-  return { statuses, statusForCase, verifyBatchForCase, isLoading };
+  return {
+    statuses,
+    statusForCase,
+    verifyBatchForCase,
+    isLoading,
+    isError: error !== null,
+    refetch,
+  };
 }

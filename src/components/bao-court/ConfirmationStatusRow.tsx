@@ -23,11 +23,36 @@ const STAGE_CLASSES: Record<CourtConfirmationStatus["stage"], string> = {
 
 export function ConfirmationStatusRow({
   status,
+  error = false,
+  onRetry,
   className,
 }: {
   status: CourtConfirmationStatus | null | undefined;
+  /** The confirmation read failed. Never render this as "no confirmation". */
+  error?: boolean;
+  onRetry?: () => void;
   className?: string;
 }) {
+  // Fail-closed copy: a failed read is not evidence that no confirmation
+  // exists. Show the unavailable state (with a retry) instead of hiding the row.
+  if (error) {
+    return (
+      <div
+        className={cn("flex items-center gap-2 text-xs text-muted-foreground", className)}
+        data-testid="court-confirmation-unavailable"
+        role="status"
+      >
+        <span>Confirmation status unavailable —</span>
+        {onRetry ? (
+          <button type="button" className="underline" onClick={onRetry}>
+            retry
+          </button>
+        ) : (
+          <span>retry later</span>
+        )}
+      </div>
+    );
+  }
   if (!status) return null;
   return (
     <div
