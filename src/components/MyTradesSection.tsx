@@ -1,16 +1,22 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Loader2, TrendingUp, TrendingDown } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useBaoMarketOutcomeLabels } from '@/hooks/useBaoMarketOutcomeLabels';
 import { useBaoPositions } from '@/hooks/useBaoPositions';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import type { BaoPosition } from '@/lib/baoWalletApi';
 import { cn } from '@/lib/utils';
 import type { BaoMarket } from '@/lib/baoMarketParser';
 import { formatPositionPercentage } from '@/lib/baoPositionFormat';
+import { resolveSmjOutcomeLabel } from '@/lib/smjOutcomeIds';
 
 function formatSats(n: number): string {
   return Number.isFinite(n) ? n.toLocaleString() : '—';
+}
+
+function isSmjPosition(position: BaoPosition): boolean {
+  return position.pool_model === 'smj';
 }
 
 interface MyTradesSectionProps {
@@ -28,8 +34,16 @@ export function MyTradesSection({ onOpenMarket }: MyTradesSectionProps) {
   const positions = useBaoPositions();
   const [expanded, setExpanded] = useState(true);
 
+  const list = useMemo(() => positions.data ?? [], [positions.data]);
+  // SMJ bets carry positional `opt<N>` ids; fetch each distinct market once so
+  // rows can show the market's real outcome label instead of the raw id.
+  const smjMarketIds = useMemo(
+    () => list.filter(isSmjPosition).map((position) => position.market_id),
+    [list],
+  );
+  const outcomesByMarket = useBaoMarketOutcomeLabels(smjMarketIds);
+
   if (!user) return null;
-  const list = positions.data ?? [];
   if (positions.isSuccess && list.length === 0) return null;
 
   return (
@@ -61,7 +75,16 @@ export function MyTradesSection({ onOpenMarket }: MyTradesSectionProps) {
             </p>
           ) : (
             list.map((position) => (
-              <PositionRow key={`${position.market_id}:${position.outcome_id}`} position={position} onOpen={() => onOpenMarket(null, position)} />
+              <PositionRow
+                key={`${position.market_id}:${position.outcome_id}`}
+                position={position}
+                outcomeLabel={
+                  isSmjPosition(position)
+                    ? resolveSmjOutcomeLabel(outcomesByMarket.get(position.market_id), position.outcome_id)
+                    : position.outcome_id
+                }
+                onOpen={() => onOpenMarket(null, position)}
+              />
             ))
           )}
         </div>
@@ -70,9 +93,9 @@ export function MyTradesSection({ onOpenMarket }: MyTradesSectionProps) {
   );
 }
 
-function PositionRow({ position, onOpen }: { position: BaoPosition; onOpen: () => void }) {
+function PositionRow({ position, outcomeLabel, onOpen }: { position: BaoPosition; outcomeLabel: string; onOpen: () => void }) {
   const pnl = position.unrealized_pnl;
-  const isSmj = (position as { pool_model?: string }).pool_model === 'smj';
+  const isSmj = isSmjPosition(position);
   const pnlPositive = Number.isFinite(pnl) && pnl >= 0;
   const entryPct = formatPositionPercentage(position.avg_price);
   const currentPct = formatPositionPercentage(position.current_price);
@@ -96,7 +119,7 @@ function PositionRow({ position, onOpen }: { position: BaoPosition; onOpen: () =
               Pool bet ·{' '}
             </span>
           )}
-          {position.outcome_id} · {formatSats(position.size)} sats @ {entryPct}
+          {outcomeLabel} · {formatSats(position.size)} sats @ {entryPct}
           {` → ${currentPct}`}
         </p>
       </div>
