@@ -239,7 +239,10 @@ const MarketCard = memo(function MarketCard({
               <span>Vol {formatCompactNumber(market.totalVolumeSats)} sats</span>
             )}
             {market.tradeCount !== undefined && (
-              <span>{formatCompactNumber(market.tradeCount)} trades</span>
+              <span>
+                {formatCompactNumber(market.tradeCount)}{' '}
+                {market.tradeCount === 1 ? 'trade' : 'trades'}
+              </span>
             )}
           </div>
         )}

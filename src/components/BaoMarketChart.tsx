@@ -222,7 +222,7 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
   // from the public bet feed instead (odds = pool share at each bet).
   const { data: smjHistory = {} } = useBaoSmjHistory(
     market.poolModel === 'smj' ? market.marketId : undefined,
-    market.outcomes.map((o) => o.label),
+    market.outcomes,
   );
   const effectiveHistory = useMemo(() => {
     if (market.poolModel !== 'smj') return history;

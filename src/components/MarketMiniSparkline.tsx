@@ -42,10 +42,13 @@ export function MarketMiniSparkline({ market }: { market: BaoMarket }) {
     retry: 1,
   });
   const points = history.data ?? [];
+  const hasTrades = (market.tradeCount ?? 0) > 0;
 
   return (
     <div ref={ref} className="h-8" aria-label="Seven-day market price history">
-      {points.length >= 2 ? (
+      {history.isError ? (
+        <span className="text-[11px] italic text-muted-foreground">History unavailable</span>
+      ) : points.length >= 2 ? (
         <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-full w-full" role="img">
           <title>Real seven-day price history</title>
           <polyline
@@ -57,8 +60,27 @@ export function MarketMiniSparkline({ market }: { market: BaoMarket }) {
             className="text-emerald-500"
           />
         </svg>
+      ) : points.length === 1 ? (
+        // A single trade is a real point, not missing history. Draw a flat
+        // line + dot instead of claiming the history is unavailable.
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-full w-full" role="img">
+          <title>One trade — flat price history</title>
+          <line
+            x1="0"
+            y1="15"
+            x2="100"
+            y2="15"
+            stroke="currentColor"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+            className="text-emerald-500"
+          />
+          <circle cx="50" cy="15" r="2" fill="currentColor" className="text-emerald-500" />
+        </svg>
       ) : history.isFetched ? (
-        <span className="text-[11px] italic text-muted-foreground">History unavailable</span>
+        <span className="text-[11px] italic text-muted-foreground">
+          {hasTrades ? 'History unavailable' : 'No trades yet'}
+        </span>
       ) : null}
     </div>
   );
