@@ -5,8 +5,10 @@ import { useNostrPublish } from "@/hooks/useNostrPublish";
 import { useToast } from "@/hooks/useToast";
 import {
   buildCalendarEventTags,
+  calendarEventStartEpoch,
   type CalendarEvent,
   type CalendarEventInput,
+  isCalendarEventUpcoming,
   KIND_CALENDAR_DATE,
   KIND_CALENDAR_TIME,
   KIND_DELETE,
@@ -16,25 +18,9 @@ import {
 
 import type { NostrEvent } from "@nostrify/nostrify";
 
-/** Sort key for a calendar event: start as an epoch second. */
-function startEpoch(e: CalendarEvent): number {
-  if (e.kind === KIND_CALENDAR_TIME) return Number(e.start) || 0;
-  // Date-based: parse YYYY-MM-DD as UTC midnight.
-  const ms = Date.parse(`${e.start}T00:00:00Z`);
-  return Number.isNaN(ms) ? 0 : Math.floor(ms / 1000);
-}
-
-/** End of an event in epoch seconds, falling back to its start. */
-function endEpoch(e: CalendarEvent): number {
-  if (!e.end) return startEpoch(e);
-  if (e.kind === KIND_CALENDAR_TIME) return Number(e.end) || startEpoch(e);
-  const ms = Date.parse(`${e.end}T00:00:00Z`);
-  return Number.isNaN(ms) ? startEpoch(e) : Math.floor(ms / 1000);
-}
-
 /** True if the event has not yet ended (upcoming or in progress). */
 export function isUpcoming(e: CalendarEvent, now = Math.floor(Date.now() / 1000)): boolean {
-  return endEpoch(e) >= now;
+  return isCalendarEventUpcoming(e, now);
 }
 
 /**
@@ -77,7 +63,7 @@ export function useCalendarEvents(relayUrl: string | undefined, groupId: string 
         const c = parseCalendarEvent(event);
         if (c) parsed.push(c);
       }
-      parsed.sort((a, b) => startEpoch(a) - startEpoch(b));
+      parsed.sort((a, b) => calendarEventStartEpoch(a) - calendarEventStartEpoch(b));
       return parsed;
     },
     enabled: Boolean(relayUrl && groupId),

@@ -13,6 +13,7 @@ import { toast } from "@/hooks/useToast";
 import { useGeocode } from "@/components/roadstr/useGeocode";
 import { encodeGeohash } from "@/lib/geohash";
 import {
+  addCalendarDays,
   KIND_CALENDAR_DATE,
   KIND_CALENDAR_TIME,
   randomCalendarId,
@@ -100,7 +101,10 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
       if (endDate) input.end = toTimestamp(endDate, endTime);
       input.startTzid = Intl.DateTimeFormat().resolvedOptions().timeZone;
     } else if (endDate) {
-      input.end = endDate;
+      // The date picker is inclusive (the user picks the last day). NIP-52's
+      // `end` is exclusive, so publish the day after the picked end date.
+      const exclusiveEnd = addCalendarDays(endDate, 1);
+      if (exclusiveEnd) input.end = exclusiveEnd;
     }
 
     try {

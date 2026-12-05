@@ -13,6 +13,12 @@ import { ClassifiedListingContent } from '@/components/ClassifiedListingContent'
 import { PwaInstallButton } from '@/components/PwaInstallButton';
 import { useToast } from '@/hooks/useToast';
 import { dedupeNip99Listings, isArtListing, NIP99_CLASSIFIED_KIND } from '@/lib/nip99';
+import {
+  calendarEventEndEpoch,
+  calendarEventStartEpoch,
+  KIND_CALENDAR_DATE,
+  parseCalendarEvent,
+} from '@/lib/nip29';
 
 /** The canonical 2140.wtf Nostr account. */
 const TWO140_NPUB = 'npub1lwsmhk9t2le9see32l006khunnk6qpxxs30enke3d8lykcd6wstqegy86j';
@@ -116,16 +122,23 @@ function useAuthorCalendarEvents(pubkey: string, limit = 3) {
     }
 
     return Array.from(latest.values())
-      .filter((event) => {
-        const start = parseInt(getTag(event, 'start') ?? '0', 10);
-        return start >= now;
+      .flatMap((event) => {
+        const parsed = parseCalendarEvent(event);
+        return parsed ? [{ event, parsed }] : [];
       })
-      .sort((a, b) => {
-        const aStart = parseInt(getTag(a, 'start') ?? '0', 10);
-        const bStart = parseInt(getTag(b, 'start') ?? '0', 10);
-        return aStart - bStart;
+      .filter(({ parsed }) => {
+        // Timed events stay start-based; a date-only event runs through the
+        // end of its start day. Never parse `start` with parseInt here — a
+        // date string like "2026-12-11" would become the year 2026.
+        const upcomingFrom =
+          parsed.kind === KIND_CALENDAR_DATE
+            ? calendarEventEndEpoch(parsed)
+            : calendarEventStartEpoch(parsed);
+        return upcomingFrom >= now;
       })
-      .slice(0, limit);
+      .sort((a, b) => calendarEventStartEpoch(a.parsed) - calendarEventStartEpoch(b.parsed))
+      .slice(0, limit)
+      .map(({ event }) => event);
   }, [events, limit]);
 
   return { events: items, isLoading };

@@ -25,7 +25,7 @@ import { usePageRefresh } from "@/hooks/usePageRefresh";
 import { isUpcoming } from "@/hooks/useCalendarEvents";
 import { getExtraKindDef } from "@/lib/extraKinds";
 import { isEventMuted } from "@/lib/muteHelpers";
-import { parseCalendarEvent, type CalendarEvent } from "@/lib/nip29";
+import { compareCalendarEventsForFeed, parseCalendarEvent, type CalendarEvent } from "@/lib/nip29";
 import { sidebarItemIcon } from "@/lib/sidebarItems";
 import { cn } from "@/lib/utils";
 
@@ -159,15 +159,22 @@ export function EventsFeedPage() {
       return byCalendarCoord.get(key) === item;
     });
 
+    // Sort by parsed NIP-52 dates, not `parseInt` — for date-only events
+    // `parseInt("2026-12-11")` is 2026, which made every one look long past.
+    const parsedById = new Map<string, CalendarEvent>();
+    for (const item of deduped) {
+      const parsed = parseCalendarEvent(item.event);
+      if (parsed) parsedById.set(item.event.id, parsed);
+    }
+
     return deduped.sort((a, b) => {
-      const aStart = parseInt(getTag(a.event.tags, "start") ?? "0", 10);
-      const bStart = parseInt(getTag(b.event.tags, "start") ?? "0", 10);
-      const aFuture = aStart >= now;
-      const bFuture = bStart >= now;
-      if (aFuture && !bFuture) return -1;
-      if (!aFuture && bFuture) return 1;
-      if (aFuture && bFuture) return aStart - bStart;
-      return bStart - aStart;
+      const ac = parsedById.get(a.event.id);
+      const bc = parsedById.get(b.event.id);
+      if (ac && bc) return compareCalendarEventsForFeed(ac, bc, now);
+      // Unparseable entries have no date; keep them at the bottom.
+      if (ac) return -1;
+      if (bc) return 1;
+      return 0;
     });
   }, [rawData?.pages, muteItems]);
 

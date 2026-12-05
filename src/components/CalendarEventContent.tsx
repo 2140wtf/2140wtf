@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { CalendarDays, MapPin, Clock, Users } from 'lucide-react';
 
+import { formatCalendarDateRange } from '@/lib/nip29';
 import { cn } from '@/lib/utils';
 import { NoteContent } from '@/components/NoteContent';
 import { Badge } from '@/components/ui/badge';
@@ -43,13 +44,6 @@ function parseLocation(raw: string): string {
   return raw;
 }
 
-/** Date-only formatter: "Jan 15, 2026" */
-const dateFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
-
 /** Date+time formatter: "Jan 15, 2026 at 3:00 PM" */
 const dateTimeFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -85,31 +79,13 @@ function formatEventDate(event: NostrEvent): string {
   if (!start) return '';
 
   if (event.kind === 31922) {
-    // Date-based: start/end are YYYY-MM-DD strings
-    // Parse as UTC to avoid timezone shifting the date
-    const startDate = new Date(start + 'T00:00:00Z');
-    if (isNaN(startDate.getTime())) return start;
-
-    const end = getTag(event.tags, 'end');
-    if (end) {
-      const endDate = new Date(end + 'T00:00:00Z');
-      if (!isNaN(endDate.getTime()) && endDate > startDate) {
-        // Multi-day range: "Jan 15 - Jan 17, 2026"
-        // NIP-52: end date is exclusive, so display the last inclusive day
-        const lastDay = new Date(endDate.getTime() - 86400000);
-        if (lastDay > startDate) {
-          const startParts = dateFormatter.formatToParts(startDate);
-          const startStr = startParts
-            .filter((p) => p.type !== 'year' && p.type !== 'literal' || p.value === ' ')
-            .map((p) => (p.type === 'literal' && p.value.includes(',') ? '' : p.value))
-            .join('')
-            .trim();
-          return `${startStr} – ${dateFormatter.format(lastDay)}`;
-        }
-      }
-    }
-
-    return dateFormatter.format(startDate);
+    // Date-based: start/end are YYYY-MM-DD calendar dates. Formatting is done
+    // in UTC by the shared helper so every viewer sees the same day and the
+    // card matches the detail page.
+    return formatCalendarDateRange({
+      start,
+      end: getTag(event.tags, 'end'),
+    });
   }
 
   if (event.kind === 31923) {
