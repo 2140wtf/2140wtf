@@ -52,6 +52,12 @@ interface ProxyEngineArgs {
   onOutbid?: (standingSats: number) => void;
   /** Poll interval while active, ms. */
   pollMs?: number;
+  /**
+   * Gate the engine until the public bid history has actually loaded. With a
+   * failed/empty read the engine would otherwise treat "unknown" as "no
+   * standing bid" and publish an opening raise.
+   */
+  enabled?: boolean;
 }
 
 /**
@@ -69,6 +75,7 @@ export function useProxyBidding(args: ProxyEngineArgs): void {
     onRaised,
     onOutbid,
     pollMs = 15_000,
+    enabled = true,
   } = args;
 
   // Latest args in refs so the interval callback always sees fresh state
@@ -79,6 +86,7 @@ export function useProxyBidding(args: ProxyEngineArgs): void {
   const busyRef = useRef(false);
 
   useEffect(() => {
+    if (!enabled) return;
     if (!auction || !bidderPubkey) return;
     const addr = auctionAddress(auction.pubkey, auction.dTag);
 
@@ -157,5 +165,5 @@ export function useProxyBidding(args: ProxyEngineArgs): void {
       window.removeEventListener('focus', onFocus);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auction?.eventId, bidderPubkey, pollMs]);
+  }, [auction?.eventId, bidderPubkey, pollMs, enabled]);
 }

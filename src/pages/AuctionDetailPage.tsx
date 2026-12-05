@@ -56,7 +56,13 @@ export default function AuctionDetailPage() {
   // Live clock: 1s under an hour to close, 15s otherwise.
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
 
-  const { bidState, isLoading: bidsLoading } = useAuctionBids(auction);
+  const {
+    bidState,
+    isLoading: bidsLoading,
+    isError: bidsError,
+    isSettled: bidsSettled,
+    refetch: refetchBids,
+  } = useAuctionBids(auction);
 
   // Soft-close-aware effective close, recomputed from the public history.
   const effectiveClose = useMemo(
@@ -71,7 +77,7 @@ export default function AuctionDetailPage() {
   );
 
   const inExtensionWindow =
-    !!auction && !bidsLoading && effectiveClose > auction.closesAt;
+    !!auction && bidsSettled && !bidsError && effectiveClose > auction.closesAt;
 
   useEffect(() => {
     if (!auction) return;
@@ -174,17 +180,25 @@ export default function AuctionDetailPage() {
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Gavel className="size-3.5" />
-            {standing ? 'Current bid' : 'Starting bid'}
+            {bidsError ? 'Bids unavailable' : standing ? 'Current bid' : 'Starting bid'}
           </div>
           <div className="text-2xl font-bold tabular-nums mt-1">
-            {bidsLoading ? '…' : formatSats(standing?.amountSats ?? auction.startingSats)}
+            {bidsLoading ? '…' : bidsError ? '—' : formatSats(standing?.amountSats ?? auction.startingSats)}
             <span className="text-sm font-normal text-muted-foreground"> sats</span>
           </div>
-          {standing && (
+          {bidsError ? (
+            <button
+              type="button"
+              className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground mt-0.5"
+              onClick={() => void refetchBids()}
+            >
+              Bids unavailable — retry
+            </button>
+          ) : standing ? (
             <div className="text-[11px] text-muted-foreground mt-0.5">
               next bid ≥ {formatSats(bidState.minNextBid)} sats
             </div>
-          )}
+          ) : null}
         </div>
 
         <div className="rounded-xl border border-border bg-card p-4">
@@ -233,7 +247,16 @@ export default function AuctionDetailPage() {
       {!closed && !isSellerOf(auction, user?.pubkey) && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            disabled={!bidsSettled || bidsError}
             onClick={() => {
+              if (bidsError || !bidsSettled) {
+                toast({
+                  title: 'Bids unavailable',
+                  description: 'The bid history could not be loaded. Retry before bidding.',
+                  variant: 'destructive',
+                });
+                return;
+              }
               if (!user) {
                 toast({ title: 'Log in required', description: 'You need to log in to bid.' });
                 return;
@@ -246,9 +269,10 @@ export default function AuctionDetailPage() {
             <Gavel className="size-4 mr-2" />
             Place sealed proxy bid
           </Button>
-          {auction.buyNowSats && !standing && (
+          {auction.buyNowSats && bidsSettled && !bidsError && !standing && (
             <Button
               variant="outline"
+              disabled={!bidsSettled || bidsError}
               onClick={() => {
                 if (!user) {
                   toast({ title: 'Log in required', description: 'You need to log in to use Buy It Now.' });
@@ -275,7 +299,9 @@ export default function AuctionDetailPage() {
         <div className="px-4 py-3 border-b border-border flex items-center justify-between">
           <h2 className="text-sm font-semibold">Bid history</h2>
           <span className="text-xs text-muted-foreground">
-            {bidState.sorted.length} bid{bidState.sorted.length === 1 ? '' : 's'}
+            {bidsSettled
+              ? `${bidState.sorted.length} bid${bidState.sorted.length === 1 ? '' : 's'}`
+              : '—'}
           </span>
         </div>
         {bidsLoading ? (
@@ -283,6 +309,15 @@ export default function AuctionDetailPage() {
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-3/4" />
           </div>
+        ) : bidsError ? (
+          <div className="p-6 text-center text-sm text-muted-foreground space-y-3">
+            <p className="text-destructive">Bids unavailable — the bid history could not be loaded.</p>
+            <Button variant="outline" size="sm" onClick={() => void refetchBids()}>
+              Retry
+            </Button>
+          </div>
+        ) : !bidsSettled ? (
+          <div className="p-6 text-center text-sm text-muted-foreground">Checking bids…</div>
         ) : bidState.sorted.length === 0 ? (
           <div className="p-6 text-center text-sm text-muted-foreground">
             No bids yet — be the first.

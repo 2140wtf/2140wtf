@@ -21,10 +21,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useAuthors, type AuthorData } from '@/hooks/useAuthors';
 import { useAuctions } from '@/hooks/useAuctions';
-import { useBtcPrice } from '@/hooks/useBtcPrice';
+import { useBtcPrices } from '@/hooks/useBtcPrice';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useIsOnline } from '@/hooks/useIsOnline';
 import { useNip99Listings } from '@/hooks/useNip99Listings';
-import { PRODUCT_CATEGORIES, type ListingCategoryValue, type Nip99Listing } from '@/lib/nip99';
+import { listingPriceInSats } from '@/lib/marketplace';
+import { PRODUCT_CATEGORIES, type ListingCategoryValue } from '@/lib/nip99';
 import { cn } from '@/lib/utils';
 
 const FILTER_CATEGORIES = [
@@ -41,28 +43,6 @@ const SORT_OPTIONS = [
 ] as const;
 
 type SortValue = (typeof SORT_OPTIONS)[number]['value'];
-
-/** Convert a NIP-99 price into sats for cross-currency sorting. */
-function priceInSats(price: Nip99Listing['price'], btcPrice?: number): number | undefined {
-  if (!price) return undefined;
-
-  const currency = price.currency.trim().toLowerCase();
-
-  if (currency === 'sats' || currency === 'sat') {
-    return price.value;
-  }
-  if (currency === 'msats' || currency === 'msat') {
-    return price.value / 1000;
-  }
-  if (currency === 'btc') {
-    return price.value * 1e8;
-  }
-  if (currency === 'usd' && btcPrice && btcPrice > 0) {
-    return (price.value / btcPrice) * 1e8;
-  }
-
-  return undefined;
-}
 
 /** Get a display name for a merchant, falling back to their pubkey. */
 function merchantName(pubkey: string, authors?: Map<string, AuthorData>): string {
@@ -99,15 +79,36 @@ export function MarketPage(): React.JSX.Element {
   // 'listings' | 'auctions' — which feed the grid shows.
   const [view, setView] = useState<'listings' | 'auctions'>('listings');
 
-  const { btcPrice } = useBtcPrice();
+  const {
+    auctions,
+    isLoading: auctionsLoading,
+    error: auctionsError,
+    relayUnreachable: auctionsRelayUnreachable,
+    refetch: refetchAuctions,
+  } = useAuctions();
 
-  const { auctions, isLoading: auctionsLoading, refetch: refetchAuctions } = useAuctions();
-
-  const { listings, isLoading, error, refetch } = useNip99Listings({
+  const {
+    listings,
+    isLoading,
+    error,
+    relayUnreachable,
+    refetch,
+  } = useNip99Listings({
     category,
     search,
     onlyActive: true,
   });
+
+  const isOnline = useIsOnline();
+
+  // One BTC rate per fiat currency present in the feed, so every supported
+  // currency (not just USD) can participate in price sorting. The array is
+  // memoized because the rates hook keys queries off its contents.
+  const listingCurrencies = useMemo(
+    () => listings.map((listing) => listing.price?.currency ?? '').filter(Boolean),
+    [listings],
+  );
+  const { rates: btcRates } = useBtcPrices(listingCurrencies);
 
   // Hand the auction registry to the detail page: a deep link to
   // /market/auction/:seller/:d needs the parsed listing; the grid is the
@@ -138,8 +139,8 @@ export function MarketPage(): React.JSX.Element {
       case 'price-high': {
         const ascending = sort === 'price-low';
         items.sort((a, b) => {
-          const aSats = priceInSats(a.price, btcPrice);
-          const bSats = priceInSats(b.price, btcPrice);
+          const aSats = listingPriceInSats(a.price, btcRates);
+          const bSats = listingPriceInSats(b.price, btcRates);
 
           if (aSats === undefined && bSats === undefined) {
             return b.createdAt - a.createdAt;
@@ -170,7 +171,7 @@ export function MarketPage(): React.JSX.Element {
     items.sort((a, b) => Number(b.images.length > 0) - Number(a.images.length > 0));
 
     return items;
-  }, [listings, sort, btcPrice, authors]);
+  }, [listings, sort, btcRates, authors]);
 
   const gridItems = useMemo(() => {
     if (view === 'auctions') {
@@ -187,6 +188,25 @@ export function MarketPage(): React.JSX.Element {
             </div>
           </div>
         ));
+      }
+      if (!isOnline || auctionsError || auctionsRelayUnreachable) {
+        return (
+          <div className="col-span-full py-20 text-center text-sm text-muted-foreground">
+            <div className="space-y-3">
+              <p className={auctionsError ? 'text-destructive' : undefined}>
+                {!isOnline
+                  ? "You're offline — auctions can't load until your connection is back."
+                  : auctionsError
+                    ? auctionsError
+                    : "Couldn't reach any relay, so auctions didn't load. This may not mean there are none."}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => refetchAuctions()}>
+                <RefreshCw className="size-3.5 mr-1.5" />
+                Retry
+              </Button>
+            </div>
+          </div>
+        );
       }
       return (
         <div className="col-span-full py-20 text-center text-sm text-muted-foreground">
@@ -230,12 +250,46 @@ export function MarketPage(): React.JSX.Element {
       );
     }
 
+    // A settled empty result is only "the shop is empty" when the relays
+    // actually answered. Offline / unanswered reads get their own retry state
+    // instead of claiming no listings exist.
+    if (!isOnline || relayUnreachable) {
+      return (
+        <div className="col-span-full py-20 text-center text-sm text-muted-foreground">
+          <div className="space-y-3">
+            <p>
+              {!isOnline
+                ? "You're offline — listings can't load until your connection is back."
+                : "Couldn't reach any relay, so listings didn't load. This may not mean the shop is empty."}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              <RefreshCw className="size-3.5 mr-1.5" />
+              Retry
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="col-span-full py-20 text-center text-sm text-muted-foreground">
         <p>No active listings found. Try a different category or search.</p>
       </div>
     );
-  }, [view, auctions, auctionsLoading, isLoading, sortedListings, error, refetch]);
+  }, [
+    view,
+    auctions,
+    auctionsLoading,
+    auctionsError,
+    auctionsRelayUnreachable,
+    refetchAuctions,
+    isLoading,
+    sortedListings,
+    error,
+    refetch,
+    isOnline,
+    relayUnreachable,
+  ]);
 
   return (
     <main>

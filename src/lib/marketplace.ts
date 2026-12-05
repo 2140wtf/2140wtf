@@ -63,3 +63,39 @@ export function formatBuyAmount(listing: Nip99Listing, btcPrice: number | undefi
   }
   return formatNip99Price(listing.price) || 'Contact seller';
 }
+
+/**
+ * Convert a NIP-99 price into sats for cross-currency sorting.
+ *
+ * `rates` is keyed by normalized fiat currency (BTC per unit). Sats/BTC are
+ * intrinsically denominated; every supported fiat currency converts once its
+ * rate is available. An unknown currency or missing rate sorts last rather
+ * than pretending to be zero.
+ */
+export function listingPriceInSats(
+  price: Nip99Listing['price'],
+  rates: Partial<Record<string, number>> = {},
+): number | undefined {
+  if (!price) return undefined;
+
+  const currency = price.currency.trim().toLowerCase();
+
+  if (currency === 'sats' || currency === 'sat') {
+    return price.value;
+  }
+  if (currency === 'msats' || currency === 'msat') {
+    return price.value / 1000;
+  }
+  if (currency === 'btc') {
+    return price.value * 100_000_000;
+  }
+
+  if (['usd', 'eur', 'gbp', 'jpy', 'cad', 'aud', 'ars', 'brl', 'mxn'].includes(currency)) {
+    const rate = rates[currency];
+    if (typeof rate === 'number' && Number.isFinite(rate) && rate > 0) {
+      return (price.value / rate) * 100_000_000;
+    }
+  }
+
+  return undefined;
+}

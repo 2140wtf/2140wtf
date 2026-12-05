@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getListingPriceState, formatBuyAmount } from '@/lib/marketplace';
+import { getListingPriceState, formatBuyAmount, listingPriceInSats } from '@/lib/marketplace';
 import type { Nip99Listing } from '@/lib/nip99';
 
 function makeListing(price: { value: number; currency: string } | undefined | null): Nip99Listing {
@@ -115,5 +115,27 @@ describe('formatBuyAmount', () => {
   it('falls back to price on request when price is null', () => {
     const listing = makeListing(null);
     expect(formatBuyAmount(listing, 100_000)).toBe('Price on request');
+  });
+});
+
+describe('listingPriceInSats', () => {
+  it('converts every supported fiat currency with its own rate', () => {
+    const rates = { usd: 100_000, eur: 90_000, gbp: 80_000, ars: 100 };
+    expect(listingPriceInSats({ value: 100, currency: 'USD' }, rates)).toBeCloseTo(100_000);
+    expect(listingPriceInSats({ value: 90, currency: 'eur' }, rates)).toBeCloseTo(100_000);
+    expect(listingPriceInSats({ value: 80, currency: 'GBP' }, rates)).toBeCloseTo(100_000);
+    expect(listingPriceInSats({ value: 0.1, currency: 'ars' }, rates)).toBeCloseTo(100_000);
+  });
+
+  it('handles intrinsically denominated prices without a rate', () => {
+    expect(listingPriceInSats({ value: 1234, currency: 'sats' }, {})).toBe(1234);
+    expect(listingPriceInSats({ value: 0.00001234, currency: 'btc' }, {})).toBeCloseTo(1234);
+  });
+
+  it('returns undefined (sorts last) when the fiat rate is missing', () => {
+    expect(listingPriceInSats({ value: 100, currency: 'gbp' }, { usd: 100_000 })).toBeUndefined();
+    // A broken rate must not be treated as zero sats.
+    expect(listingPriceInSats({ value: 100, currency: 'usd' }, { usd: 0 })).toBeUndefined();
+    expect(listingPriceInSats({ value: 100, currency: 'usd' }, { usd: NaN })).toBeUndefined();
   });
 });

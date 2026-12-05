@@ -107,7 +107,7 @@ export function Nip99ListingCard({ listing }: Nip99ListingCardProps): React.JSX.
   const { startSignup } = useOnboarding();
   const [loginOpen, setLoginOpen] = useState(false);
 
-  const { btcPrice } = useBtcPrice(!!listing.price, listing.price?.currency ?? 'usd');
+  const { btcPrice, isLoading: priceLoading } = useBtcPrice(!!listing.price, listing.price?.currency ?? 'usd');
 
   const priceDisplay = useMemo(() => {
     const price = listing.price;
@@ -133,7 +133,10 @@ export function Nip99ListingCard({ listing }: Nip99ListingCardProps): React.JSX.
 
     if (['usd', 'eur', 'gbp', 'jpy', 'cad', 'aud', 'ars', 'brl', 'mxn'].includes(currency)) {
       if (!hasBtcPrice) {
-        return { kind: 'loading' as const };
+        // Only "loading" while the rate query is genuinely in flight. Once it
+        // settles without a rate (error/offline), fall back to the listed fiat
+        // price instead of claiming forever that the price is converting.
+        return priceLoading ? { kind: 'loading' as const } : { kind: 'rate-unavailable' as const };
       }
       const amountSats = Math.round((price.value / btcPrice) * 100_000_000);
       if (amountSats <= 0 || amountSats > MAX_ORDER_SATS) return { kind: 'unsupported' as const };
@@ -141,14 +144,17 @@ export function Nip99ListingCard({ listing }: Nip99ListingCardProps): React.JSX.
     }
 
     return { kind: 'unsupported' as const };
-  }, [listing.price, btcPrice]);
+  }, [listing.price, btcPrice, priceLoading]);
 
   const priceLabel = useMemo(() => {
     if (priceDisplay.kind === 'no-price') return 'Price on request';
     if (priceDisplay.kind === 'loading') return 'Converting…';
+    if (priceDisplay.kind === 'rate-unavailable') return formatNip99Price(listing.price);
     if (priceDisplay.kind === 'unsupported') return formatNip99Price(listing.price);
     return `${priceDisplay.amountSats.toLocaleString()} sats`;
   }, [priceDisplay, listing.price]);
+
+  const isFiatPrice = !!listing.price && ['usd', 'eur', 'gbp', 'jpy', 'cad', 'aud', 'ars', 'brl', 'mxn'].includes(listing.price.currency.trim().toLowerCase());
 
   return (
     <>
@@ -196,9 +202,17 @@ export function Nip99ListingCard({ listing }: Nip99ListingCardProps): React.JSX.
                 <Badge variant="outline" className="text-xs">
                   {priceLabel}
                 </Badge>
-                {listing.price && !['sats', 'sat', 'btc'].includes(listing.price.currency.trim().toLowerCase()) && (
+                {isFiatPrice && priceDisplay.kind === 'sats' && (
                   <span className="text-[10px] text-muted-foreground">
                     {formatNip99Price(listing.price)} reference
+                  </span>
+                )}
+                {priceDisplay.kind === 'rate-unavailable' && (
+                  <span
+                    className="text-[10px] text-amber-600 dark:text-amber-400"
+                    title="The live BTC exchange rate could not be loaded; showing the listed fiat price."
+                  >
+                    rate unavailable
                   </span>
                 )}
               </div>
@@ -320,9 +334,14 @@ export function Nip99ListingCard({ listing }: Nip99ListingCardProps): React.JSX.
               <div className="flex items-center gap-3">
                 <div>
                   <div className="text-2xl font-bold">{priceLabel}</div>
-                  {priceDisplay.kind === 'sats' && !['sats', 'sat', 'btc'].includes(listing.price.currency.trim().toLowerCase()) && (
+                  {isFiatPrice && priceDisplay.kind === 'sats' && (
                     <div className="text-sm text-muted-foreground">
                       {formatNip99Price(listing.price)} reference · rate estimate
+                    </div>
+                  )}
+                  {priceDisplay.kind === 'rate-unavailable' && (
+                    <div className="text-sm text-muted-foreground">
+                      Live BTC rate unavailable — showing the listed fiat price.
                     </div>
                   )}
                 </div>

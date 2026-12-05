@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { useAppContext } from '@/hooks/useAppContext';
 import { NIP99_RELAYS } from '@/lib/appRelays';
 import { dedupeNip99Listings, isArtListing, NIP99_CLASSIFIED_KIND } from '@/lib/nip99';
+import { queryWithReachability } from '@/lib/relayQuery';
 
 const QUERY_LIMIT = 500;
 const LOOKBACK_DAYS = 180;
@@ -67,7 +68,13 @@ export function useNip99Listings(options: UseNip99ListingsOptions = {}) {
     [category, lookbackDays, limit],
   );
 
-  const { data: rawEvents = [], isLoading, error, refetch } = useQuery<NostrEvent[]>({
+  interface ListingsQueryResult {
+    events: NostrEvent[];
+    /** False when the read hit its deadline without any relay answering. */
+    relayReachable: boolean;
+  }
+
+  const { data, isLoading, isSuccess, error, refetch } = useQuery<ListingsQueryResult>({
     queryKey,
     queryFn: async ({ signal }) => {
       const since = Math.floor(Date.now() / 1000) - 86400 * lookbackDays;
@@ -83,29 +90,39 @@ export function useNip99Listings(options: UseNip99ListingsOptions = {}) {
 
       // Run both relay sets in parallel — the extra-relay query used to run
       // strictly after the default one, which doubled the time to first card.
-      const defaultSignal = AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]);
-      const defaultPromise = nostr.query([relayFilter], { signal: defaultSignal });
+      // The reachability wrapper keeps the distinction between "answered but
+      // empty" and "nothing answered before the deadline" that NPool.query
+      // otherwise erases.
+      const defaultRead = queryWithReachability(
+        (readSignal) => nostr.query([relayFilter], { signal: readSignal }),
+        signal,
+        DEFAULT_TIMEOUT_MS,
+      );
 
-      const extraPromise =
+      const extraRead =
         extraRelays.length > 0
-          ? nostr
-              .group(extraRelays)
-              .query([relayFilter], {
-                signal: AbortSignal.any([signal, AbortSignal.timeout(EXTRA_TIMEOUT_MS)]),
-              })
-              .catch(() => [] as NostrEvent[]) // best-effort: extra relays are not required
-          : Promise.resolve([] as NostrEvent[]);
+          ? queryWithReachability(
+              (readSignal) => nostr.group(extraRelays).query([relayFilter], { signal: readSignal }),
+              signal,
+              EXTRA_TIMEOUT_MS,
+            ).catch(() => ({ data: [] as NostrEvent[], relayReachable: false })) // best-effort: extra relays are not required
+          : Promise.resolve({ data: [] as NostrEvent[], relayReachable: false });
 
-      const [defaultResults, extraResults] = await Promise.all([defaultPromise, extraPromise]);
+      const [defaultResult, extraResult] = await Promise.all([defaultRead, extraRead]);
 
       const all = new Map<string, NostrEvent>();
-      for (const ev of defaultResults) all.set(ev.id, ev);
-      for (const ev of extraResults) all.set(ev.id, ev);
-      return Array.from(all.values()).sort((a, b) => b.created_at - a.created_at);
+      for (const ev of defaultResult.data) all.set(ev.id, ev);
+      for (const ev of extraResult.data) all.set(ev.id, ev);
+      return {
+        events: Array.from(all.values()).sort((a, b) => b.created_at - a.created_at),
+        relayReachable: defaultResult.relayReachable || extraResult.relayReachable,
+      };
     },
     staleTime: 10 * 60 * 1000, // 10 minutes — revisits render instantly from cache
     gcTime: 30 * 60 * 1000,
   });
+
+  const rawEvents = useMemo(() => data?.events ?? [], [data]);
 
   const listings = useMemo(() => {
     let items = dedupeNip99Listings(rawEvents);
@@ -136,6 +153,12 @@ export function useNip99Listings(options: UseNip99ListingsOptions = {}) {
     listings,
     isLoading,
     error: error ? (error instanceof Error ? error.message : 'Failed to load marketplace listings') : null,
+    /**
+     * True when the query settled with zero raw events and no relay answered
+     * before the deadline. The UI must render this as a connection problem,
+     * not as an empty shop.
+     */
+    relayUnreachable: isSuccess && rawEvents.length === 0 && !(data?.relayReachable ?? true),
     refetch,
   };
 }

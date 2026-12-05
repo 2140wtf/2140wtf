@@ -8,6 +8,17 @@ const navigateMock = vi.fn();
 
 const mocks = vi.hoisted(() => ({
   currentUser: null as { pubkey: string } | null,
+  btcPrice: undefined as number | undefined,
+  priceLoading: false,
+}));
+
+vi.mock('@/hooks/useBtcPrice', () => ({
+  useBtcPrice: () => ({
+    btcPrice: mocks.btcPrice,
+    isLoading: mocks.priceLoading,
+    isError: !mocks.priceLoading && mocks.btcPrice === undefined,
+  }),
+  useBtcPrices: () => ({ rates: {} }),
 }));
 
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -43,6 +54,10 @@ vi.mock('@/components/CreateOrderDialog', () => ({
   CreateOrderDialog: ({ open }: { open: boolean }) =>
     open ? <div data-testid="create-order-dialog">Create order dialog</div> : null,
 }));
+
+function makeFiatListing(): Nip99Listing {
+  return { ...makeListing(), price: { value: 25, currency: 'usd' } };
+}
 
 function makeListing(): Nip99Listing {
   return {
@@ -89,6 +104,55 @@ describe('Nip99ListingCard', () => {
   beforeEach(() => {
     navigateMock.mockClear();
     mocks.currentUser = null;
+    mocks.btcPrice = undefined;
+    mocks.priceLoading = false;
+  });
+
+  it('shows Converting… only while the exchange-rate query is in flight', async () => {
+    mocks.priceLoading = true;
+    mocks.btcPrice = undefined;
+
+    render(
+      <TestApp>
+        <Nip99ListingCard listing={makeFiatListing()} />
+      </TestApp>,
+    );
+
+    expect(await screen.findByText('Test Product')).toBeInTheDocument();
+    expect(screen.getByText('Converting…')).toBeInTheDocument();
+    expect(screen.queryByText('rate unavailable')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the listed fiat price when the rate query settles without a rate', async () => {
+    mocks.priceLoading = false;
+    mocks.btcPrice = undefined;
+
+    render(
+      <TestApp>
+        <Nip99ListingCard listing={makeFiatListing()} />
+      </TestApp>,
+    );
+
+    expect(await screen.findByText('Test Product')).toBeInTheDocument();
+    // The listing price is still shown — never a permanent "Converting…".
+    expect(screen.getAllByText('$25.00').length).toBeGreaterThan(0);
+    expect(screen.getByText('rate unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Converting…')).not.toBeInTheDocument();
+  });
+
+  it('converts fiat to sats when the rate is available', async () => {
+    mocks.priceLoading = false;
+    mocks.btcPrice = 100_000;
+
+    render(
+      <TestApp>
+        <Nip99ListingCard listing={makeFiatListing()} />
+      </TestApp>,
+    );
+
+    expect(await screen.findByText('Test Product')).toBeInTheDocument();
+    expect(screen.getByText('25,000 sats')).toBeInTheDocument();
+    expect(screen.queryByText('rate unavailable')).not.toBeInTheDocument();
   });
 
   it('opens the login dialog when an anonymous user clicks Buy', async () => {

@@ -69,7 +69,13 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
   const { toast } = useToast();
   const { config } = useAppContext();
   const { startSignup } = useOnboarding();
-  const { bidState, isLoading: bidsLoading, refetch: refetchBids } = useAuctionBids(auction);
+  const {
+    bidState,
+    isLoading: bidsLoading,
+    isError: bidsError,
+    isSettled: bidsSettled,
+    refetch: refetchBids,
+  } = useAuctionBids(auction);
   const { mutateAsync: publishEvent } = useNostrPublish();
   const queryClient = useQueryClient();
 
@@ -138,6 +144,9 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
     bids: bidState.sorted,
     bidderPubkey: user?.pubkey,
     escrowPubkey: user?.pubkey,
+    // Never let the engine act on an unknown bid history: empty-on-failure
+    // would look like "no standing bid" and publish an opening raise.
+    enabled: bidsSettled && !bidsError,
     publishRaise: async ({ auctionAddress: addr, amountSats, bidSlot, escrowPubkey }) => {
       await publishEvent({
         kind: 30401,
@@ -164,6 +173,14 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
   });
 
   const handleBidClick = () => {
+    if (!bidsSettled || bidsError) {
+      toast({
+        title: 'Bids unavailable',
+        description: 'The bid history could not be loaded. Retry before bidding.',
+        variant: 'destructive',
+      });
+      return;
+    }
     if (!user) {
       toast({ title: 'Log in required', description: 'You need to log in to bid.' });
       setLoginOpen(true);
@@ -176,9 +193,17 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
    * price and the auction ends immediately. The escrow lock + bid event are
    * placed at the fixed price via the bid dialog (buyNowMode), and the
    * seller then settles exactly like a normal auction winner. */
-  const buyNowAvailable = canBuyNow(auction, highest, now);
+  const buyNowAvailable = bidsSettled && !bidsError && canBuyNow(auction, highest, now);
 
   const handleBuyNowClick = () => {
+    if (!bidsSettled || bidsError) {
+      toast({
+        title: 'Bids unavailable',
+        description: 'The bid history could not be loaded. Retry before buying.',
+        variant: 'destructive',
+      });
+      return;
+    }
     if (!user) {
       toast({ title: 'Log in required', description: 'You need to log in to use Buy It Now.' });
       setLoginOpen(true);
@@ -190,6 +215,14 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
 
   /** Seller: close the auction now (publishes status=sold). */
   const handleCloseNow = async () => {
+    if (!bidsSettled || bidsError) {
+      toast({
+        title: 'Bids unavailable',
+        description: 'Close the auction only after the bid history has loaded.',
+        variant: 'destructive',
+      });
+      return;
+    }
     setSettling(true);
     try {
       await publishEvent({
@@ -214,6 +247,14 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
   /** Seller: ask the operator to release the winning bid's escrow to me. */
   const handleSettle = async () => {
     if (!highest) return;
+    if (!bidsSettled || bidsError) {
+      toast({
+        title: 'Bids unavailable',
+        description: 'Settle only after the winning bid has been read from the relays.',
+        variant: 'destructive',
+      });
+      return;
+    }
     setSettling(true);
     try {
       const serviceUrl = config.petsBattleEscrowServiceUrl;
@@ -365,15 +406,35 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
             <div className="text-lg font-bold tabular-nums">
               {bidsLoading ? (
                 <Skeleton className="h-6 w-24" />
+              ) : bidsError ? (
+                <span className="text-muted-foreground">—</span>
               ) : highest ? (
                 `${formatSats(highest.amountSats)} sats`
-              ) : (
+              ) : bidsSettled ? (
                 `${formatSats(auction.startingSats)} sats`
+              ) : (
+                '—'
               )}
             </div>
             <div className="text-[10px] text-muted-foreground">
-              {highest ? 'current bid' : 'starting bid'}
-              {!bidsLoading && bidState.sorted.length > 0 && ` · ${bidState.sorted.length} bid${bidState.sorted.length > 1 ? 's' : ''}`}
+              {bidsError ? (
+                <button
+                  type="button"
+                  className="underline underline-offset-2 hover:text-foreground"
+                  onClick={() => void refetchBids()}
+                >
+                  Bids unavailable — retry
+                </button>
+              ) : highest ? (
+                <>
+                  current bid
+                  {bidsSettled && bidState.sorted.length > 0 && ` · ${bidState.sorted.length} bid${bidState.sorted.length > 1 ? 's' : ''}`}
+                </>
+              ) : bidsSettled ? (
+                'starting bid'
+              ) : (
+                'checking bids…'
+              )}
             </div>
             <div className="text-[10px] text-muted-foreground tabular-nums">
               {closed ? `Ended: ${exactClose(auction.closesAt)}` : `Ends: ${exactClose(auction.closesAt)}`}
@@ -394,12 +455,13 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
               className="flex-1"
               variant={buyNowAvailable ? 'outline' : 'default'}
               onClick={handleBidClick}
+              disabled={!bidsSettled || bidsError}
             >
               <Gavel className="size-4 mr-1.5" />
               {iAmHighest ? 'Raise bid' : 'Place bid'}
             </Button>
             {buyNowAvailable && (
-              <Button className="flex-1" onClick={handleBuyNowClick} disabled={buyingNow}>
+              <Button className="flex-1" onClick={handleBuyNowClick} disabled={buyingNow || !bidsSettled || bidsError}>
                 {buyingNow ? (
                   <Loader2 className="size-4 mr-1.5 animate-spin" />
                 ) : (
@@ -433,13 +495,18 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
 
         {/* Seller settlement controls. */}
         {isSeller && !closed && (
-          <Button variant="secondary" className="w-full" onClick={handleCloseNow} disabled={settling}>
+          <Button
+            variant="secondary"
+            className="w-full"
+            onClick={handleCloseNow}
+            disabled={settling || !bidsSettled || bidsError}
+          >
             {settling ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Gavel className="size-4 mr-2" />}
             Close auction now
           </Button>
         )}
         {isSeller && closed && highest && (
-          <Button className="w-full" onClick={handleSettle} disabled={settling}>
+          <Button className="w-full" onClick={handleSettle} disabled={settling || !bidsSettled || bidsError}>
             {settling ? (
               <Loader2 className="size-4 mr-2 animate-spin" />
             ) : (
@@ -448,7 +515,7 @@ export function AuctionCard({ auction }: { auction: AuctionListing }): React.JSX
             Settle: release {formatSats(highest.amountSats)} sats to me
           </Button>
         )}
-        {isSeller && closed && !highest && (
+        {isSeller && closed && bidsSettled && !bidsError && !highest && (
           <div className="rounded-lg bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
             Closed with no bids — nothing to settle.
           </div>
