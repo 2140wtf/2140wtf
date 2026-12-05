@@ -6,6 +6,7 @@
  * those components land. Newsprint-styled, keyboard-first.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { fundUniverseLabel } from '../../lib/fundNetwork';
 import '../../theme/newspaperTheme.css';
 
 export type FundCommandId =
@@ -37,7 +38,7 @@ export const FUND_COMMANDS: FundCommand[] = [
   { id: 'ledger', label: '/ledger', description: 'Go to the contribution ledger', ready: true },
   { id: 'wallet', label: '/wallet', description: 'Go to the wallet (non-custodial)', ready: true },
   { id: 'create', label: '/create', description: 'Create a playground campaign (free, no sats needed)', ready: true },
-  { id: 'pledge', label: '/pledge', description: 'Fund the first open campaign (testnet)', ready: true },
+  { id: 'pledge', label: '/pledge', description: `Fund the first open campaign (${fundUniverseLabel().toLowerCase()})`, ready: true },
   { id: 'attest', label: '/attest', description: 'Release an unlocked milestone', ready: true },
   { id: 'work', label: '/work', description: 'List funded work for agents (agent engine)', ready: false },
   { id: 'chat', label: '/chat', description: 'Community chat (NIP-104, pending)', ready: false },

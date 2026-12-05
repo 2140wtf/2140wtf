@@ -46,7 +46,7 @@ import type { CampaignBreakdown } from './campaignBreakdown';
 import { errorMessage } from '../../lib/errors';
 import { safeExplorerHref } from '../../lib/safeUrl';
 import { BTC_TESTNET4_RAIL, TESTNET4_NO_VALUE_BADGE } from '../../lib/testnet4Rail';
-import { isDemoNetwork } from '../../lib/fundNetwork';
+import { fundUniverseLabel, isDemoNetwork } from '../../lib/fundNetwork';
 import '../../theme/newspaperTheme.css';
 
 /**
@@ -575,7 +575,7 @@ export function PledgeModal({
           {/* NOTE: no text-transform here - the E2E scripts assert the exact
               mixed-case strings via innerText.includes(). */}
           <h2 className="text-lg font-bold tracking-wide" style={{ color: 'var(--np-ink)', fontFamily: 'var(--np-font-serif)' }}>
-            {mainnetCashu ? 'Fund with real Cashu (mainnet)' : 'Fund this project (testnet)'}
+            {mainnetCashu ? 'Fund with real Cashu (mainnet)' : `Fund this project (${fundUniverseLabel()})`}
           </h2>
           <button type="button" onClick={requestClose} aria-label="Close"
             className="border px-2 py-0.5 text-xs uppercase tracking-widest"
@@ -626,7 +626,7 @@ export function PledgeModal({
               className="mt-4 w-full border px-4 py-2 text-xs font-bold uppercase tracking-widest"
               style={{ borderColor: 'var(--np-rule)', background: 'var(--np-ink)', color: 'var(--np-bg)' }}
             >
-              {mainnetCashu ? 'Fund with real Cashu (mainnet)' : 'Fund this project (testnet)'}
+              {mainnetCashu ? 'Fund with real Cashu (mainnet)' : `Fund this project (${fundUniverseLabel()})`}
             </button>
           </div>
         )}
@@ -859,7 +859,7 @@ export function PledgeModal({
               <button type="submit" disabled={busy || (!mainnetCashu && configuredRails.length === 0)}
                 className="border px-4 py-1.5 text-xs font-bold uppercase tracking-widest disabled:opacity-50"
                 style={{ borderColor: 'var(--np-rule)', background: 'var(--np-ink)', color: 'var(--np-bg)' }}>
-                {busy ? 'Working…' : mainnetCashu ? 'Issue real token' : 'Pledge (testnet)'}
+                {busy ? 'Working…' : mainnetCashu ? 'Issue real token' : `Pledge (${fundUniverseLabel().toLowerCase()})`}
               </button>
             </div>
           </form>

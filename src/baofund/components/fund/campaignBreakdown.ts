@@ -87,7 +87,7 @@ export function breakdownFromDrafts(cards: CampaignCardDraft[], key: string): Ca
       amountSats: c.goalSats,
       pledgedSats: c.pledgedSats,
       status: c.status,
-      deadlineAt: c.endTimeSec,
+      deadlineAt: c.endTimeSec ?? null,
       marketId: c.market?.id ?? null,
     })),
   };

@@ -4,6 +4,7 @@ import {
   checkBaoCashuClaimStatus,
   claimBaoCashu,
   clearPendingBaoCashuTokens,
+  fetchBaoPositions,
   fetchBaoWalletBalances,
   fetchPendingBaoCashuTokens,
   totalBaoApiBalance,
@@ -57,6 +58,31 @@ describe('fetchBaoWalletBalances', () => {
     await expect(fetchBaoWalletBalances(fakeSigner)).rejects.toThrow(/expected JSON/);
   });
 
+  it('rejects a 200 JSON body without the data envelope instead of reporting zero balances', async () => {
+    for (const body of [{}, { data: null }, { data: [] }, { error: { message: 'proxy fallback' } }]) {
+      mockFetchOnce(200, body);
+      await expect(fetchBaoWalletBalances(fakeSigner)).rejects.toThrow(/data envelope|malformed JSON/);
+    }
+  });
+
+  it('rejects a present-but-malformed rail payload instead of zeroing it', async () => {
+    mockFetchOnce(200, { data: { lightning: 'not-a-rail' } });
+    await expect(fetchBaoWalletBalances(fakeSigner)).rejects.toThrow(/malformed lightning rail/);
+  });
+
+  it('accepts a legitimate empty envelope as a zero balance', async () => {
+    mockFetchOnce(200, { data: {} });
+    await expect(fetchBaoWalletBalances(fakeSigner)).resolves.toEqual({
+      lightning: 0,
+      ecash: 0,
+      cashu: 0,
+      spark: 0,
+      l1: 0,
+      liquid: 0,
+      ark: 0,
+    });
+  });
+
   it('parses per-rail sats from the response envelope', async () => {
     mockFetchOnce(200, {
       data: {
@@ -94,6 +120,42 @@ describe('fetchBaoWalletBalances', () => {
     mockFetchOnce(401, { error: { message: 'unauthorized' } });
 
     await expect(fetchBaoWalletBalances(fakeSigner)).rejects.toThrow('unauthorized');
+  });
+});
+
+describe('fetchBaoPositions', () => {
+  const position = {
+    market_id: 'mk_1',
+    outcome_id: 'yes',
+    size: 2_140,
+    avg_price: 0.42,
+    realized_pnl: 0,
+    unrealized_pnl: 10,
+    updated_at: 1_700_000_000,
+  };
+
+  it('parses the positions envelope', async () => {
+    mockFetchOnce(200, { data: { positions: [position] } });
+    await expect(fetchBaoPositions(fakeSigner)).resolves.toEqual([position]);
+  });
+
+  it('accepts legitimate empty envelopes', async () => {
+    mockFetchOnce(200, { data: { positions: [] } });
+    await expect(fetchBaoPositions(fakeSigner)).resolves.toEqual([]);
+    mockFetchOnce(200, { data: {} });
+    await expect(fetchBaoPositions(fakeSigner)).resolves.toEqual([]);
+  });
+
+  it('rejects a 200 JSON body without the data envelope instead of reporting no positions', async () => {
+    for (const body of [{}, { data: null }, { data: [] }]) {
+      mockFetchOnce(200, body);
+      await expect(fetchBaoPositions(fakeSigner)).rejects.toThrow(/data envelope|malformed JSON/);
+    }
+  });
+
+  it('rejects a non-array positions field instead of reporting no positions', async () => {
+    mockFetchOnce(200, { data: { positions: 'none' } });
+    await expect(fetchBaoPositions(fakeSigner)).rejects.toThrow(/malformed positions list/);
   });
 });
 
@@ -177,6 +239,15 @@ describe('BAO Cashu claim and collection API', () => {
       { id: idB, token: 'cashuB-token' },
     ]);
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('https://relay.bao.network/bao-api/v1/wallet/cashu-pending');
+
+    mockFetchOnce(200, { data: {} });
+    await expect(fetchPendingBaoCashuTokens(fakeSigner)).resolves.toEqual([]);
+
+    // A malformed 200 must not look like "you have no pending tokens".
+    mockFetchOnce(200, { data: null });
+    await expect(fetchPendingBaoCashuTokens(fakeSigner)).rejects.toThrow(/data envelope/);
+    mockFetchOnce(200, { data: { items: 'none' } });
+    await expect(fetchPendingBaoCashuTokens(fakeSigner)).rejects.toThrow(/malformed items list/);
 
     const clearSpy = mockFetchOnce(200, { data: { collected: true } });
     await expect(clearPendingBaoCashuTokens(fakeSigner, [idA, idB])).resolves.toBeUndefined();

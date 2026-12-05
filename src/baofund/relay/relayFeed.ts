@@ -21,9 +21,6 @@ import type { CampaignCardDraft } from '../components/frames/FundingCampaignCard
 
 const MAX_RELAY_CARDS = 20;
 const CARD_QUERY_TIMEOUT_MS = 4_000;
-/** Card discovery never claims a deadline it cannot see; show a 30-day
- *  placeholder rather than pretending the card carries stream_end_at. */
-const PLACEHOLDER_HORIZON_SEC = 30 * 86_400;
 
 const FR_TAG_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -47,7 +44,6 @@ export function draftFromCard(
   frId?: string,
 ): CampaignCardDraft {
   const ownerPubkey = aCoord.split(':')[1];
-  const now = Math.floor(Date.now() / 1000);
   const goalSats = content.milestones.reduce((sum, m) => sum + (m.amount > 0 ? m.amount : 0), 0);
   return {
     id: aCoord,
@@ -56,7 +52,9 @@ export function draftFromCard(
     category: 'fund',
     pledgedSats: 0,
     goalSats,
-    endTimeSec: now + PLACEHOLDER_HORIZON_SEC,
+    // Discovery cards carry no end time. Leaving it absent (instead of a
+    // 30-day placeholder) keeps the card honest: "No deadline" until a real
+    // API detail supplies `stream_end_at`.
     status: content.milestones[0]?.status,
     rail: content.rails[0],
     ownerPubkey,

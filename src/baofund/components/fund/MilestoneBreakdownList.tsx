@@ -16,7 +16,9 @@ const STATUS: Record<string, { label: string; color: string }> = {
 };
 
 function formatDeadline(sec: number | null | undefined, now: number | null): string {
-  if (!sec || now === null) return '-';
+  // No source deadline is OPEN-ENDED, not a countdown to a fabricated date.
+  if (!sec) return 'Open-ended';
+  if (now === null) return '—';
   const left = sec - now;
   if (left <= 0) return 'passed';
   const days = Math.floor(left / 86_400);

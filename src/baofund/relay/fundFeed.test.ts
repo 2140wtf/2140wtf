@@ -79,6 +79,39 @@ describe('milestoneCard mapping', () => {
   });
 });
 
+describe('campaign deadlines are never fabricated', () => {
+  it('leaves endTimeSec absent when the fundraiser has no stream_end_at', () => {
+    const draft = fundraiserCard(api({ stream_end_at: null }));
+    expect(draft.endTimeSec).toBeUndefined();
+  });
+
+  it('keeps a real (even already-past) deadline instead of inventing a future one', () => {
+    const past = 1_600_000_000;
+    expect(fundraiserCard(api({ stream_end_at: past })).endTimeSec).toBe(past);
+    expect(fundraiserCard(api({ stream_end_at: String(past) })).endTimeSec).toBe(past);
+  });
+
+  it('leaves a milestone card open-ended when neither the milestone nor campaign has a deadline', () => {
+    const fr = api({ stream_end_at: null }) as Parameters<typeof milestoneCard>[0];
+    const milestone = {
+      id: 'm1', fundraiser_id: 'fr_1', idx: 0, title: 'Rack', description: null,
+      amount_sats: 1000, status: 'locked' as const, unlocked_at: null, released_at: null,
+      payout_reference: null, deadline_at: null,
+    };
+    expect(milestoneCard(fr, milestone).endTimeSec).toBeUndefined();
+    expect(milestoneCard(fr, { ...milestone, deadline_at: 1_700_000_000 }).endTimeSec).toBe(1_700_000_000);
+  });
+
+  it('API enrichment without an end time does not overwrite or fabricate a deadline', () => {
+    const merged = mergeEnrichedCards(
+      [card({ frId: 'fr_1' })],
+      new Map(),
+      new Map([['c1', api({ stream_end_at: null })]]),
+    );
+    expect(merged[0].endTimeSec).toBeUndefined();
+  });
+});
+
 describe('mergeEnrichedCards display semantics', () => {
   it('shows the live API raised total over a stale ledger snapshot, keeping ledger verification', () => {
     const merged = mergeEnrichedCards(

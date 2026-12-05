@@ -64,6 +64,36 @@ function assertJsonResponse(res: Response, label: string): void {
   }
 }
 
+/**
+ * A 200 JSON body without the expected `{ data: {...} }` envelope (an SPA
+ * fallback that happens to be JSON, a proxy error object, `{ data: null }`)
+ * used to parse as an empty result - a false "zero wallet" / "no positions".
+ * Require an object envelope; individual fields stay optional so legitimate
+ * empty envelopes (`{ data: {} }`, `{ data: { positions: [] } }`) still work.
+ */
+function assertDataEnvelope(json: unknown, label: string): Record<string, unknown> {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) {
+    throw new Error(`${label} returned malformed JSON; expected a { data } envelope`);
+  }
+  const data = (json as Record<string, unknown>).data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error(`${label} returned a 200 without a data envelope; refusing to report an empty result`);
+  }
+  return data as Record<string, unknown>;
+}
+
+const BALANCE_RAILS = ['lightning', 'ecash', 'cashu', 'spark', 'l1', 'liquid', 'ark'] as const;
+
+/** A present-but-non-object rail is a malformed envelope, not a zero balance. */
+function assertBalanceRails(data: Record<string, unknown>): void {
+  for (const rail of BALANCE_RAILS) {
+    const value = data[rail];
+    if (value !== undefined && (value === null || typeof value !== 'object' || Array.isArray(value))) {
+      throw new Error(`BAO wallet balance API returned malformed ${rail} rail data`);
+    }
+  }
+}
+
 /** Fetch the caller's per-rail balances from the bao.markets API. */
 export async function fetchBaoWalletBalances(signer: BaoApiSigner): Promise<BaoWalletBalances> {
   // Follow the same network as markets: one npub sees one balance/position
@@ -82,7 +112,8 @@ export async function fetchBaoWalletBalances(signer: BaoApiSigner): Promise<BaoW
   if (!res.ok) {
     throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
   }
-  const d = json?.data ?? {};
+  const d = assertDataEnvelope(json, 'BAO wallet balance API') as NonNullable<BalanceEnvelope['data']>;
+  assertBalanceRails(d as Record<string, unknown>);
   return {
     lightning: railSats(d.lightning),
     ecash: railSats(d.ecash),
@@ -372,8 +403,12 @@ export async function fetchPendingBaoCashuTokens(signer: BaoApiSigner): Promise<
       res.status,
     );
   }
-  if (!Array.isArray(json.data?.items)) return [];
-  return json.data.items.flatMap((value) => {
+  const data = assertDataEnvelope(json, 'BAO pending Cashu API');
+  if (data.items === undefined) return [];
+  if (!Array.isArray(data.items)) {
+    throw new Error('BAO pending Cashu API returned a malformed items list');
+  }
+  return data.items.flatMap((value) => {
     if (!value || typeof value !== 'object') return [];
     const item = value as Record<string, unknown>;
     return typeof item.id === 'string' && /^[0-9a-f]{64}$/.test(item.id)
@@ -450,7 +485,13 @@ export async function fetchBaoPositions(signer: BaoApiSigner): Promise<BaoPositi
   if (!res.ok) {
     throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
   }
-  return json?.data?.positions ?? [];
+  const data = assertDataEnvelope(json, 'BAO positions API');
+  const positions = data.positions;
+  if (positions === undefined) return [];
+  if (!Array.isArray(positions)) {
+    throw new Error('BAO positions API returned a malformed positions list');
+  }
+  return positions as BaoPosition[];
 }
 
 /** One SMJ (parimutuel) bet from GET /v1/smj/positions (same shape as BaoPosition + pool_model). */
@@ -472,5 +513,11 @@ export async function fetchBaoSmjPositions(signer: BaoApiSigner): Promise<BaoSmj
   if (!res.ok) {
     throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
   }
-  return json?.data?.positions ?? [];
+  const data = assertDataEnvelope(json, 'BAO SMJ positions API');
+  const positions = data.positions;
+  if (positions === undefined) return [];
+  if (!Array.isArray(positions)) {
+    throw new Error('BAO SMJ positions API returned a malformed positions list');
+  }
+  return positions as BaoSmjPosition[];
 }

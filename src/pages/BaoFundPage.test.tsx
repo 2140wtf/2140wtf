@@ -106,7 +106,7 @@ describe('BaoFundPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Fund Real campaign' });
     // Bulk of the bug: the breakdown forgot `mainnetCashu`, so this label read
     // "(testnet)" and the pledge opened as a testnet pledge (unfundable).
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Fund with real Cashu' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Fund with real Cashu (mainnet)' }));
 
     await waitFor(() => expect(mocks.pledge).toHaveBeenCalledWith(expect.objectContaining({
       fundraiserId: 'fr-real',

@@ -57,6 +57,9 @@ describe('draftsFromEvents', () => {
     expect(d.status).toBe('locked');
     expect(d.ownerPubkey).toBe(PUB.toLowerCase());
     expect(d.frId).toBe('fr_abc123');
+    // Relay discovery cards carry no deadline; a 30-day placeholder was a
+    // fabricated countdown.
+    expect(d.endTimeSec).toBeUndefined();
   });
 
   it('applies replaceable semantics: the newest card for a slug wins', () => {

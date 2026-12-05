@@ -101,6 +101,46 @@ it('shows the empty state with a create action when the founder owns nothing', a
   expect(onCreate).toHaveBeenCalled();
 });
 
+it('shows a feed error instead of the empty state when loading failed', async () => {
+  const onRetry = vi.fn();
+  await act(async () => root.render(
+    <MyCampaignsPanel
+      cards={[]}
+      pubkey={OWNER}
+      error="relay unreachable"
+      onRetry={onRetry}
+      onCreate={vi.fn()}
+      onManage={vi.fn()}
+      onChat={vi.fn()}
+      onLedger={vi.fn()}
+    />,
+  ));
+  expect(container.querySelector('[data-testid=my-campaigns-error]')?.textContent).toContain('relay unreachable');
+  // The old bug: a failed feed rendered "No campaigns owned", telling the
+  // founder they had none.
+  expect(container.textContent).not.toContain('No campaigns owned');
+  const retry = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
+  await act(async () => { retry.click(); });
+  expect(onRetry).toHaveBeenCalled();
+});
+
+it('keeps owned rows visible when a refetch fails, with the error banner', async () => {
+  const cards = [card({ id: 'fr_1', frId: 'fr_1', ownerPubkey: OWNER, title: 'Community Mesh' })];
+  await act(async () => root.render(
+    <MyCampaignsPanel cards={cards} pubkey={OWNER} error="feed refresh failed" onCreate={vi.fn()} onManage={vi.fn()} onChat={vi.fn()} onLedger={vi.fn()} />,
+  ));
+  expect(container.querySelectorAll('[data-testid=my-campaign-row]')).toHaveLength(1);
+  expect(container.textContent).toContain('feed refresh failed');
+});
+
+it('shows a loading state, not the empty state, while the feed is pending', async () => {
+  await act(async () => root.render(
+    <MyCampaignsPanel cards={[]} pubkey={OWNER} loading onCreate={vi.fn()} onManage={vi.fn()} onChat={vi.fn()} onLedger={vi.fn()} />,
+  ));
+  expect(container.querySelector('[data-testid=my-campaigns-loading]')).not.toBeNull();
+  expect(container.textContent).not.toContain('No campaigns owned');
+});
+
 it('asks signed-out viewers to sign in', async () => {
   await act(async () => root.render(
     <MyCampaignsPanel cards={[]} pubkey={null} onCreate={vi.fn()} onManage={vi.fn()} onChat={vi.fn()} onLedger={vi.fn()} />,
