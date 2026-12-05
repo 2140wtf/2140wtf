@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Gavel, List, Settings, Beaker } from "lucide-react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,6 +13,7 @@ import { useCourtConfirmations } from "@/hooks/useCourtConfirmations";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useJurorBadges } from "@/hooks/useJurorBadges";
 import { useMySummons } from "@/hooks/useMySummons";
+import { BAO_COURT_RELAY } from "@/lib/baoCourtRelays";
 import { SummonsNoticeCard } from "./SummonsNoticeCard";
 import { DisputeCard } from "./DisputeCard";
 import { JurorRegistrationCard } from "./JurorRegistrationCard";
@@ -39,8 +40,12 @@ interface DemoSession {
 }
 
 export function JurorDashboard({ settings, onSettingsChange }: JurorDashboardProps) {
-  const { data: disputes = [], isLoading } = useBaoCourtDisputes();
-  const { statuses: confirmationStatuses } = useCourtConfirmations();
+  const { data: disputes = [], isLoading, isError, refetch } = useBaoCourtDisputes();
+  // The dashboard's disputes come from the court relay (markets). The
+  // confirmation read must use the SAME relay - the default `baoRelayUrl()`
+  // follows the fund universe and reads relay.bao.fund on testnet, where these
+  // dispute ids have no confirmations at all.
+  const { statuses: confirmationStatuses } = useCourtConfirmations({ relayUrl: BAO_COURT_RELAY });
   const { user } = useCurrentUser();
   const jurorBadges = useJurorBadges(user?.pubkey);
   const [selectedDispute, setSelectedDispute] = useState<BaoCourtDispute | null>(null);
@@ -50,7 +55,17 @@ export function JurorDashboard({ settings, onSettingsChange }: JurorDashboardPro
   const realSelection = useBaoCourtSelection(selectedDispute?.disputeId);
   const mySummons = useMySummons();
 
-  const openDisputes = disputes.filter((d) => d.status === "open");
+  // A cached dispute object must not keep a past-deadline case in "Open
+  // disputes": re-evaluate the clock while the tab is open.
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const iv = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 30_000);
+    return () => clearInterval(iv);
+  }, []);
+
+  const openDisputes = disputes.filter(
+    (d) => d.deadline <= 0 || nowSec <= d.deadline,
+  );
 
   const handleStartSession = (dispute: BaoCourtDispute) => {
     setSelectedDispute(dispute);
@@ -149,6 +164,18 @@ export function JurorDashboard({ settings, onSettingsChange }: JurorDashboardPro
                 </Card>
               ))}
             </div>
+          ) : isError ? (
+            <Card className="border-dashed border-destructive/40">
+              <CardContent className="py-12 px-8 text-center space-y-3">
+                <p className="text-muted-foreground max-w-sm mx-auto" role="alert">
+                  Could not load court disputes from the court relay. This is a
+                  fetch failure - it is not a statement that no dispute is open.
+                </p>
+                <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                  Retry
+                </Button>
+              </CardContent>
+            </Card>
           ) : openDisputes.length === 0 ? (
             <Card className="border-dashed">
               <CardContent className="py-12 px-8 text-center">

@@ -114,6 +114,26 @@ describe("kind-8 badge spoofing", () => {
     expect(result.current).toEqual([]);
   });
 
+  it("clears the previous juror's badges when the identity changes or signs out", async () => {
+    queryEvents = [
+      kind8({ dTag: JUROR, secret: JUROR_SECRET, aTag: "30009:labour-juror" }),
+    ];
+    const { result, rerender } = renderHook(
+      ({ pubkey }: { pubkey: string | null }) => useJurorBadges(pubkey),
+      { initialProps: { pubkey: JUROR as string | null } },
+    );
+    await waitFor(() => expect(result.current).toHaveLength(1));
+
+    // The next identity has no badges (and its query has not resolved yet):
+    // the old row must disappear immediately, not linger under a new npub.
+    queryEvents = [];
+    rerender({ pubkey: ATTACKER });
+    await waitFor(() => expect(result.current).toEqual([]));
+
+    rerender({ pubkey: null });
+    expect(result.current).toEqual([]);
+  });
+
   it("rejects an event whose pubkey field claims the juror but whose signature is not theirs", async () => {
     // Signed by the attacker, then relabelled to the juror's pubkey — exactly
     // what a hostile relay can serve. `verifyEvent` must reject it.

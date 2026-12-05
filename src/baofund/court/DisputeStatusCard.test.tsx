@@ -84,6 +84,20 @@ it('renders parties as words; raw ids stay in attributes only', async () => {
   expect(container.querySelector('[data-dispute]')?.getAttribute('title')).toContain(DISPUTE_ID);
 });
 
+it('counts only the phases the dots render in the progress label', async () => {
+  const view = status({ kind: 'active' });
+  (view as { phases: DisputeStatusView['phases'] }).phases = [
+    { phase: 'dispute', startsAt: NOW - 300, endsAt: NOW - 200 },
+    { phase: 'vote-commit', startsAt: NOW - 200, endsAt: NOW - 100 },
+    { phase: 'signing', startsAt: NOW - 100, endsAt: NOW + 100 },
+    // Refund is intentionally NOT a progress dot; it must not inflate the count.
+    { phase: 'refund', startsAt: NOW - 300, endsAt: NOW - 200 },
+  ];
+  await render(view, 'donor');
+  const dots = container.querySelector('.dispute-status-dots');
+  expect(dots?.getAttribute('aria-label')).toBe('2 of 3 phases done');
+});
+
 it('shows the verified winner as a party and gates Execute to the winner', async () => {
   let executed = 0;
   await render(status({ kind: 'verdict', winnerPubkey: ME, attestationEventId: 'f'.repeat(64) }), 'donor', ME, () => { executed += 1; });

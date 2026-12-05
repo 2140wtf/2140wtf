@@ -28,6 +28,7 @@ import { errorMessage } from '../lib/errors';
 import type { FoldedDispute } from '../lib/court/disputeStatus';
 import { executeCourtSettlement } from '../lib/court/executeCourtSettlement';
 import { useCourtDispute } from './useCourtDispute';
+import { useCourtConfirmations } from '@/hooks/useCourtConfirmations';
 import { DisputeStatusCard } from './DisputeStatusCard';
 import { OpenDisputeModal } from './OpenDisputeModal';
 import './court.css';
@@ -74,6 +75,13 @@ export function MilestoneCourtSection(props: MilestoneCourtSectionProps) {
     partyBPubkey: founderPubkey,
     courtGroupPubkey,
   });
+  // P1 read path: the S2 card used to hide confirmation progress entirely.
+  // Only read while this milestone actually has an open dispute, and only show
+  // a row when a proposal was observed (the map is proposal-gated).
+  const confirmations = useCourtConfirmations({
+    relayUrl: baoRelayUrl(),
+    enabled: Boolean(live.disputeEventId),
+  });
 
   // S1 gate input: dispute EXISTENCE is what blocks a second open; the full
   // fold lives in the hook (status). A partial FoldedDispute satisfies
@@ -117,10 +125,13 @@ export function MilestoneCourtSection(props: MilestoneCourtSectionProps) {
     }
   };
 
-  const sendEvent = (e: { id: string; pubkey: string; kind: number; created_at: number; tags: string[][]; content: string; sig: string }) => {
+  const sendEvent = async (e: { id: string; pubkey: string; kind: number; created_at: number; tags: string[][]; content: string; sig: string }) => {
     const conn = new WebRelayConn(baoRelayUrl());
     try {
-      void conn.publish(e as never);
+      // Must AWAIT the relay's OK: closing the socket right after starting the
+      // publish made every dispute look "published" while the EVENT frame was
+      // dropped. Rejection now reaches the modal as an error.
+      await conn.publish(e as never);
     } finally {
       conn.close();
     }
@@ -135,6 +146,11 @@ export function MilestoneCourtSection(props: MilestoneCourtSectionProps) {
           myPubkey={myPubkey}
           viewerRole={viewerRole}
           onExecute={courtGroupPubkey ? (id, w) => void execute(id, w) : undefined}
+          confirmation={
+            live.disputeEventId
+              ? confirmations.statuses.get(live.disputeEventId) ?? null
+              : null
+          }
         />
       ) : live.disputeEventId ? (
         <div className="dispute-status-card" title={`Dispute ${live.disputeEventId}`}>

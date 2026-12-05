@@ -330,7 +330,12 @@ export function useMySummons() {
    * then POST the ack. Idempotent server-side (a re-ack is acked:false).
    */
   const ackSummons = useCallback(async (notice: CourtSummonsNotice): Promise<SummonsAckResult> => {
-    if (!user) return { ok: false, reason: "not_logged_in" };
+    if (!user) {
+      // Surfaced, not just returned: the dashboard's one-click ack discards
+      // the result, so a silent here is a click that visibly does nothing.
+      setAckError("Sign in to acknowledge court summons.");
+      return { ok: false, reason: "not_logged_in" };
+    }
     setPendingAckEventId(notice.eventId);
     setAckError(null);
     try {
@@ -343,6 +348,7 @@ export function useMySummons() {
         signal: AbortSignal.timeout(QUERY_TIMEOUT_MS),
       });
       if (!boardRes.ok) {
+        setAckError(`Could not read the summons board (HTTP ${boardRes.status}).`);
         return { ok: false, reason: `summons-board HTTP ${boardRes.status}` };
       }
       const boardJson = (await boardRes.json().catch(() => ({}))) as {
@@ -353,6 +359,7 @@ export function useMySummons() {
         r.jurorPubkey === myPubkey && r.summonsEventId === notice.eventId)
         ?? rows.find((r) => r.jurorPubkey === myPubkey && r.status === "sent");
       if (!mine || typeof mine.id !== "number") {
+        setAckError("No summons row is registered on the server yet - try again shortly.");
         return { ok: false, reason: "summons_row_not_found" };
       }
 
@@ -366,12 +373,11 @@ export function useMySummons() {
       if (!ackRes.ok) {
         const detail = (await ackRes.json().catch(() => ({}))) as { error?: { message?: string } };
         const message = detail?.error?.message;
-        return {
-          ok: false,
-          reason: typeof message === "string" && message
-            ? message.slice(0, MAX_REASON_CHARS)
-            : `ack HTTP ${ackRes.status}`,
-        };
+        const reason = typeof message === "string" && message
+          ? message.slice(0, MAX_REASON_CHARS)
+          : `ack HTTP ${ackRes.status}`;
+        setAckError(reason);
+        return { ok: false, reason };
       }
       const ackJson = (await ackRes.json().catch(() => ({}))) as { data?: { acked?: boolean } };
 

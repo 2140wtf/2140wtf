@@ -404,4 +404,10 @@ describe("useCourtConfirmations relay", () => {
     renderHook(() => useCourtConfirmations({ relayUrl: "wss://relay.example" }));
     await waitFor(() => expect(relayCalls.urls).toContain("wss://relay.example"));
   });
+
+  it("does not dial the relay while disabled (no open dispute)", async () => {
+    const { result } = renderHook(() => useCourtConfirmations({ enabled: false }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(relayCalls.urls).toHaveLength(0);
+  });
 });

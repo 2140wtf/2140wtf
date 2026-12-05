@@ -617,6 +617,12 @@ export interface UseCourtConfirmationsResult {
 export interface UseCourtConfirmationsOptions {
   /** Override the relay; defaults to the active universe's court relay. */
   relayUrl?: string;
+  /**
+   * Skip the relay read entirely (e.g. a milestone with no open dispute). The
+   * hook still runs unconditionally; disabled means "no events observed", not
+   * "a query is in flight".
+   */
+  enabled?: boolean;
 }
 
 export function useCourtConfirmations(
@@ -628,11 +634,16 @@ export function useCourtConfirmations(
   // Demo reads relay.bao.markets; testnet reads relay.bao.fund. Hardcoding
   // the markets relay made the testnet panel show no confirmations.
   const relayUrl = options?.relayUrl ?? baoRelayUrl();
+  const enabled = options?.enabled ?? true;
 
   useEffect(() => {
     // A universe switch must not retain the other relay's confirmations.
     setEvents([]);
     seenIds.current = new Set();
+    if (!enabled) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     const relay = new NRelay1(relayUrl);
     const controller = new AbortController();
@@ -797,7 +808,7 @@ export function useCourtConfirmations(
       controller.abort();
       relay.close().catch(() => {});
     };
-  }, [relayUrl]);
+  }, [relayUrl, enabled]);
 
   const statusForCase = useCallback(
     (caseId: string) => deriveConfirmationStatus(caseId, events, Math.floor(Date.now() / 1000)),
