@@ -420,7 +420,13 @@ export async function clearPendingBaoCashuTokens(
 export interface BaoPosition {
   market_id: string;
   market_title?: string;
+  /**
+   * Outcome id as the API reports it. SMJ positions use positional `opt<N>`
+   * ids, which are NOT display labels — resolve through the market's outcomes.
+   */
   outcome_id: string;
+  /** Present on SMJ rows (`'smj'`); CLOB/AMM rows omit it. */
+  pool_model?: string;
   /** Position size in sats. */
   size: number;
   /** Average entry price (0..1). */

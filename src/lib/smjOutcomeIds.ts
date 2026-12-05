@@ -45,3 +45,53 @@ export function resolveSmjOutcomeIndex(
   const key = typeof outcomeId === 'string' ? outcomeId.trim().toLowerCase() : '';
   return key ? index.get(key) : undefined;
 }
+
+/**
+ * Human fallback for an outcome id we could not match to a market's outcomes.
+ *
+ * `opt<N>` is the API's zero-based positional alias, so `opt0` is the first
+ * option (`Option 1`). Labelling it as an option is honest — guessing YES/NO
+ * would show the user the wrong side. Anything else is shown verbatim.
+ */
+export function formatSmjOutcomeFallback(outcomeId: unknown): string {
+  const raw = typeof outcomeId === 'string' ? outcomeId.trim() : '';
+  const positional = /^opt(\d+)$/i.exec(raw);
+  if (positional) {
+    const position = Number(positional[1]);
+    if (Number.isSafeInteger(position) && position >= 0) return `Option ${position + 1}`;
+  }
+  return raw;
+}
+
+/**
+ * Display label for an SMJ bet/position outcome id.
+ *
+ * Resolves `opt0`/`opt1` through the market's real outcomes by index — never
+ * by assuming `opt0` means YES, because categorical markets share the same
+ * positional ids. When the market (or the id) cannot be resolved, falls back to
+ * a clearly-labelled option (`Option 1`) or the raw id.
+ */
+export function resolveSmjOutcomeLabel(
+  outcomes: readonly SmjOutcomeLike[] | null | undefined,
+  outcomeId: unknown,
+): string {
+  return tryResolveSmjOutcomeLabel(outcomes, outcomeId) ?? formatSmjOutcomeFallback(outcomeId);
+}
+
+/**
+ * Resolve to the market's real display label, or `null` when the market or id
+ * cannot be matched.
+ *
+ * Callers that feed a preselection must use this strict form: an unresolved
+ * label is NOT the same as "no preference", and silently selecting the first
+ * outcome can pick the opposite side of the bet.
+ */
+export function tryResolveSmjOutcomeLabel(
+  outcomes: readonly SmjOutcomeLike[] | null | undefined,
+  outcomeId: unknown,
+): string | null {
+  if (!outcomes || outcomes.length === 0) return null;
+  const position = resolveSmjOutcomeIndex(buildSmjOutcomeIndex(outcomes), outcomeId);
+  const label = position === undefined ? undefined : outcomes[position]?.label?.trim();
+  return label || null;
+}

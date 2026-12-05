@@ -20,6 +20,7 @@ import {
   tradeRailsForMarket,
 } from '@/lib/baoMarketTrade';
 import type { BaoMarket } from '@/lib/baoMarketParser';
+import { resolveInitialOutcomeIndex } from '@/lib/baoOutcomeSelection';
 
 const AMOUNT_PRESETS = [1_000, 2_140, 5_000, 10_000, 21_400, 100_000];
 
@@ -29,7 +30,11 @@ function formatSats(n: number): string {
 
 interface BaoExpressTradeProps {
   market: BaoMarket;
-  /** Outcome label to preselect (e.g. from a Buy Yes / Buy No card button). */
+  /**
+   * Outcome to preselect, by display label or outcome id.
+   * `undefined` = no preference (first outcome); `null` = an unresolvable
+   * side, which must stay unselected rather than defaulting to the wrong one.
+   */
   initialOutcomeLabel?: string | null;
   /** Called after a trade is placed successfully (e.g. to refresh odds). */
   onTraded?: () => void;
@@ -47,20 +52,14 @@ export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoEx
   const network = getBaoNetwork();
   const rails = useMemo(() => tradeRailsForMarket(market.paymentRails), [market.paymentRails]);
   const binary = market.outcomes.length === 2;
-  const [outcomeIdx, setOutcomeIdx] = useState(() => {
-    if (initialOutcomeLabel) {
-      const idx = market.outcomes.findIndex(
-        (o) => o.label.toLowerCase() === initialOutcomeLabel.toLowerCase(),
-      );
-      if (idx >= 0) return idx;
-    }
-    return 0;
-  });
+  const [outcomeIdx, setOutcomeIdx] = useState<number | null>(() =>
+    resolveInitialOutcomeIndex(market.outcomes, initialOutcomeLabel),
+  );
   const [amount, setAmount] = useState('2140');
   const [rail, setRail] = useState<string>(() => defaultTradeRail(tradeRailsForMarket(market.paymentRails)));
   const activeRail = rails.some((option) => option.id === rail) ? rail : defaultTradeRail(rails);
 
-  const outcome = market.outcomes[outcomeIdx];
+  const outcome = outcomeIdx === null ? undefined : market.outcomes[outcomeIdx];
   const amountSats = useMemo(() => parseInt(amount, 10) || 0, [amount]);
   const blocked = expressTradeBlock(market, network);
 
@@ -88,7 +87,7 @@ export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoEx
     onSuccess: (result) => {
       toast({
         title: 'Trade placed',
-        description: `${formatSats(amountSats)} sats on ${outcome.label} (${result.via === 'smj' ? 'shared pool' : 'market maker'}).`,
+        description: `${formatSats(amountSats)} sats on ${outcome?.label ?? 'the selected outcome'} (${result.via === 'smj' ? 'shared pool' : 'market maker'}).`,
       });
       onTraded?.();
     },
@@ -131,10 +130,12 @@ export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoEx
     <div className="rounded-xl border border-border bg-card p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Express Trade</p>
-        {outcome && (
+        {outcome ? (
           <Badge variant="outline" className={cn('text-xs', outcome.label.toLowerCase() === 'no' && 'border-destructive/50 text-destructive')}>
             Trading on: {outcome.label}
           </Badge>
+        ) : (
+          <span className="text-[11px] text-muted-foreground">Pick an outcome</span>
         )}
       </div>
 

@@ -1,21 +1,33 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Loader2, TrendingUp, TrendingDown } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useBaoMarketOutcomeLabels } from '@/hooks/useBaoMarketOutcomeLabels';
 import { useBaoPositions } from '@/hooks/useBaoPositions';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import type { BaoPosition } from '@/lib/baoWalletApi';
 import { cn } from '@/lib/utils';
 import type { BaoMarket } from '@/lib/baoMarketParser';
 import { formatPositionPercentage } from '@/lib/baoPositionFormat';
+import { resolveSmjOutcomeLabel, tryResolveSmjOutcomeLabel } from '@/lib/smjOutcomeIds';
 
 function formatSats(n: number): string {
   return Number.isFinite(n) ? n.toLocaleString() : '—';
 }
 
+function isSmjPosition(position: BaoPosition): boolean {
+  return position.pool_model === 'smj';
+}
+
 interface MyTradesSectionProps {
-  /** Open a market (same dialog as the grid). */
-  onOpenMarket: (market: BaoMarket | null, position: BaoPosition) => void;
+  /**
+   * Open a market (same dialog as the grid).
+   *
+   * `outcomeLabel` is the position's resolved display label, or `null` when it
+   * could not be resolved. Callers must NOT fall back to the first outcome in
+   * the `null` case: that can preselect the opposite side of the bet.
+   */
+  onOpenMarket: (market: BaoMarket | null, position: BaoPosition, outcomeLabel: string | null) => void;
 }
 
 /**
@@ -28,8 +40,16 @@ export function MyTradesSection({ onOpenMarket }: MyTradesSectionProps) {
   const positions = useBaoPositions();
   const [expanded, setExpanded] = useState(true);
 
+  const list = useMemo(() => positions.data ?? [], [positions.data]);
+  // SMJ bets carry positional `opt<N>` ids; fetch each distinct market once so
+  // rows can show the market's real outcome label instead of the raw id.
+  const smjMarketIds = useMemo(
+    () => list.filter(isSmjPosition).map((position) => position.market_id),
+    [list],
+  );
+  const outcomesByMarket = useBaoMarketOutcomeLabels(smjMarketIds);
+
   if (!user) return null;
-  const list = positions.data ?? [];
   if (positions.isSuccess && list.length === 0) return null;
 
   return (
@@ -60,9 +80,28 @@ export function MyTradesSection({ onOpenMarket }: MyTradesSectionProps) {
               Couldn't load your positions from bao.markets.
             </p>
           ) : (
-            list.map((position) => (
-              <PositionRow key={`${position.market_id}:${position.outcome_id}`} position={position} onOpen={() => onOpenMarket(null, position)} />
-            ))
+            list.map((position) => {
+              const outcomes = isSmjPosition(position)
+                ? outcomesByMarket.get(position.market_id)
+                : undefined;
+              // Display can honestly fall back to "Option N"; the dialog
+              // preselection cannot — an unresolved side must stay unselected.
+              const displayLabel = isSmjPosition(position)
+                ? resolveSmjOutcomeLabel(outcomes, position.outcome_id)
+                : position.outcome_id;
+              const preselectLabel = isSmjPosition(position)
+                ? tryResolveSmjOutcomeLabel(outcomes, position.outcome_id)
+                : position.outcome_id;
+
+              return (
+                <PositionRow
+                  key={`${position.market_id}:${position.outcome_id}`}
+                  position={position}
+                  outcomeLabel={displayLabel}
+                  onOpen={() => onOpenMarket(null, position, preselectLabel)}
+                />
+              );
+            })
           )}
         </div>
       )}
@@ -70,9 +109,9 @@ export function MyTradesSection({ onOpenMarket }: MyTradesSectionProps) {
   );
 }
 
-function PositionRow({ position, onOpen }: { position: BaoPosition; onOpen: () => void }) {
+function PositionRow({ position, outcomeLabel, onOpen }: { position: BaoPosition; outcomeLabel: string; onOpen: () => void }) {
   const pnl = position.unrealized_pnl;
-  const isSmj = (position as { pool_model?: string }).pool_model === 'smj';
+  const isSmj = isSmjPosition(position);
   const pnlPositive = Number.isFinite(pnl) && pnl >= 0;
   const entryPct = formatPositionPercentage(position.avg_price);
   const currentPct = formatPositionPercentage(position.current_price);
@@ -96,7 +135,7 @@ function PositionRow({ position, onOpen }: { position: BaoPosition; onOpen: () =
               Pool bet ·{' '}
             </span>
           )}
-          {position.outcome_id} · {formatSats(position.size)} sats @ {entryPct}
+          {outcomeLabel} · {formatSats(position.size)} sats @ {entryPct}
           {` → ${currentPct}`}
         </p>
       </div>
