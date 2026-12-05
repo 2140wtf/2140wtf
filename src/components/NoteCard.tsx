@@ -126,7 +126,7 @@ import { getDisplayName } from "@/lib/getDisplayName";
 import { usePollVoteLabel } from "@/hooks/usePollVoteLabel";
 import { getParentEventHints, isReplyEvent } from "@/lib/nostrEvents";
 import { isMediaDominantPost } from "@/lib/noteContent";
-import { timeAgo } from "@/lib/timeAgo";
+import { timeAgo, useNow } from "@/lib/timeAgo";
 import { formatNumber } from "@/lib/formatNumber";
 import { publishedAtAction } from "@/lib/publishedAtAction";
 import { parseBadgeSet } from "@/lib/parseBadgeSet";
@@ -363,6 +363,8 @@ export const NoteCard = memo(function NoteCard({
 }: NoteCardProps) {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
+  // Shared 30s tick so relative timestamps ("3m", "2h") don't freeze.
+  const now = useNow();
   const author = useAuthor(event.pubkey);
   // Love List membership — shows a small heart next to loved authors' names.
   const { isLoved } = useLoveList();
@@ -852,7 +854,7 @@ export const NoteCard = memo(function NoteCard({
         )}
         {nip05 && nip05Verified && <span className="shrink-0">·</span>}
         <span className="shrink-0 hover:underline whitespace-nowrap">
-          {timeAgo(event.created_at)}
+          {timeAgo(event.created_at, now)}
         </span>
       </div>
     </div>
@@ -1014,7 +1016,7 @@ export const NoteCard = memo(function NoteCard({
               )}
             </div>
             <div className={cn("flex-1 min-w-0", threaded && "pb-3")}>
-              <VanishCardCompact event={event} timestamp={timeAgo(event.created_at)} />
+              <VanishCardCompact event={event} timestamp={timeAgo(event.created_at, now)} />
               {!compact && (
                 <>
                   {actionButtons}
@@ -1203,7 +1205,7 @@ export const NoteCard = memo(function NoteCard({
                 )}
                 {recipientNip05 && recipientNip05Verified && <span className="shrink-0">·</span>}
                 <span className="shrink-0 hover:underline whitespace-nowrap">
-                  {timeAgo(event.created_at)}
+                  {timeAgo(event.created_at, now)}
                 </span>
               </div>
             </div>
@@ -1247,7 +1249,7 @@ export const NoteCard = memo(function NoteCard({
         }
         actorRow={
           <ActorRow pubkey={event.pubkey} profileUrl={profileUrl} avatarShape={avatarShape} picture={metadata?.picture}
-            displayName={displayName} authorEvent={author.data?.event} isLoading={author.isLoading} label="reacted" timestampLabel={timeAgo(event.created_at)} />
+            displayName={displayName} authorEvent={author.data?.event} isLoading={author.isLoading} label="reacted" timestampLabel={timeAgo(event.created_at, now)} />
         }
         threaded={threaded} threadedLast={threadedLast} threadedLineClassName={threadedLineClassName}
         className={className} onClick={handleCardClick} onAuxClick={handleAuxClick}
@@ -1268,7 +1270,7 @@ export const NoteCard = memo(function NoteCard({
         }
         actorRow={
           <ActorRow pubkey={event.pubkey} profileUrl={profileUrl} avatarShape={avatarShape} picture={metadata?.picture}
-            displayName={displayName} authorEvent={author.data?.event} isLoading={author.isLoading} label="reposted" timestampLabel={timeAgo(event.created_at)} />
+            displayName={displayName} authorEvent={author.data?.event} isLoading={author.isLoading} label="reposted" timestampLabel={timeAgo(event.created_at, now)} />
         }
         threaded={threaded} threadedLast={threadedLast} threadedLineClassName={threadedLineClassName}
         className={className} onClick={handleCardClick} onAuxClick={handleAuxClick}
@@ -1307,7 +1309,7 @@ export const NoteCard = memo(function NoteCard({
           <ActorRow pubkey={zapSenderPubkey} profileUrl={zapSenderUrl} avatarShape={zapSenderShape} picture={zapSenderMeta?.picture}
             displayName={zapSenderName} authorEvent={zapSender.data?.event} isLoading={zapSender.isLoading}
             label={isMultiRecipientOnchainZap ? `zapped ${zapRecipients.length} people` : "zapped"}
-            timestampLabel={timeAgo(event.created_at)}
+            timestampLabel={timeAgo(event.created_at, now)}
             extra={zapAmountSats > 0 ? (
               <span className="text-sm font-semibold text-amber-500 shrink-0">
                 {formatMoney(zapAmountSats)}
@@ -1352,7 +1354,7 @@ export const NoteCard = memo(function NoteCard({
               </Link>
             </ProfileHoverCard>
             <span className="text-sm text-muted-foreground shrink-0">voted</span>
-            <span className="text-xs text-muted-foreground ml-auto shrink-0">{timeAgo(event.created_at)}</span>
+            <span className="text-xs text-muted-foreground ml-auto shrink-0">{timeAgo(event.created_at, now)}</span>
           </div>
         }
         threaded={threaded} threadedLast={threadedLast} threadedLineClassName={threadedLineClassName}

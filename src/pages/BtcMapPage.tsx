@@ -14,7 +14,7 @@ import { PageHeader } from '@/components/PageHeader';
 import ShopMap from '@/components/btcmap/ShopMap';
 import ShopMapPopup from '@/components/btcmap/ShopMapPopup';
 import { BtcMapFilters, type BtcMapFiltersState } from '@/components/btcmap/BtcMapFilters';
-import { useBtcShops, type ShopWithMeta } from '@/hooks/useBtcShops';
+import { BTC_MAP_DATA_UNAVAILABLE, useBtcShops, type ShopWithMeta } from '@/hooks/useBtcShops';
 import { useLayoutOptions } from '@/contexts/LayoutContext';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useBasemapTheme } from '@/hooks/useBasemapTheme';
@@ -169,7 +169,7 @@ export function BtcMapPage(): React.JSX.Element {
 
       {error && visibleShops.length === 0 && (
         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center p-6">
-          <p className="text-sm text-destructive">{error}</p>
+          <p className="text-sm text-destructive">{BTC_MAP_DATA_UNAVAILABLE}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}

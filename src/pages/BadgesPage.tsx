@@ -1090,6 +1090,8 @@ function FollowsFeedTab({ onRefresh }: { onRefresh: () => Promise<void> }) {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isError,
+    isFetchNextPageError,
   } = feedQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -1097,6 +1099,8 @@ function FollowsFeedTab({ onRefresh }: { onRefresh: () => Promise<void> }) {
     isFetchingNextPage,
     fetchNextPage,
     pageCount: rawData?.pages?.length,
+    isError,
+    isFetchNextPageError,
   });
 
   const feedEvents = deduplicateEvents(rawData?.pages as NostrEvent[][]);

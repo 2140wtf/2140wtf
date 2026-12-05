@@ -102,6 +102,8 @@ export function EventsFeedPage() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isError,
+    isFetchNextPageError,
   } = feedQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -109,6 +111,8 @@ export function EventsFeedPage() {
     isFetchingNextPage,
     fetchNextPage,
     pageCount: rawData?.pages?.length,
+    isError,
+    isFetchNextPageError,
   });
 
   // Flatten, deduplicate, filter muted, then sort: future events first

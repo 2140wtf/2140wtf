@@ -63,6 +63,8 @@ export function ThemesPage() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isError,
+    isFetchNextPageError,
   } = feedQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -71,6 +73,8 @@ export function ThemesPage() {
     fetchNextPage,
     pageCount: rawData?.pages?.length,
     enabled: activeTab !== "my-themes",
+    isError,
+    isFetchNextPageError,
   });
 
   const feedEvents = deduplicateEvents(rawData?.pages as NostrEvent[][]);

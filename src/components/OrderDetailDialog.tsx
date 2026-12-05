@@ -12,7 +12,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { formatSats } from '@/lib/bitcoin';
 import { parseListingAddress, type GammaOrder } from '@/lib/gammaMarkets';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, timeUntil } from '@/lib/timeAgo';
 
 interface OrderDetailDialogProps {
   order: GammaOrder;
@@ -109,7 +109,7 @@ export function OrderDetailDialog({ order, open, onOpenChange }: OrderDetailDial
               <p className="font-medium">Shipping</p>
               {order.carrier && <p>Carrier: {order.carrier}</p>}
               {order.tracking && <p>Tracking: {order.tracking}</p>}
-              {order.eta && <p>ETA: {timeAgo(order.eta)}</p>}
+              {order.eta && <p>ETA: {timeUntil(order.eta)}</p>}
             </div>
           )}
 

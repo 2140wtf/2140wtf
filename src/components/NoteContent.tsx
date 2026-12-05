@@ -1,8 +1,8 @@
-import { useMemo, useState, useCallback, type ReactNode } from 'react';
+import { useMemo, useState, useCallback, useEffect, type ReactNode } from 'react';
 import { type NostrEvent } from '@nostrify/nostrify';
 import { Link } from 'react-router-dom';
 import { nip19 } from 'nostr-tools';
-import { Hash } from 'lucide-react';
+import { Hash, ImageOff } from 'lucide-react';
 import { useAuthor } from '@/hooks/useAuthor';
 import { getDisplayName } from '@/lib/getDisplayName';
 import { getAvatarShape } from '@/lib/avatarShape';
@@ -974,8 +974,23 @@ function JoinLinkChip({ url }: { url: string }) {
 /** Inline image thumbnail that opens the shared lightbox on click.
  *  Uses a min-height placeholder to prevent layout shifts while loading. */
 function InlineImage({ url, onClick }: { url: string; onClick: (e: React.MouseEvent) => void }) {
-  const { src, onError } = useBlossomFallback(url);
+  const { src, onError: tryNextMirror } = useBlossomFallback(url);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setLoaded(false);
+    setFailed(false);
+  }, [url]);
+
+  if (failed) {
+    return (
+      <div className="my-2 flex items-center justify-center gap-2 rounded-lg border border-border bg-muted py-6 text-sm text-muted-foreground">
+        <ImageOff className="size-4" />
+        Image unavailable
+      </div>
+    );
+  }
 
   return (
     <button
@@ -989,8 +1004,17 @@ function InlineImage({ url, onClick }: { url: string; onClick: (e: React.MouseEv
           alt=""
           className="block w-full h-auto rounded-lg hover:opacity-90 transition-opacity"
           loading="lazy"
-          onLoad={() => setLoaded(true)}
-          onError={() => { setLoaded(true); onError(); }}
+          onLoad={() => { setLoaded(true); setFailed(false); }}
+          onError={() => {
+            // Try the next Blossom mirror; when all candidates fail, replace
+            // the broken image with an honest placeholder instead of leaving
+            // an invisible/broken element behind.
+            if (tryNextMirror()) {
+              setLoaded(false);
+            } else {
+              setFailed(true);
+            }
+          }}
         />
       </div>
     </button>

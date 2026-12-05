@@ -80,6 +80,8 @@ export function PhotosFeedPage() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isError,
+    isFetchNextPageError,
   } = activeQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -87,6 +89,8 @@ export function PhotosFeedPage() {
     isFetchingNextPage,
     fetchNextPage,
     pageCount: rawData?.pages?.length,
+    isError,
+    isFetchNextPageError,
   });
 
   const handleRefresh = usePageRefresh(['feed']);
