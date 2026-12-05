@@ -26,6 +26,7 @@ import { useBaoMarketCategories } from '@/hooks/useBaoPredictionMarkets';
 import { isSelectableMarketCategory } from '@/lib/marketCategories';
 import { BAO_MARKET_KIND } from '@/lib/baoMarketParser';
 import { baoMarketNetwork, baoMarketsRelay } from '@/lib/baoRelayMarkets';
+import { getBaoNetwork } from '@/lib/baoNetwork';
 
 interface CreateBaoMarketDialogProps {
   open: boolean;
@@ -60,6 +61,10 @@ export function CreateBaoMarketDialog({ open, onOpenChange, onCreated }: CreateB
   const { user } = useCurrentUser();
   const { mutateAsync: publishEvent, isPending } = useNostrPublish();
   const { toast } = useToast();
+  // Publishing on Public Testnet must not tell the user they are creating a
+  // signet-demo market: the relay, network tag and settlement are different.
+  const network = getBaoNetwork();
+  const networkLabel = network === 'testnet' ? 'Public Testnet' : 'signet demo';
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -156,9 +161,10 @@ export function CreateBaoMarketDialog({ open, onOpenChange, onCreated }: CreateB
         <DialogHeader>
           <DialogTitle>Create prediction market</DialogTitle>
           <DialogDescription>
-            Published as a kind-38000 event to the ₿AO relay — any Nostr client
-            reading market definitions sees it. Trading settles via bao.markets
-            (signet demo).
+            Published as a kind-38000 event to the{' '}
+            {network === 'testnet' ? 'Public Testnet' : '₿AO'} relay — any Nostr
+            client reading market definitions sees it. Trading settles via
+            bao.markets ({networkLabel}).
           </DialogDescription>
         </DialogHeader>
 

@@ -57,6 +57,9 @@ describe('apiMarketToBaoMarket', () => {
     ]);
     expect(m.totalVolumeSats).toBe(150);
     expect(m.tradeCount).toBe(3);
+    // API rows have real prices; relay-only definitions do not (set false by
+    // mergeApiAndRelayMarkets), so the widgets can distinguish the two.
+    expect(m.oddsAvailable).toBe(true);
     expect(m.resolution).toBeNull();
     // Without a nostr_event_id the raw event id falls back to the market id.
     expect(m.rawEvent.id).toBe(baseApiMarket.id);

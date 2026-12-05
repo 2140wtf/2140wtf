@@ -16,6 +16,7 @@ import { BaoExpressTrade } from '@/components/BaoExpressTrade';
 import { cn } from '@/lib/utils';
 import { openUrl } from '@/lib/downloadFile';
 import { baoMarketWebUrl, getBaoNetwork } from '@/lib/baoNetwork';
+import { marketStatusLabel } from '@/lib/baoMarketState';
 import type { BaoMarket } from '@/lib/baoMarketParser';
 
 function formatEndDate(timestamp: number): string {
@@ -76,6 +77,12 @@ export function BaoMarketDetailDialog({
   const network = getBaoNetwork();
   if (!market) return null;
 
+  // Relay-only definitions and SMJ pools with no funded bets have no real
+  // odds. The API ships a stale 0.5 default in that case; showing it as 50%
+  // directly contradicts the card's "Odds unavailable" badge.
+  const oddsAvailable = market.oddsAvailable !== false;
+  const closed = market.state.trim().toLowerCase() !== 'active';
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
@@ -94,6 +101,11 @@ export function BaoMarketDetailDialog({
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{market.category}</Badge>
             <Badge variant="outline">{market.type}</Badge>
+            {closed && (
+              <Badge variant="outline" data-testid="market-status-badge">
+                {marketStatusLabel(market)}
+              </Badge>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-sm">
@@ -117,6 +129,11 @@ export function BaoMarketDetailDialog({
 
           <div className="space-y-3 pt-1">
             <h3 className="text-sm font-semibold">Outcomes</h3>
+            {!oddsAvailable && (
+              <p className="text-xs italic text-muted-foreground">
+                Live odds are unavailable for this market.
+              </p>
+            )}
             {market.outcomes.map((outcome) => {
               const color = getOutcomeColor(outcome.label);
               return (
@@ -124,14 +141,16 @@ export function BaoMarketDetailDialog({
                   <div className="flex justify-between text-sm">
                     <span className={cn('truncate max-w-[75%]', color.text)}>{outcome.label}</span>
                     <span className="text-muted-foreground">
-                      {formatProbability(outcome.probability)}
+                      {oddsAvailable ? formatProbability(outcome.probability) : '—'}
                     </span>
                   </div>
-                  <Progress
-                    value={Math.max(0, Math.min(100, (outcome.probability || 0) * 100))}
-                    className="h-2"
-                    indicatorClassName={color.indicator}
-                  />
+                  {oddsAvailable && (
+                    <Progress
+                      value={Math.max(0, Math.min(100, (outcome.probability || 0) * 100))}
+                      className="h-2"
+                      indicatorClassName={color.indicator}
+                    />
+                  )}
                 </div>
               );
             })}

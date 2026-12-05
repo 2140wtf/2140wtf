@@ -40,6 +40,8 @@ import { isAgenticMarketCategory, isPickerMarketCategory, marketRowCategory } fr
 import { openUrl } from "@/lib/downloadFile";
 import { mergeApiAndRelayMarkets, type RelayMergedMarket } from "@/lib/baoRelayMarkets";
 import { getBaoNetwork, setBaoNetwork } from "@/lib/baoNetwork";
+import { isMarketListed, isMarketOpen, marketStatusLabel } from "@/lib/baoMarketState";
+import { orderBinaryOutcomes } from "@/lib/baoMarketOutcomes";
 import type { BaoMarket } from "@/lib/baoMarketParser";
 
 const SORT_OPTIONS = [
@@ -115,9 +117,15 @@ const MarketCard = memo(function MarketCard({
   onSelect: (market: RelayMergedMarket, outcomeLabel?: string) => void;
 }) {
   const isBinary = market.outcomes.length === 2;
-  const [yesOutcome, noOutcome] = isBinary ? market.outcomes : [undefined, undefined];
+  // Resolve YES/NO by label: outcome order is not guaranteed (demo rows are
+  // opt0/opt1, testnet rows YES/NO), and `outcomes[0]` was labelled YES even
+  // when it was the NO side.
+  const [yesOutcome, noOutcome] = isBinary
+    ? orderBinaryOutcomes(market.outcomes)
+    : [undefined, undefined];
   const yesPct = yesOutcome ? Math.round((yesOutcome.probability || 0) * 100) : 0;
   const noPct = noOutcome ? Math.round((noOutcome.probability || 0) * 100) : 100 - yesPct;
+  const open = isMarketOpen(market, Math.floor(Date.now() / 1000));
 
   return (
     <Card
@@ -153,8 +161,12 @@ const MarketCard = memo(function MarketCard({
           {isBinary && market.oddsAvailable ? (
             <>
               <div className="flex justify-between text-xs font-semibold tabular-nums">
-                <span className="text-amber-600 dark:text-amber-400">YES {yesPct}%</span>
-                <span className="text-muted-foreground">NO {noPct}%</span>
+                <span className="text-amber-600 dark:text-amber-400">
+                  {yesOutcome?.label ?? 'YES'} {yesPct}%
+                </span>
+                <span className="text-muted-foreground">
+                  {noOutcome?.label ?? 'NO'} {noPct}%
+                </span>
               </div>
               <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
                 <div className="bg-amber-500" style={{ width: `${yesPct}%` }} />
@@ -199,7 +211,13 @@ const MarketCard = memo(function MarketCard({
           <Button variant="outline" size="sm" onClick={() => onSelect(market)}>
             Details
           </Button>
-          {isBinary ? (
+          {!open ? (
+            // "Show resolved" intentionally reveals closed markets. They must
+            // not still advertise Buy buttons for a market that cannot trade.
+            <Button variant="outline" size="sm" className="col-span-2" disabled>
+              {marketStatusLabel(market)}
+            </Button>
+          ) : isBinary ? (
             <>
               <Button
                 size="sm"
@@ -228,7 +246,11 @@ const MarketCard = memo(function MarketCard({
           <span className="rounded border border-border px-1.5 py-0.5 tabular-nums">
             {formatDuration(market.createdAt, market.endTime)}
           </span>
-          <span className="tabular-nums">Ends {formatEndDate(market.endTime)}</span>
+          <span className="tabular-nums">
+            {market.endTime > 0
+              ? `${open ? 'Ends' : 'Ended'} ${formatEndDate(market.endTime)}`
+              : 'No end date'}
+          </span>
         </div>
         {/* Stats. Relay-fallback markets (API outage) have no volume or trade
             count at all — printing "Vol —  — trades" made every card look
@@ -334,19 +356,41 @@ export function PredictionMarketsPage(): React.JSX.Element {
 
   const activeMarkets = useMemo(() => {
     return marketsWithOdds.filter((m) => {
-      if (m.state === 'ended') return false;
       // ₿AO Fund milestone markets live on the ₿AO Fund page, not here.
       // `fundraiser` is only a query alias — the API files these rows under
       // `bao-fund`, so the previous `=== 'fundraiser'` guard never matched and
       // 110 untraded milestone markets flooded the default (all-categories) grid.
       if (isAgenticMarketCategory(m.category)) return false;
-      if (!showResolved) {
-        if (m.state !== 'active') return false;
-        if (m.endTime > 0 && m.endTime < now) return false;
-      }
-      return true;
+      // Active markets only, plus genuinely settled rows (resolved/expired)
+      // when the toggle is on. The old `showResolved` branch admitted every
+      // status except "ended" — cancelled, rejected_quality and pending rows
+      // rendered as tradable markets that had supposedly resolved.
+      return isMarketListed(m, showResolved, now);
     });
   }, [marketsWithOdds, showResolved, now]);
+
+  // Category counts shown in the picker. The catalogue's `count` and
+  // `active_count` both describe active markets (verified live 2026-12-05),
+  // so they under-report the resolved view. When "Show resolved" is on, count
+  // the rows actually listed instead of advertising a stale active-only total.
+  const categoryCount = useMemo(() => {
+    const map = new Map<string, number>();
+    if (showResolved) {
+      for (const m of activeMarkets) {
+        if (!m.category) continue;
+        map.set(m.category, (map.get(m.category) ?? 0) + 1);
+      }
+      return map;
+    }
+    for (const c of apiCategories) {
+      if (!isPickerMarketCategory(c.slug)) continue;
+      const key = marketRowCategory(c.slug);
+      // max, not sum: `fundraiser` is a UNION over `angor`, so adding both
+      // counts would double-count the same rows.
+      map.set(key, Math.max(map.get(key) ?? 0, c.active_count));
+    }
+    return map;
+  }, [apiCategories, activeMarkets, showResolved]);
 
   // Category picker: the API catalog (with live counts), falling back to the
   // categories present in the loaded markets when the catalog is unavailable.
@@ -360,11 +404,9 @@ export function PredictionMarketsPage(): React.JSX.Element {
       const byRowCategory = new Map<string, number>();
       for (const c of apiCategories) {
         if (!isPickerMarketCategory(c.slug)) continue;
-        const count = showResolved ? c.count : c.active_count;
-        if (count <= 0) continue;
         const value = marketRowCategory(c.slug);
-        // max, not sum: `fundraiser` is a UNION over `angor`, so adding both
-        // counts would double-count the same rows.
+        const count = categoryCount.get(value) ?? 0;
+        if (count <= 0) continue;
         byRowCategory.set(value, Math.max(byRowCategory.get(value) ?? 0, count));
       }
       const visible = [...byRowCategory.entries()]
@@ -377,18 +419,7 @@ export function PredictionMarketsPage(): React.JSX.Element {
       if (m.category) set.add(m.category);
     }
     return ['all', ...Array.from(set).sort()];
-  }, [apiCategories, activeMarkets, showResolved]);
-
-  const categoryCount = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const c of apiCategories) {
-      if (!isPickerMarketCategory(c.slug)) continue;
-      const key = marketRowCategory(c.slug);
-      const count = showResolved ? c.count : c.active_count;
-      map.set(key, Math.max(map.get(key) ?? 0, count));
-    }
-    return map;
-  }, [apiCategories, showResolved]);
+  }, [apiCategories, activeMarkets, categoryCount]);
 
   const filteredAndSorted = useMemo(() => {
     const q = search.toLowerCase().trim();

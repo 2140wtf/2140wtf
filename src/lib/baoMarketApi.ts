@@ -136,6 +136,9 @@ export function apiMarketToBaoMarket(api: ApiMarket): BaoMarket {
     totalVolumeSats: finiteNonNegative(api.total_volume),
     tradeCount: finiteNonNegative(api.trade_count),
     liquiditySats: finiteNonNegative(api.liquidity),
+    // API rows carry live prices. SMJ rows with no funded pool override this
+    // downstream once the pool endpoint confirms there is no distribution.
+    oddsAvailable: true,
     outcomes: api.outcomes.map((o) => ({
       id: o.id,
       label: o.label,

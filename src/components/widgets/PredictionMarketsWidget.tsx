@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { formatNumber } from '@/lib/formatNumber';
 import { formatTimeLeft } from '@/lib/baoMarketTime';
+import { orderBinaryOutcomes } from '@/lib/baoMarketOutcomes';
 import type { BaoMarket } from '@/lib/baoMarketParser';
 
 /** How often the visible page rotates to the next set of markets. */
@@ -77,7 +78,9 @@ export function PredictionMarketsWidget() {
             ? { ...withSmjOdds(market, smjOdds), oddsAvailable: true }
             : { ...market, oddsAvailable: false };
         }
-        return { ...market, oddsAvailable: market.rawEvent.sig === '' };
+        // API-mapped rows explicitly carry oddsAvailable: true; relay
+        // definitions leave it undefined because they carry no prices.
+        return { ...market, oddsAvailable: market.oddsAvailable === true };
       }),
     [displayedMarkets, smjOdds],
   );
@@ -132,8 +135,15 @@ export function PredictionMarketsWidget() {
     <div className="space-y-2 p-1">
       {rows.map((market) => {
         const isBinary = market.outcomes.length === 2;
-        const [yesOutcome] = isBinary ? market.outcomes : [];
+        // Match the YES/NO labels, not array position: a reversed binary
+        // market used to display its NO price under the YES heading.
+        const [yesOutcome, noOutcome] = isBinary
+          ? orderBinaryOutcomes(market.outcomes)
+          : [undefined, undefined];
         const yesPct = Math.round((yesOutcome?.probability ?? 0) * 100);
+        const noPct = noOutcome
+          ? Math.round((noOutcome.probability ?? 0) * 100)
+          : 100 - yesPct;
         const topOutcomes = isBinary
           ? []
           : [...market.outcomes].sort((a, b) => b.probability - a.probability).slice(0, 2);
@@ -162,8 +172,12 @@ export function PredictionMarketsWidget() {
             {market.oddsAvailable && isBinary ? (
               <div className="mt-2 space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold tabular-nums">
-                  <span className="text-amber-600 dark:text-amber-400">YES {yesPct}%</span>
-                  <span className="text-muted-foreground">NO {100 - yesPct}%</span>
+                  <span className="text-amber-600 dark:text-amber-400">
+                    {yesOutcome?.label ?? 'YES'} {yesPct}%
+                  </span>
+                  <span className="text-muted-foreground">
+                    {noOutcome?.label ?? 'NO'} {noPct}%
+                  </span>
                 </div>
                 <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
                   <div
@@ -192,11 +206,20 @@ export function PredictionMarketsWidget() {
 
             <div className="mt-2 flex items-center justify-between gap-2 text-[10px] tabular-nums text-muted-foreground">
               <span className="truncate">
-                {market.totalVolumeSats
-                  ? `${formatNumber(market.totalVolumeSats)} sats vol`
-                  : 'No volume yet'}
+                {market.totalVolumeSats === undefined
+                  // Relay fallback definitions carry no volume at all; saying
+                  // "No volume yet" claimed a zero we never observed.
+                  ? 'Volume unavailable'
+                  : market.totalVolumeSats > 0
+                    ? `${formatNumber(market.totalVolumeSats)} sats vol`
+                    : 'No volume yet'}
               </span>
-              {market.tradeCount ? <span>{formatNumber(market.tradeCount)} trades</span> : null}
+              {market.tradeCount !== undefined ? (
+                <span>
+                  {formatNumber(market.tradeCount)}{' '}
+                  {market.tradeCount === 1 ? 'trade' : 'trades'}
+                </span>
+              ) : null}
             </div>
           </button>
         );

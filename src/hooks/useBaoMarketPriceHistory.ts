@@ -115,10 +115,12 @@ export function useBaoMarketPriceHistory(
 
       const period = rangeToPeriod(range);
       const result: Record<string, PricePoint[]> = {};
+      let failedOutcomes = 0;
 
       await Promise.all(
         market.outcomes.map(async (outcome) => {
           const ids = outcomeQueryIds(outcome);
+          let failures = 0;
 
           for (const id of ids) {
             try {
@@ -128,11 +130,22 @@ export function useBaoMarketPriceHistory(
                 return;
               }
             } catch {
-              // Try the next candidate outcome id.
+              // Alias miss or outage — try the next candidate id.
+              failures += 1;
             }
           }
+
+          // Every candidate id for this outcome failed. A 200 with an empty
+          // `prices` array is a genuine "no trades" and counts as success.
+          if (ids.length > 0 && failures === ids.length) failedOutcomes += 1;
         }),
       );
+
+      // Every outcome failed. Surface the outage so the chart shows its error
+      // state instead of claiming the market has no trade history.
+      if (market.outcomes.length > 0 && failedOutcomes === market.outcomes.length) {
+        throw new Error('Could not load market price history');
+      }
 
       return result;
     },

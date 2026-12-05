@@ -50,6 +50,13 @@ export interface BaoMarket {
   tradeCount?: number;
   /** Current liquidity reported by the API. Undefined when the API omits it. */
   liquiditySats?: number;
+  /**
+   * Whether the market has real, API-backed odds. Undefined means "unknown"
+   * and is treated as available; relay-only definitions and unfunded SMJ
+   * pools set false so clients never render the API's stale 0.5 default as a
+   * genuine 50/50.
+   */
+  oddsAvailable?: boolean;
   outcomes: BaoMarketOutcome[];
   creatorPubkey: string;
   /** Winning outcome id when the API reports the market as resolved (API-sourced only). */

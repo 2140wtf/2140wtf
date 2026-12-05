@@ -115,10 +115,12 @@ export function useBaoMarketVolume(market: BaoMarket | null, range: VolumeRange 
 
       const period = rangeToPeriod(range);
       const allPoints: ApiPricePoint[] = [];
+      let failedOutcomes = 0;
 
       await Promise.all(
         market.outcomes.map(async (outcome) => {
           const ids = outcomeQueryIds(outcome);
+          let failures = 0;
 
           for (const id of ids) {
             try {
@@ -128,11 +130,20 @@ export function useBaoMarketVolume(market: BaoMarket | null, range: VolumeRange 
                 return;
               }
             } catch {
-              // Try the next candidate outcome id.
+              // Alias miss or outage — try the next candidate id.
+              failures += 1;
             }
           }
+
+          // A 200 with no points is a genuine zero-volume outcome.
+          if (ids.length > 0 && failures === ids.length) failedOutcomes += 1;
         }),
       );
+
+      // Every outcome failed: this is an outage, not a market with no volume.
+      if (market.outcomes.length > 0 && failedOutcomes === market.outcomes.length) {
+        throw new Error('Could not load market volume');
+      }
 
       return {
         marketId: market.marketId,
