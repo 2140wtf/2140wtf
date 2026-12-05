@@ -374,6 +374,117 @@ export function parseCalendarEvent(event: NostrEvent): CalendarEvent | undefined
   };
 }
 
+// ── Calendar date helpers (NIP-52) ───────────────────────────────────────────
+//
+// NIP-52 date-based events (kind 31922) store `start`/`end` as plain
+// `YYYY-MM-DD` calendar dates with no timezone. They describe a day on a
+// calendar, not an instant: every viewer must see the same date regardless of
+// their own timezone. Parsing them as UTC midnight and formatting with
+// `timeZone: "UTC"` keeps the label stable, while epoch helpers give sorting
+// and "is it over?" checks a single, testable source of truth.
+
+const DAY_MS = 86_400_000;
+const DAY_SECONDS = 86_400;
+
+/**
+ * Parse a `YYYY-MM-DD` calendar date as UTC midnight. Returns `undefined` for
+ * malformed strings and impossible dates (e.g. `2026-02-31`).
+ */
+export function parseCalendarDate(value: string): Date | undefined {
+  if (!DATE_RE.test(value)) return undefined;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return undefined;
+  }
+  return date;
+}
+
+/** Shift a `YYYY-MM-DD` calendar date by whole days, staying in UTC. */
+export function addCalendarDays(value: string, days: number): string | undefined {
+  const date = parseCalendarDate(value);
+  if (!date) return undefined;
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Start of a calendar event as epoch seconds. */
+export function calendarEventStartEpoch(event: CalendarEvent): number {
+  if (event.kind === KIND_CALENDAR_TIME) return Number(event.start) || 0;
+  const date = parseCalendarDate(event.start);
+  return date ? Math.floor(date.getTime() / 1000) : 0;
+}
+
+/**
+ * End of a calendar event as epoch seconds.
+ *
+ * NIP-52's `end` is exclusive for both kinds. A date-only event with no `end`
+ * still runs through the end of its start day, so its epoch end is
+ * `start + 86400` rather than midnight at the start of the day.
+ */
+export function calendarEventEndEpoch(event: CalendarEvent): number {
+  const start = calendarEventStartEpoch(event);
+  if (event.kind === KIND_CALENDAR_TIME) {
+    if (!event.end) return start;
+    return Number(event.end) || start;
+  }
+  if (!event.end) return start + DAY_SECONDS;
+  const end = parseCalendarDate(event.end);
+  if (!end) return start + DAY_SECONDS;
+  // Treat an equal/earlier end as a single all-day event.
+  const endEpoch = Math.floor(end.getTime() / 1000);
+  return endEpoch > start ? endEpoch : start + DAY_SECONDS;
+}
+
+/** True if the event has not yet ended (upcoming or in progress). */
+export function isCalendarEventUpcoming(
+  event: CalendarEvent,
+  now = Math.floor(Date.now() / 1000),
+): boolean {
+  return calendarEventEndEpoch(event) >= now;
+}
+
+/**
+ * The last calendar date included by an exclusive-end range, as `YYYY-MM-DD`.
+ * A same-day (or missing/earlier) `end` collapses to `start`.
+ */
+export function calendarDateLastIncluded(start: string, end?: string): string | undefined {
+  const startDate = parseCalendarDate(start);
+  if (!startDate) return undefined;
+  if (!end) return start;
+  const endDate = parseCalendarDate(end);
+  if (!endDate || endDate <= startDate) return start;
+  const last = new Date(endDate.getTime() - DAY_MS);
+  if (last <= startDate) return start;
+  return last.toISOString().slice(0, 10);
+}
+
+/**
+ * Feed sort comparator: upcoming first (soonest start first), then past (most
+ * recent first). Timed events keep their historical start-based classification;
+ * date-only events count as upcoming until the end of their start day.
+ */
+export function compareCalendarEventsForFeed(
+  a: CalendarEvent,
+  b: CalendarEvent,
+  now: number,
+): number {
+  const aStart = calendarEventStartEpoch(a);
+  const bStart = calendarEventStartEpoch(b);
+  const aUpcoming =
+    (a.kind === KIND_CALENDAR_DATE ? calendarEventEndEpoch(a) : aStart) >= now;
+  const bUpcoming =
+    (b.kind === KIND_CALENDAR_DATE ? calendarEventEndEpoch(b) : bStart) >= now;
+  if (aUpcoming && !bUpcoming) return -1;
+  if (!aUpcoming && bUpcoming) return 1;
+  if (aUpcoming && bUpcoming) return aStart - bStart;
+  return bStart - aStart;
+}
+
 /**
  * Build the tags for a NIP-52 calendar event (kind 31922/31923) scoped to a
  * NIP-29 group. Always emits `d`, `h`, `title`, and `start`; everything else is
@@ -422,6 +533,77 @@ function buildCalendarEventTagsShared(input: CalendarEventInput): string[][] {
     tags.push(t);
   }
   return tags;
+}
+
+const SHORT_CALENDAR_DATE: Intl.DateTimeFormatOptions = {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+};
+const SHORT_MONTH_DAY: Intl.DateTimeFormatOptions = {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+};
+const LONG_CALENDAR_DATE: Intl.DateTimeFormatOptions = {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+};
+
+/** Format a `YYYY-MM-DD` calendar date without timezone drift. */
+export function formatCalendarDate(
+  value: string,
+  style: "short" | "long" = "short",
+  locale = "en-US",
+): string {
+  const date = parseCalendarDate(value);
+  if (!date) return value;
+  return new Intl.DateTimeFormat(
+    locale,
+    style === "long" ? LONG_CALENDAR_DATE : SHORT_CALENDAR_DATE,
+  ).format(date);
+}
+
+/**
+ * Format a date-only event's inclusive range: a single calendar date for a
+ * same-day event, or `start – last included day` for a multi-day one. `end` is
+ * NIP-52's exclusive end.
+ */
+export function formatCalendarDateRange({
+  start,
+  end,
+  style = "short",
+  locale = "en-US",
+}: {
+  start: string;
+  end?: string;
+  style?: "short" | "long";
+  locale?: string;
+}): string {
+  const startDate = parseCalendarDate(start);
+  if (!startDate) return start;
+  const lastIncluded = calendarDateLastIncluded(start, end);
+  if (!lastIncluded || lastIncluded === start) {
+    return formatCalendarDate(start, style, locale);
+  }
+  const lastDate = parseCalendarDate(lastIncluded);
+  if (!lastDate) return formatCalendarDate(start, style, locale);
+
+  if (style === "long") {
+    return `${formatCalendarDate(start, "long", locale)} - ${formatCalendarDate(lastIncluded, "long", locale)}`;
+  }
+  const startStr = new Intl.DateTimeFormat(
+    locale,
+    startDate.getUTCFullYear() === lastDate.getUTCFullYear()
+      ? SHORT_MONTH_DAY
+      : SHORT_CALENDAR_DATE,
+  ).format(startDate);
+  const lastStr = new Intl.DateTimeFormat(locale, SHORT_CALENDAR_DATE).format(lastDate);
+  return `${startStr} – ${lastStr}`;
 }
 
 /** Format a calendar event's date/time range for display. */

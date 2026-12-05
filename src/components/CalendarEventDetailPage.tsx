@@ -37,6 +37,7 @@ import { useShareOrigin } from '@/hooks/useShareOrigin';
 import { useToast } from '@/hooks/useToast';
 import { SafeImage } from '@/components/SafeImage';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
+import { formatCalendarDateRange } from '@/lib/nip29';
 import { cn } from '@/lib/utils';
 
 // --- Helpers ---
@@ -74,14 +75,9 @@ function formatDetailDate(event: NostrEvent): string {
   if (!startRaw) return 'Date not specified';
 
   if (event.kind === 31922) {
-    const fmt = (d: string) => {
-      const [y, m, day] = d.split('-').map(Number);
-      return new Date(y, m - 1, day).toLocaleDateString('en-US', {
-        weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
-      });
-    };
-    if (endRaw && endRaw !== startRaw) return `${fmt(startRaw)} - ${fmt(endRaw)}`;
-    return fmt(startRaw);
+    // Date-only: NIP-52's `end` is exclusive. The shared helper formats in UTC
+    // and subtracts the exclusive end so card and detail agree.
+    return formatCalendarDateRange({ start: startRaw, end: endRaw, style: 'long' });
   }
 
   // kind 31923 — unix timestamps
