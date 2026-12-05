@@ -5,14 +5,15 @@
  * its deliverable description, acceptance criteria, amount, lifecycle status
  * and deadline, plus per-milestone funding, the (gated) campaign room and -
  * at the bottom - the campaign-level fund action, mirroring the card button
- * ("Fund this project (testnet)") so milestones are always seen before
- * pledging.
+ * ("Fund this project (<active universe>)") so milestones are always seen
+ * before pledging.
  */
 import React from 'react';
 import { X } from 'lucide-react';
 import { formatSats } from '../frames/FundingCampaignCard';
 import { MilestoneBreakdownList } from './MilestoneBreakdownList';
 import { railLabel } from '../../lib/baoFundraising';
+import { fundUniverseLabel } from '../../lib/fundNetwork';
 import type { CampaignBreakdown, MilestoneRow } from './campaignBreakdown';
 
 export function FundCampaignModal({
@@ -36,8 +37,8 @@ export function FundCampaignModal({
   disputeSlot?: (milestone: MilestoneRow) => React.ReactNode;
   /** Owner-only: renders the on-chain release surface per milestone. */
   releaseSlot?: (milestone: MilestoneRow) => React.ReactNode;
-  /** Label for the bottom fund action; App passes the mainnet/testnet wording
-   *  the card uses. Defaults to the testnet phrasing. */
+  /** Label for the bottom fund action; App passes the mainnet/active-universe
+   *  wording the card uses. Defaults to the active fund universe. */
   fundLabel?: string;
 }): React.ReactElement {
   const now = nowSec;
@@ -107,7 +108,7 @@ export function FundCampaignModal({
             className="mt-4 w-full border px-4 py-2 text-xs font-bold uppercase tracking-widest"
             style={{ borderColor: 'var(--np-rule)', background: 'var(--np-ink)', color: 'var(--np-bg)' }}
           >
-            {fundLabel ?? 'Fund this project (testnet)'}
+            {fundLabel ?? `Fund this project (${fundUniverseLabel()})`}
           </button>
         )}
       </div>

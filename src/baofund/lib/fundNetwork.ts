@@ -50,6 +50,16 @@ export function isDemoNetwork(): boolean {
   return fundNetwork() === 'demo';
 }
 
+/**
+ * The active non-mainnet universe, title-cased for UI copy. The demo universe
+ * settles on the private demo-signet rail, so calling it "testnet" is wrong
+ * (it made demo users read testnet wording while pledging demo coins).
+ * Mainnet is a campaign property (mainnetCashu), never a FundNetwork value.
+ */
+export function fundUniverseLabel(): 'Demo signet' | 'Testnet' {
+  return isDemoNetwork() ? 'Demo signet' : 'Testnet';
+}
+
 /** API origin (no trailing slash, no /v1) for the selected universe. */
 export function fundNetworkApiBase(): string {
   if (isDemoNetwork()) {

@@ -9,6 +9,7 @@ import React from 'react';
 import { FundAreaChart } from './FundAreaChart';
 import { stripMainnetMarker } from '../../lib/cashu/mainnetMarker';
 import { railLabel } from '../../lib/baoFundraising';
+import { fundUniverseLabel } from '../../lib/fundNetwork';
 import '../../theme/newspaperTheme.css';
 
 export interface CampaignMarketDraft {
@@ -28,7 +29,9 @@ export interface CampaignCardDraft {
   subcategory?: string | null;
   pledgedSats: number;
   goalSats: number;
-  endTimeSec: number;
+  /** Real campaign/milestone end time (unix seconds). Absent when the source
+   *  has none - never fabricate a placeholder countdown. */
+  endTimeSec?: number;
   /** Cumulative daily contributions (sats). Omit when not available. */
   contributions?: number[];
   /** Milestone lifecycle status from the protocol. */
@@ -121,7 +124,7 @@ export const FundingCampaignCard = React.memo(function FundingCampaignCard({
   const pct = campaign.goalSats > 0
     ? Math.min(100, Math.round((campaign.pledgedSats / campaign.goalSats) * 100))
     : 0;
-  const closed = campaign.endTimeSec < now;
+  const closed = typeof campaign.endTimeSec === 'number' && campaign.endTimeSec < now;
   const st = campaign.status && campaign.status !== 'locked' ? STATUS_STYLE[campaign.status] : null;
   // Fail closed: only an explicit API-backed flag makes a campaign real.
   const isReal = campaign.mainnetCashu === true;
@@ -252,7 +255,7 @@ export const FundingCampaignCard = React.memo(function FundingCampaignCard({
           className="mt-2 flex items-center justify-between text-[10px] uppercase tracking-[0.13em]"
           style={{ fontFamily: 'var(--np-font-mono)', color: 'var(--np-muted)' }}
         >
-          <span>{formatTimeLeft(campaign.endTimeSec, now)}</span>
+          <span>{typeof campaign.endTimeSec === 'number' ? formatTimeLeft(campaign.endTimeSec, now) : 'No deadline'}</span>
         </div>
 
         <div className="mt-3 flex items-center justify-between">
@@ -278,7 +281,7 @@ export const FundingCampaignCard = React.memo(function FundingCampaignCard({
                       }
                 }
               >
-                {isReal ? 'Fund with real Cashu' : 'Fund this project (testnet)'}
+                {isReal ? 'Fund with real Cashu (mainnet)' : `Fund this project (${fundUniverseLabel()})`}
               </button>
             )}
             {onChat && campaign.frId && (

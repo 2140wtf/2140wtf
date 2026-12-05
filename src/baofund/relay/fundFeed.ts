@@ -60,17 +60,28 @@ function runnerLabel(r: BaoFundraiser['runner_type']): string {
   return 'Human';
 }
 
-function deadlined(r: BaoFundraiser): number {
-  const now = Math.floor(Date.now() / 1000);
-  if (typeof r.stream_end_at === 'number' && r.stream_end_at > now) return r.stream_end_at;
-  const n = Number(r.stream_end_at);
-  if (Number.isFinite(n) && n > now) return n;
-  return now + 86400 * 30;
+/**
+ * The campaign's REAL end time, or undefined when the source has none.
+ *
+ * This used to invent `now + 30 days` when `stream_end_at` was missing (and
+ * also when it was already in the past), so the card showed a fabricated
+ * countdown. A missing deadline is honest information: keep it absent and let
+ * the card say "No deadline". A real past deadline is kept too - dropping it
+ * would hide that the campaign is closed.
+ */
+function deadlined(r: BaoFundraiser): number | undefined {
+  const parsed = typeof r.stream_end_at === 'number' ? r.stream_end_at : Number(r.stream_end_at);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+/** The milestone's real deadline, or undefined when absent/malformed. */
+function milestoneDeadlined(m: BaoMilestone): number | undefined {
+  const parsed = typeof m.deadline_at === 'number' ? m.deadline_at : Number(m.deadline_at);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 export function milestoneCard(f: BaoFundraiser, m: BaoMilestone, priorSats = 0): CampaignCardDraft {
-  const now = Math.floor(Date.now() / 1000);
-  const dl = typeof m.deadline_at === 'number' && m.deadline_at ? m.deadline_at : deadlined(f);
+  const deadline = milestoneDeadlined(m) ?? deadlined(f);
   return {
     id: `${f.id}::${m.id}`,
     // The milestone IS a resolution market under the hood, but the FUND card
@@ -90,7 +101,7 @@ export function milestoneCard(f: BaoFundraiser, m: BaoMilestone, priorSats = 0):
       ? m.amount_sats
       : Math.max(0, Math.min(m.amount_sats, f.raised_sats - priorSats)),
     goalSats: m.amount_sats,
-    endTimeSec: dl > now ? dl : now + 86400 * 30,
+    ...(deadline !== undefined ? { endTimeSec: deadline } : {}),
     status: m.status,
     rail: f.settlement_rail,
     runner: runnerLabel(f.runner_type),
@@ -111,6 +122,7 @@ export function milestoneCard(f: BaoFundraiser, m: BaoMilestone, priorSats = 0):
 }
 
 export function fundraiserCard(f: BaoFundraiser): CampaignCardDraft {
+  const deadline = deadlined(f);
   return {
     id: f.id,
     title: f.title,
@@ -123,7 +135,7 @@ export function fundraiserCard(f: BaoFundraiser): CampaignCardDraft {
     mainnetCashu: f.network === 'mainnet' || f.settlement_rail === 'cashu',
     pledgedSats: f.raised_sats,
     goalSats: f.goal_sats,
-    endTimeSec: deadlined(f),
+    ...(deadline !== undefined ? { endTimeSec: deadline } : {}),
     rail: f.settlement_rail,
     runner: runnerLabel(f.runner_type),
     frId: f.id,
@@ -179,8 +191,14 @@ export function mergeEnrichedCards(
     // reaching formatSats() (which would throw during render).
     const apiRaised =
       typeof f.raised_sats === 'number' && Number.isFinite(f.raised_sats) ? f.raised_sats : null;
+    const deadline = deadlined(f);
+    // A legacy 0 is a placeholder, not 1970. Drop it unless the API or card
+    // supplies a real positive end time.
+    const { endTimeSec: cardDeadline, ...fromLedgerBase } = fromLedger;
+    const effectiveDeadline =
+      deadline ?? (typeof cardDeadline === 'number' && cardDeadline > 0 ? cardDeadline : undefined);
     return {
-      ...fromLedger,
+      ...fromLedgerBase,
       pledgedSats: apiRaised ?? fromLedger.pledgedSats,
       // Ledger goal wins when present; the API value is sanitized so a
       // null/shape-drifted field cannot reach formatSats() (which would throw
@@ -195,7 +213,9 @@ export function mergeEnrichedCards(
       // campaign's owner/identity. The API owner only fills a missing one.
       ownerPubkey: fromLedger.ownerPubkey || f.owner_pubkey,
       mainnetCashu: f.network === 'mainnet' || f.settlement_rail === 'cashu',
-      endTimeSec: deadlined(f),
+      // Never fabricate and never erase a real card deadline: the API only
+      // supplies one when it actually has one.
+      ...(effectiveDeadline !== undefined ? { endTimeSec: effectiveDeadline } : {}),
     };
   });
 }

@@ -78,6 +78,9 @@ export function ownedCampaignRows(cards: CampaignCardDraft[], pubkey?: string | 
 export function MyCampaignsPanel({
   cards,
   pubkey,
+  loading = false,
+  error = null,
+  onRetry,
   onCreate,
   onManage,
   onChat,
@@ -86,6 +89,11 @@ export function MyCampaignsPanel({
   cards: CampaignCardDraft[];
   /** Signed-in identity; null = signed out (panel shows the sign-in hint). */
   pubkey?: string | null;
+  /** Feed still loading - distinct from "you own no campaigns". */
+  loading?: boolean;
+  /** Feed failure - must never be rendered as an empty owned-campaign list. */
+  error?: string | null;
+  onRetry?: () => void;
   onCreate: () => void;
   onManage: (row: OwnedCampaignRow) => void;
   onChat: (row: OwnedCampaignRow) => void;
@@ -119,21 +127,29 @@ export function MyCampaignsPanel({
         </button>
       </div>
 
-      {rows.length === 0 ? (
-        <div className="border p-6 text-center" style={{ borderColor: 'var(--np-rule)', background: 'var(--np-paper)' }}>
-          <p className="mb-3 text-sm" style={{ color: 'var(--np-muted)' }}>
-            No campaigns owned by this identity yet.
+      {error && (
+        <div
+          data-testid="my-campaigns-error"
+          className="mb-4 border p-4 text-center"
+          style={{ borderColor: 'var(--np-danger)', background: 'var(--np-paper)' }}
+        >
+          <p className="mb-2 text-sm" style={{ color: 'var(--np-ink)' }}>
+            Could not load your campaigns: {error}
           </p>
-          <button
-            type="button"
-            onClick={onCreate}
-            className="px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest"
-            style={{ fontFamily: 'var(--np-font-mono)', color: 'var(--np-on-accent)', background: 'var(--np-accent)', border: '1px solid var(--np-accent)' }}
-          >
-            Create your first campaign
-          </button>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="px-3 py-1 text-[10px] font-bold uppercase tracking-[0.15em]"
+              style={{ fontFamily: 'var(--np-font-mono)', color: 'var(--np-ink)', background: 'transparent', border: '1px solid var(--np-rule)' }}
+            >
+              Retry
+            </button>
+          )}
         </div>
-      ) : (
+      )}
+
+      {rows.length > 0 ? (
         <ul className="space-y-4">
           {rows.map((row) => {
             const pct = row.goalSats > 0 ? Math.min(100, Math.round((row.pledgedSats / row.goalSats) * 100)) : 0;
@@ -203,6 +219,30 @@ export function MyCampaignsPanel({
             );
           })}
         </ul>
+      ) : loading ? (
+        <div
+          data-testid="my-campaigns-loading"
+          className="border p-6 text-center"
+          style={{ borderColor: 'var(--np-rule)', background: 'var(--np-paper)' }}
+        >
+          <p className="text-sm" style={{ color: 'var(--np-muted)' }}>
+            Loading your campaigns…
+          </p>
+        </div>
+      ) : error ? null : (
+        <div className="border p-6 text-center" style={{ borderColor: 'var(--np-rule)', background: 'var(--np-paper)' }}>
+          <p className="mb-3 text-sm" style={{ color: 'var(--np-muted)' }}>
+            No campaigns owned by this identity yet.
+          </p>
+          <button
+            type="button"
+            onClick={onCreate}
+            className="px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest"
+            style={{ fontFamily: 'var(--np-font-mono)', color: 'var(--np-on-accent)', background: 'var(--np-accent)', border: '1px solid var(--np-accent)' }}
+          >
+            Create your first campaign
+          </button>
+        </div>
       )}
     </section>
   );

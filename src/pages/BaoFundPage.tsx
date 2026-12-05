@@ -22,6 +22,7 @@ import { OnchainReleaseSection } from "@/baofund/components/fund/OnchainReleaseS
 import { MilestoneCourtSection } from "@/baofund/court/MilestoneCourtSection";
 import { fundCourtGroupPubkey } from "@/baofund/lib/court/courtGroupPubkey";
 import { breakdownFromDrafts, type CampaignBreakdown } from "@/baofund/components/fund/campaignBreakdown";
+import { fundUniverseLabel } from "@/baofund/lib/fundNetwork";
 import { FundFaq, FundIntroCollapsible } from "@/baofund/components/landing/FundLanding";
 import { FundMePanel } from "@/baofund/components/landing/FundGuides";
 import { gateStripProp, useFundFeed } from "@/baofund/relay/fundFeed";
@@ -327,7 +328,7 @@ export function BaoFundPage() {
               />
             ) : null
           }
-          fundLabel={breakdown.mainnetCashu ? "Fund with real Cashu" : "Fund this project (testnet)"}
+          fundLabel={breakdown.mainnetCashu ? "Fund with real Cashu (mainnet)" : `Fund this project (${fundUniverseLabel()})`}
         />
       )}
 
