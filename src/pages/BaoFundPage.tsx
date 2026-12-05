@@ -126,7 +126,7 @@ export function BaoFundPage() {
         setPledgeTarget({
           id: fundraiser.id,
           title: fundraiser.title,
-          mainnet: fundraiser.network === "mainnet",
+          mainnet: fundraiser.network === "mainnet" || fundraiser.settlement_rail === "cashu",
           ownerPubkey: fundraiser.owner_pubkey,
           rails: fundraiser.settlement_rail ? [fundraiser.settlement_rail] : undefined,
         });
@@ -291,7 +291,7 @@ export function BaoFundPage() {
             setPledgeTarget({
               id: target.frId ?? target.key,
               title: target.title,
-              mainnet: target.network === "mainnet",
+              mainnet: target.mainnetCashu === true,
               ownerPubkey: target.ownerPubkey,
               rails: target.rail ? [target.rail] : undefined,
               breakdown: target,
@@ -327,7 +327,7 @@ export function BaoFundPage() {
               />
             ) : null
           }
-          fundLabel={breakdown.network === "mainnet" ? "Fund with real Cashu" : "Fund this project (testnet)"}
+          fundLabel={breakdown.mainnetCashu ? "Fund with real Cashu" : "Fund this project (testnet)"}
         />
       )}
 

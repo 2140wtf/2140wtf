@@ -9,16 +9,37 @@ const draft = (over: Partial<CampaignCardDraft>): CampaignCardDraft => ({
 
 describe('breakdownFromDrafts', () => {
   it('groups milestone cards of one campaign and sums goal/raised', () => {
+    // Production milestone cards ALWAYS carry frStatus; it must not make the
+    // first card's slice stand in for the campaign total.
     const cards = [
-      draft({ id: 'fr_1::m1', frId: 'fr_1', title: 'Rack A', description: 'Deliverable A', goalSats: 60_000, pledgedSats: 25_000, status: 'unlocked', endTimeSec: 111 }),
-      draft({ id: 'fr_1::m2', frId: 'fr_1', title: 'Rack B', description: 'Deliverable B', goalSats: 90_000, pledgedSats: 10_000, status: 'locked', endTimeSec: 222 }),
+      draft({ id: 'fr_1::m1', frId: 'fr_1', title: 'Rack A', description: 'Deliverable A', goalSats: 60_000, pledgedSats: 25_000, status: 'unlocked', frStatus: 'open', endTimeSec: 111 }),
+      draft({ id: 'fr_1::m2', frId: 'fr_1', title: 'Rack B', description: 'Deliverable B', goalSats: 90_000, pledgedSats: 10_000, status: 'locked', frStatus: 'open', endTimeSec: 222 }),
       draft({ id: 'fr_2::m1', frId: 'fr_2', title: 'Other', goalSats: 5, pledgedSats: 5 }),
     ];
     const b = breakdownFromDrafts(cards, 'fr_1');
     expect(b?.frId).toBe('fr_1');
     expect(b?.milestones).toHaveLength(2);
     expect(b?.raisedSats).toBe(35_000);
+    expect(b?.goalSats).toBe(150_000);
     expect(b?.milestones[0]).toMatchObject({ title: 'Rack A', description: 'Deliverable A', amountSats: 60_000, status: 'unlocked', deadlineAt: 111 });
+  });
+
+  it('prefers a campaign-level card total over summing milestone slices', () => {
+    const cards = [
+      draft({ id: 'fr_1', frId: 'fr_1', title: 'Campaign', pledgedSats: 80_000, goalSats: 100_000, frStatus: 'funded' }),
+      draft({ id: 'fr_1::m1', frId: 'fr_1', title: 'Campaign - Milestone 1', pledgedSats: 40_000, goalSats: 50_000, frStatus: 'funded' }),
+      draft({ id: 'fr_1::m2', frId: 'fr_1', title: 'Campaign - Milestone 2', pledgedSats: 40_000, goalSats: 50_000, frStatus: 'funded' }),
+    ];
+    const b = breakdownFromDrafts(cards, 'fr_1');
+    expect(b?.raisedSats).toBe(80_000);
+    expect(b?.goalSats).toBe(100_000);
+  });
+
+  it('carries the real-money authority from the card into the breakdown', () => {
+    const b = breakdownFromDrafts([
+      draft({ id: 'fr_1::m1', frId: 'fr_1', mainnetCashu: true, rail: 'cashu', frStatus: 'open' }),
+    ], 'fr_1');
+    expect(b?.mainnetCashu).toBe(true);
   });
 
   it('returns null for an unknown campaign key', () => {
@@ -45,5 +66,6 @@ describe('breakdownFromApi', () => {
     expect(b.milestones[1]).toMatchObject({ title: 'Second', criteria: 'crit-2' });
     expect(b.runner).toBe('Agent + Human');
     expect(b.rail).toBe('cashu');
+    expect(b.mainnetCashu).toBe(true);
   });
 });

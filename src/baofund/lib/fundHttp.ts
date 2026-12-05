@@ -146,7 +146,11 @@ function wireErrorMessage(json: unknown, status: number): string {
   const w = (json ?? {}) as WireError;
   if (typeof w.error?.message === 'string' && w.error.message) return w.error.message;
   if (typeof w.message === 'string' && w.message) return w.message;
-  return `HTTP ${status}`;
+  // Some failures (notably NIP-98 AUTH_AUDIENCE_MISMATCH / AUTH_REPLAY) carry
+  // only a machine code. Collapsing those to a bare "HTTP 403" hides the one
+  // actionable detail from the donor/operator — keep the code in the message.
+  const code = wireErrorCode(json);
+  return code ? `HTTP ${status} (${code})` : `HTTP ${status}`;
 }
 
 function wireErrorCode(json: unknown): string | undefined {

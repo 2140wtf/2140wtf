@@ -350,6 +350,16 @@ describe('envelope + signal plumbing', () => {
     await expect(fundFetch('/v1/x')).rejects.toThrow('HTTP 419');
   });
 
+  it('keeps a machine error code visible when the body has no human message', async () => {
+    // NIP-98 audience/replay failures come back code-only. A bare "HTTP 403"
+    // gave the donor nothing to act on.
+    vi.stubGlobal('fetch', vi.fn(async () => bareJson(403, { error: { code: 'AUTH_AUDIENCE_MISMATCH' } })));
+    const err = await fundFetch('/v1/fundraisers').catch((e) => e);
+    expect(err).toBeInstanceOf(FundHttpError);
+    expect((err as FundHttpError).code).toBe('AUTH_AUDIENCE_MISMATCH');
+    expect((err as Error).message).toBe('HTTP 403 (AUTH_AUDIENCE_MISMATCH)');
+  });
+
   it('passes the caller\u2019s AbortSignal straight through to every leg', async () => {
     const controller = new AbortController();
     const seen: AbortSignal[] = [];

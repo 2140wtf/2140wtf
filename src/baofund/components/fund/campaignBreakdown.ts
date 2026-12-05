@@ -32,9 +32,14 @@ export interface CampaignBreakdown {
   runner?: string;
   rail?: string;
   /** Settlement network ('testnet' | 'mainnet' | 'demo') when the API detail
-   *  supplied it - the mainnet-Cashu detection for pledges uses this before
-   *  falling back to the description marker. */
+   *  supplied it - kept for display. Pledges must use `mainnetCashu` (the
+   *  card's fail-closed money authority) instead. */
   network?: string;
+  /** True when this campaign settles in REAL mainnet Cashu. Carried from the
+   *  card's `mainnetCashu` flag (drafts) or the API record (detail) so the
+   *  breakdown → Fund path keeps the real-money rail instead of silently
+   *  falling back to the testnet pledge flow. */
+  mainnetCashu?: boolean;
   frStatus?: string;
   roomAvailable?: boolean;
   /** Founder pubkey (dispute party B). */
@@ -51,15 +56,24 @@ export function breakdownFromDrafts(cards: CampaignCardDraft[], key: string): Ca
   const mine = cards.filter((c) => (c.frId ?? c.id.split('::')[0]) === key);
   if (mine.length === 0) return null;
   const first = mine[0];
-  const goalSats = mine.reduce((sum, c) => sum + (c.goalSats || 0), 0);
-  const raisedSats = mine.reduce((sum, c) => sum + (c.pledgedSats || 0), 0);
+  // A campaign-level card (its id has no `::<milestone>` suffix) carries the
+  // authoritative campaign totals. Milestone cards only carry their slice of
+  // the waterfall, so summing them is correct ONLY when no campaign card is
+  // present. `first.frStatus` is set on EVERY card, so it cannot stand in for
+  // "this is the campaign-level card" (that bug under-reported raised sats as
+  // the first milestone's slice and mis-drew the pledge waterfall).
+  const campaignLevel = mine.find((c) => !c.id.includes('::'));
+  const summedGoalSats = mine.reduce((sum, c) => sum + (c.goalSats || 0), 0);
+  const summedRaisedSats = mine.reduce((sum, c) => sum + (c.pledgedSats || 0), 0);
   return {
     key,
     ...(first.frId ? { frId: first.frId } : {}),
     title: campaignTitle(first, mine.length),
     description: first.description,
-    goalSats: first.goalSats >= goalSats || mine.length === 1 ? first.goalSats : goalSats,
-    raisedSats: first.frStatus ? first.pledgedSats : raisedSats,
+    goalSats: campaignLevel ? campaignLevel.goalSats : summedGoalSats,
+    raisedSats: campaignLevel ? campaignLevel.pledgedSats : summedRaisedSats,
+    // Money authority: only the card's explicit mainnet flag is trusted.
+    mainnetCashu: first.mainnetCashu === true,
     runner: first.runner,
     rail: first.rail,
     frStatus: first.frStatus,
@@ -98,6 +112,9 @@ export function breakdownFromApi(fr: BaoFundraiser, milestones: BaoMilestone[]):
     runner: fr.runner_type === 'agent' ? 'Agent' : fr.runner_type === 'agent_human' ? 'Agent + Human' : 'Human',
     rail: fr.settlement_rail,
     network: fr.network,
+    // Same money authority the card/feed uses: the API network field OR the
+    // cashu settlement rail opens the real-money flow (fail closed otherwise).
+    mainnetCashu: fr.network === 'mainnet' || fr.settlement_rail === 'cashu',
     frStatus: fr.status,
     roomAvailable: fr.chat_room_available,
     ownerPubkey: fr.owner_pubkey,
