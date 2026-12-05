@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, X, Download } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageOff, X, Download } from 'lucide-react';
 import { Blurhash } from 'react-blurhash';
 import { cn } from '@/lib/utils';
 import { isValidBlurhash } from '@/lib/blurhash';
@@ -184,12 +184,19 @@ function GridImage({
   blurhash?: string;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [probedAspectRatio, setProbedAspectRatio] = useState<string | undefined>(undefined);
   const imgRef = useRef<HTMLImageElement>(null);
-  const { src, onError } = useBlossomFallback(url);
+  const { src, onError: tryNextMirror } = useBlossomFallback(url);
+
+  // A new URL gets a fresh chance to load.
+  useEffect(() => {
+    setLoaded(false);
+    setFailed(false);
+  }, [url]);
 
   // If the image is already cached by the browser, onLoad may have
-  // fired before the ref was attached. Check on mount.
+  // fired before the ref was attached. Check on mount and after URL changes.
   useEffect(() => {
     if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
       setLoaded(true);
@@ -198,7 +205,7 @@ function GridImage({
         if (w && h) setProbedAspectRatio(`${w} / ${h}`);
       }
     }
-  }, [dim]);
+  }, [dim, url]);
 
   const isSingle = visibleCount === 1;
 
@@ -237,7 +244,7 @@ function GridImage({
       onClick={onOpen}
     >
       {/* Placeholder shown while the image is loading */}
-      {!loaded && (
+      {!loaded && !failed && (
         isValidBlurhash(blurhash) ? (
           // Blurhash canvas fills the container via CSS — pass small integer decode
           // resolution; the canvas is stretched to 100%×100% by the style prop.
@@ -259,28 +266,44 @@ function GridImage({
           <Skeleton className="absolute inset-0 w-full h-full rounded-none" />
         )
       )}
-      <img
-        ref={imgRef}
-        src={src}
-        alt=""
-        width={dimensions?.width}
-        height={dimensions?.height}
-        className={cn(
-          'absolute inset-0 w-full h-full object-cover transition-all duration-300 hover:scale-[1.02]',
-          loaded ? 'opacity-100' : 'opacity-0',
-        )}
-        loading="lazy"
-        onLoad={(e) => {
-          setLoaded(true);
-          if (!dim) {
-            const img = e.currentTarget;
-            if (img.naturalWidth && img.naturalHeight) {
-              setProbedAspectRatio(`${img.naturalWidth} / ${img.naturalHeight}`);
+      {failed ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-muted text-muted-foreground">
+          <ImageOff className="size-5" />
+          <span className="text-xs">Image unavailable</span>
+        </div>
+      ) : (
+        <img
+          ref={imgRef}
+          src={src}
+          alt=""
+          width={dimensions?.width}
+          height={dimensions?.height}
+          className={cn(
+            'absolute inset-0 w-full h-full object-cover transition-all duration-300 hover:scale-[1.02]',
+            loaded ? 'opacity-100' : 'opacity-0',
+          )}
+          loading="lazy"
+          onLoad={(e) => {
+            setLoaded(true);
+            setFailed(false);
+            if (!dim) {
+              const img = e.currentTarget;
+              if (img.naturalWidth && img.naturalHeight) {
+                setProbedAspectRatio(`${img.naturalWidth} / ${img.naturalHeight}`);
+              }
             }
-          }
-        }}
-        onError={onError}
-      />
+          }}
+          onError={() => {
+            // Swap to the next Blossom mirror; when every candidate failed,
+            // stop the skeleton and show an honest placeholder.
+            if (tryNextMirror()) {
+              setLoaded(false);
+            } else {
+              setFailed(true);
+            }
+          }}
+        />
+      )}
       {/* "+N" overlay on last visible image */}
       {overflow > 0 && (
         <div className="absolute inset-0 bg-black/50 flex items-center justify-center backdrop-blur-[2px]">

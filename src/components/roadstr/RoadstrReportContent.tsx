@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { encodeEventAddress } from '@/lib/encodeEvent';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, timeUntil } from '@/lib/timeAgo';
 import { cn } from '@/lib/utils';
 import {
   computeEffectiveExpiry,
@@ -106,8 +106,8 @@ export function RoadstrReportContent({
                 {expanded && (
                   <span className="text-muted-foreground">
                     {active
-                      ? `Expires ${timeAgo(effectiveExpiry)}`
-                      : 'Expired'}
+                      ? `Expires in ${timeUntil(effectiveExpiry)}`
+                      : `Expired ${timeAgo(effectiveExpiry)} ago`}
                   </span>
                 )}
               </div>

@@ -36,7 +36,7 @@ import {
   type GammaStatusUpdate,
 } from '@/lib/gammaMarkets';
 import type { Nip17Message } from '@/lib/nip17';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, timeUntil } from '@/lib/timeAgo';
 import { cn } from '@/lib/utils';
 
 interface OrderMessageCardProps {
@@ -328,7 +328,7 @@ export function OrderMessageCard({ message, isMe }: OrderMessageCardProps) {
             >
               {shippingUpdate.carrier && <p>Carrier: {shippingUpdate.carrier}</p>}
               {shippingUpdate.tracking && <p>Tracking: {shippingUpdate.tracking}</p>}
-              {shippingUpdate.eta && <p>ETA: {timeAgo(shippingUpdate.eta)}</p>}
+              {shippingUpdate.eta && <p>ETA: {timeUntil(shippingUpdate.eta)}</p>}
             </div>
           )}
 

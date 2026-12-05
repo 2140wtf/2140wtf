@@ -46,6 +46,10 @@ export const SPA_ROUTE_SHELLS = [
   'bao/markets',
   // Static surfaces that get pasted into chats, posts and agent prompts.
   // Nothing dynamic belongs here: an id in the path cannot be pre-generated.
+  'feed',
+  'notifications',
+  'events',
+  'btcmap',
   'wallet',
   'market',
   'pets',

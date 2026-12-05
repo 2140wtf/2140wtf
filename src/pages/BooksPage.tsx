@@ -63,6 +63,8 @@ export function BooksPage() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isError,
+    isFetchNextPageError,
   } = feedQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -70,6 +72,8 @@ export function BooksPage() {
     isFetchingNextPage,
     fetchNextPage,
     pageCount: rawData?.pages?.length,
+    isError,
+    isFetchNextPageError,
   });
 
   const handleRefresh = usePageRefresh(["book-feed", activeTab]);

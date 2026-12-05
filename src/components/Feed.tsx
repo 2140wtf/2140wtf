@@ -16,6 +16,7 @@ import LoginDialog from '@/components/auth/LoginDialog';
 import { useOnboarding } from '@/hooks/useOnboarding';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useFeed } from '@/hooks/useFeed';
+import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { useFeedStream } from '@/hooks/useFeedStream';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { useMutedAuthorFilter } from '@/hooks/useMutedAuthorFilter';
@@ -377,26 +378,19 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = activeQuery;
 
-  // Auto-fetch page 2 as soon as page 1 arrives for smoother scrolling
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && rawData?.pages?.length === 1) {
-      fetchNextPage();
-    }
-  }, [hasNextPage, isFetchingNextPage, rawData?.pages?.length, fetchNextPage]);
-
-  // Intersection observer for infinite scroll
-  const { ref: scrollRef, inView } = useInView({
-    threshold: 0,
-    rootMargin: '400px',
+  // Shared infinite-scroll wiring: auto-fetch page 2 once, observe the
+  // sentinel, and stop both paths after a failed page fetch.
+  const { scrollRef } = useInfiniteScroll({
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    pageCount: rawData?.pages?.length,
+    isFetchNextPageError,
+    isError,
   });
-
-  useEffect(() => {
-    if (inView && hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
-    }
-  }, [inView, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Flatten, deduplicate, and filter muted content.
   const derivedItems = useMemo(() => {
@@ -993,13 +987,14 @@ function HashtagFeedContent({ tag }: { tag: string }) {
   const { nostr } = useNostr();
   const { muteItems } = useMuteList();
   const { feedSettings } = useFeedSettings();
+  const isOnline = useIsOnline();
   const kinds = getEnabledFeedKinds(feedSettings).filter((k) => !isRepostKind(k));
   const kindsKey = [...kinds].sort().join(',');
 
   const queryKey = useMemo(() => ['hashtag-feed', tag, kindsKey], [tag, kindsKey]);
   const handleRefresh = usePageRefresh(queryKey);
 
-  const { data: events, isLoading } = useQuery<NostrEvent[]>({
+  const { data: events, isLoading, isError, isFetching, refetch } = useQuery<NostrEvent[]>({
     queryKey,
     queryFn: async ({ signal }) => {
       const appRelays = nostr.group(APP_SEARCH_RELAYS);
@@ -1030,6 +1025,23 @@ function HashtagFeedContent({ tag }: { tag: string }) {
     );
   }
 
+  if (isError && filteredEvents.length === 0) {
+    return (
+      <PullToRefresh onRefresh={handleRefresh}>
+        <FeedEmptyState
+          message={
+            isOnline
+              ? `Something went wrong loading posts with #${tag}.`
+              : `We couldn't load posts with #${tag}.`
+          }
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+          isOffline={!isOnline}
+        />
+      </PullToRefresh>
+    );
+  }
+
   if (filteredEvents.length === 0) {
     return (
       <PullToRefresh onRefresh={handleRefresh}>
@@ -1054,13 +1066,14 @@ function GeotagFeedContent({ tag }: { tag: string }) {
   const { nostr } = useNostr();
   const { muteItems } = useMuteList();
   const { feedSettings } = useFeedSettings();
+  const isOnline = useIsOnline();
   const kinds = getEnabledFeedKinds(feedSettings).filter((k) => !isRepostKind(k));
   const kindsKey = [...kinds].sort().join(',');
 
   const queryKey = useMemo(() => ['geotag-feed', tag, kindsKey], [tag, kindsKey]);
   const handleRefresh = usePageRefresh(queryKey);
 
-  const { data: events, isLoading } = useQuery<NostrEvent[]>({
+  const { data: events, isLoading, isError, isFetching, refetch } = useQuery<NostrEvent[]>({
     queryKey,
     queryFn: async ({ signal }) => {
       const appRelays = nostr.group(APP_SEARCH_RELAYS);
@@ -1089,6 +1102,23 @@ function GeotagFeedContent({ tag }: { tag: string }) {
           <NoteCardSkeleton key={i} />
         ))}
       </div>
+    );
+  }
+
+  if (isError && filteredEvents.length === 0) {
+    return (
+      <PullToRefresh onRefresh={handleRefresh}>
+        <FeedEmptyState
+          message={
+            isOnline
+              ? `Something went wrong loading posts near ${tag}.`
+              : `We couldn't load posts near ${tag}.`
+          }
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+          isOffline={!isOnline}
+        />
+      </PullToRefresh>
     );
   }
 

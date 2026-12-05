@@ -16,11 +16,28 @@ export interface ShopWithMeta extends BtcShop {
   reviews: number;
 }
 
-async function loadStaticData(): Promise<BtcShop[]> {
+/** User-facing message for any unusable BTC Map dataset response. */
+export const BTC_MAP_DATA_UNAVAILABLE = 'BTC Map data is temporarily unavailable.';
+
+export async function loadStaticData(): Promise<BtcShop[]> {
   const response = await fetch('/btcmap-data.json', { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`Failed to load BTC Map data: ${response.status}`);
-  const data = await response.json();
-  if (!Array.isArray(data)) throw new Error('Invalid BTC Map data format');
+
+  // A static host (or a SPA fallback) can answer 200 with index.html. Parsing
+  // that as JSON throws `Unexpected token '<'`, which used to surface raw in
+  // the UI — check the content type and translate parse failures instead.
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error(BTC_MAP_DATA_UNAVAILABLE);
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(BTC_MAP_DATA_UNAVAILABLE);
+  }
+  if (!Array.isArray(data)) throw new Error(BTC_MAP_DATA_UNAVAILABLE);
   return data as BtcShop[];
 }
 
