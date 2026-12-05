@@ -31,8 +31,8 @@ class Nip05FetchError extends Error {
  *
  * Throws {@link Nip05FetchError} on any failure instead of returning null so
  * the caller can classify deterministic vs transient and persist a negative
- * cache entry. (CORS blocks surface as `TypeError`; the 800 ms budget as an
- * `AbortError`.)
+ * cache entry. (CORS blocks surface as `TypeError`; the bounded fetch budget
+ * as a `TimeoutError`/`AbortError`.)
  */
 async function fetchNostrJson(url: URL, signal: AbortSignal): Promise<Record<string, unknown>> {
   try {
@@ -48,7 +48,11 @@ async function fetchNostrJson(url: URL, signal: AbortSignal): Promise<Record<str
     );
   } catch (err) {
     if (err instanceof Nip05FetchError) throw err;
-    const isTimeout = err instanceof Error && err.name === 'AbortError';
+    // `AbortSignal.timeout` aborts with a `TimeoutError` in modern browsers
+    // and Node; an outer query cancellation uses `AbortError`. Both are
+    // transient (retry may help), unlike a CORS/network TypeError.
+    const isTimeout = err instanceof Error
+      && (err.name === 'AbortError' || err.name === 'TimeoutError');
     const deterministic = !isTimeout;
     throw new Nip05FetchError(
       `NIP-05 fetch failed for ${url.hostname} (${err instanceof Error ? err.message : String(err)})`,
@@ -126,7 +130,10 @@ export function useNip05Resolve(identifier: string | undefined) {
       const url = new URL('/.well-known/nostr.json', `https://${domain}`);
       url.searchParams.set('name', name);
 
-      const fetchSignal = AbortSignal.any([signal, AbortSignal.timeout(800)]);
+      // 6 s budget: a real cross-origin .well-known fetch routinely takes
+      // longer than the old 800 ms (which made slow-but-reachable domains
+      // look CORS-blocked). Still bounded so a dead host cannot stall a badge.
+      const fetchSignal = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
 
       let data: Record<string, unknown>;
       try {

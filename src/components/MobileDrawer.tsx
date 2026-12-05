@@ -59,7 +59,7 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
   const { config } = useAppContext();
   const homePage = config.homePage;
   const hasUnread = useHasUnreadNotifications();
-  const unreadCount = useUnreadNotificationsCount();
+  const { count: unreadCount, atLeast: unreadCountAtLeast } = useUnreadNotificationsCount();
   const hasUnreadMessages = useHasUnreadMessages();
   const { hasUnread: hasUnreadGroups } = useGroupChatHasUnread();
   const [editing, setEditing] = useState(false);
@@ -352,6 +352,7 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
                       return undefined;
                     }}
                     getIndicatorCount={(id) => id === 'notifications' ? unreadCount : undefined}
+                    getIndicatorCountAtLeast={(id) => id === 'notifications' ? unreadCountAtLeast : undefined}
                     linkClassName="text-base"
                     homePage={homePage}
                     minimal
@@ -418,6 +419,7 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
                       return undefined;
                     }}
                     getIndicatorCount={(id) => id === 'notifications' ? unreadCount : undefined}
+                    getIndicatorCountAtLeast={(id) => id === 'notifications' ? unreadCountAtLeast : undefined}
                     linkClassName="text-base"
                     homePage={homePage}
                     minimal

@@ -159,6 +159,8 @@ export interface SidebarNavItemProps {
   showIndicator?: boolean;
   /** Unread count shown as a numeric badge instead of the plain dot. */
   indicatorCount?: number;
+  /** Render the numeric badge as "99+" instead of the clamped count. */
+  indicatorCountAtLeast?: boolean;
   /** Extra classes on the link. Defaults to 'text-lg' for desktop. */
   linkClassName?: string;
   /** Sidebar item ID configured as the homepage. */
@@ -170,7 +172,7 @@ export interface SidebarNavItemProps {
 }
 
 export function SidebarNavItem({
-  id, active, editing, onRemove, onClick, profilePath, showIndicator, indicatorCount, linkClassName, homePage, compact, minimal,
+  id, active, editing, onRemove, onClick, profilePath, showIndicator, indicatorCount, indicatorCountAtLeast, linkClassName, homePage, compact, minimal,
 }: SidebarNavItemProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: !editing });
   const style = { transform: CSS.Transform.toString(transform), transition };
@@ -217,7 +219,7 @@ export function SidebarNavItem({
           {showIndicator && (
             indicatorCount !== undefined && indicatorCount > 0 ? (
               <span className="absolute -top-1.5 -right-2 min-w-4 h-4 px-0.5 rounded-full bg-primary text-primary-foreground text-[9px] font-bold leading-4 text-center">
-                {indicatorCount > 99 ? '99+' : indicatorCount}
+                {indicatorCountAtLeast || indicatorCount > 99 ? '99+' : indicatorCount}
               </span>
             ) : (
               <span className="absolute -top-1 right-0 size-2.5 bg-primary rounded-full" />
@@ -297,6 +299,7 @@ export interface SidebarNavListProps {
   getProfilePath?: (id: string) => string | undefined;
   getShowIndicator?: (id: string) => boolean | undefined;
   getIndicatorCount?: (id: string) => number | undefined;
+  getIndicatorCountAtLeast?: (id: string) => boolean | undefined;
   linkClassName?: string;
   /** Sidebar item ID configured as the homepage. */
   homePage?: string;
@@ -307,7 +310,7 @@ export interface SidebarNavListProps {
 }
 
 export function SidebarNavList({
-  items, editing, onRemove, onReorder, isActive, getOnClick, getProfilePath, getShowIndicator, getIndicatorCount, linkClassName, homePage, compact, minimal,
+  items, editing, onRemove, onReorder, isActive, getOnClick, getProfilePath, getShowIndicator, getIndicatorCount, getIndicatorCountAtLeast, linkClassName, homePage, compact, minimal,
 }: SidebarNavListProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -414,6 +417,7 @@ export function SidebarNavList({
               profilePath={getProfilePath?.(id)}
               showIndicator={getShowIndicator?.(id)}
               indicatorCount={getIndicatorCount?.(id)}
+              indicatorCountAtLeast={getIndicatorCountAtLeast?.(id)}
               linkClassName={linkClassName}
               homePage={homePage}
               compact={compact}

@@ -160,8 +160,12 @@ export function NotificationsPage() {
     newNotificationIds,
     isLoading,
     hasFetched,
+    isError,
+    refetch,
     markAsRead,
     markIdsRead,
+    markAsReadError,
+    retryMarkAsRead,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
@@ -273,6 +277,21 @@ export function NotificationsPage() {
 
       {/* Content */}
       <PullToRefresh onRefresh={handleRefresh}>
+        {user && markAsReadError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 border-b border-border bg-destructive/10 px-4 py-2 text-xs text-destructive"
+          >
+            <span>Read state could not be synced to your account.</span>
+            <button
+              type="button"
+              onClick={() => { void retryMarkAsRead(); }}
+              className="shrink-0 font-medium underline underline-offset-2 hover:no-underline"
+            >
+              Try again
+            </button>
+          </div>
+        )}
         {user && activeTab === 'all' && unreadConversations.length > 0 && (
           <DmNotificationSection conversations={unreadConversations.map(({ conversation }) => conversation)} />
         )}
@@ -288,6 +307,18 @@ export function NotificationsPage() {
             {Array.from({ length: 4 }).map((_, i) => (
               <NotificationSkeleton key={i} />
             ))}
+          </div>
+        ) : isError ? (
+          <div role="alert" className="py-16 text-center text-muted-foreground">
+            <p className="font-medium text-foreground">Could not load notifications.</p>
+            <p className="mt-1 text-sm">Check your connection and try again.</p>
+            <button
+              type="button"
+              onClick={refetch}
+              className="mt-4 rounded-full border border-border px-4 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              Try again
+            </button>
           </div>
         ) : filteredGroups.length > 0 ? (
           <div>

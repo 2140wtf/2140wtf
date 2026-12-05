@@ -2,29 +2,28 @@ import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 
 import { useNip05Resolve } from '@/hooks/useNip05Resolve';
-import { setNip05Cached } from '@/lib/nip05Cache';
 
 /**
  * Verifies a NIP-05 identifier against an expected pubkey.
  *
- * Primary path delegates to useNip05Resolve so both hooks share the same
- * TanStack Query cache entry — one network request serves verification and
- * resolution.
+ * VERIFICATION means the identifier's owning domain says so: the primary path
+ * delegates to useNip05Resolve and the result is `true` only when the domain's
+ * .well-known/nostr.json maps the identifier to exactly `pubkey`.
  *
- * FALLBACK (relay kind-0, VERIFICATION ONLY): when the HTTP well-known check
- * fails — CORS block, HTTP 4xx, network error (including a fresh negative-
- * cache hit inside useNip05Resolve) — or definitively reports the identifier
- * absent, we query the expected pubkey's kind-0 metadata event through the
- * app's existing Nostr pool and check whether its content JSON declares the
- * same `nip05` identifier. This is only possible for VERIFICATION because we
- * already hold the pubkey, so a single `authors: [pubkey]` filter answers the
- * question. Relay-based RESOLUTION (identifier → pubkey) is NOT attempted
- * here or in useNip05Resolve — Nostr filters cannot search event content, so
- * it is not practical.
+ * KIND-0 CLAIM (never verification): a pubkey's own kind-0 metadata can
+ * declare any `nip05` string without owning that domain, so it is a
+ * self-assertion. When the HTTP check fails — CORS block, HTTP 4xx, network
+ * error (including a fresh negative-cache hit inside useNip05Resolve) — or
+ * definitively reports the identifier absent, we still query the expected
+ * pubkey's kind-0 event and expose `claimedInKind0`. That claim is:
+ *   - never used for `data` (the verified flag the badges render on),
+ *   - never written into the shared NIP-05 resolution cache (a self-claim
+ *     must not become a future "resolution"),
+ *   - available to any UI that explicitly wants to show "claimed".
  *
- * Returns `true` only when the identifier resolves to exactly the expected
- * pubkey (HTTP path) or the pubkey's kind-0 metadata claims the identifier
- * (relay fallback). Returns `false` while pending or if verification fails.
+ * Returns `data: true` only on an HTTP match. `isPending`/`isError` describe
+ * the HTTP query, so callers can distinguish "still checking" from "domain
+ * unreachable".
  */
 export function useNip05Verify(nip05: string | undefined, pubkey: string | undefined) {
   const { nostr } = useNostr();
@@ -36,11 +35,11 @@ export function useNip05Verify(nip05: string | undefined, pubkey: string | undef
   // query is merely pending there is nothing to fall back from yet.
   const httpFailed = !!nip05 && !!pubkey && (resolveQuery.isError || resolveQuery.data === null);
 
-  const fallbackQuery = useQuery<boolean>({
-    queryKey: ['nip05-verify-relay', nip05, pubkey],
+  const claimQuery = useQuery<boolean>({
+    queryKey: ['nip05-kind0-claim', nip05, pubkey],
     queryFn: async ({ signal }) => {
-      // VERIFICATION-ONLY relay fallback: one kind-0 query for the pubkey we
-      // already have (mirrors the pool usage in useAuthor.ts / authorQueryOptions).
+      // One kind-0 query for the pubkey we already have (mirrors the pool
+      // usage in useAuthor.ts / authorQueryOptions).
       const [event] = await nostr.query(
         [{ kinds: [0], authors: [pubkey!], limit: 1 }],
         { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) },
@@ -52,17 +51,10 @@ export function useNip05Verify(nip05: string | undefined, pubkey: string | undef
         // case so a profile claiming "Chad@host" matches the URL's
         // "chad@host" — mirroring the case-insensitive name lookup in
         // useNip05Resolve.
-        const matches = typeof content.nip05 === 'string'
+        return typeof content.nip05 === 'string'
           && content.nip05.toLowerCase() === nip05!.toLowerCase();
-        if (matches) {
-          // The kind-0 claim doubles as a resolution (identifier → pubkey):
-          // feed it into the SAME NIP-05 cache the resolve hook uses, so
-          // future visits skip both the HTTP fetch and this relay query.
-          void setNip05Cached(nip05!, pubkey!);
-        }
-        return matches;
       } catch {
-        return false; // malformed kind-0 content — cannot verify
+        return false; // malformed kind-0 content — no claim to read
       }
     },
     enabled: httpFailed,
@@ -73,17 +65,17 @@ export function useNip05Verify(nip05: string | undefined, pubkey: string | undef
 
   const { data: resolvedPubkey, ...rest } = resolveQuery;
 
-  // Prefer the shared HTTP resolution; when it failed, the relay kind-0
-  // fallback feeds the same boolean result into the same query state.
-  const verified = resolvedPubkey != null
-    ? !!pubkey && resolvedPubkey === pubkey
-    : fallbackQuery.data === true;
+  // Verified = the DOMAIN resolved the identifier to this pubkey. A matching
+  // kind-0 claim is deliberately excluded: it proves nothing about ownership.
+  const verifiedByHttp = resolvedPubkey != null && !!pubkey && resolvedPubkey === pubkey;
+  const claimedInKind0 = claimQuery.data === true;
 
   return {
     ...rest,
-    data: verified,
-    // A successful fallback supersedes the HTTP failure so callers see a
-    // clean success instead of a confusing isError + data pair.
-    isError: rest.isError && !verified,
+    /** True only when the well-known document maps the identifier to `pubkey`. */
+    data: verifiedByHttp,
+    verifiedByHttp,
+    /** True when the pubkey's own kind-0 metadata claims this identifier. */
+    claimedInKind0,
   };
 }
