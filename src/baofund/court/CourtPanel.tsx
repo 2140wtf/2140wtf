@@ -88,6 +88,13 @@ import './court.css';
 
 const COURT_KIND_DISPUTE = 38025;
 
+/**
+ * Relay read state. An empty map/list is NOT evidence of "nothing on the
+ * relay": the socket may still be connecting, may have failed, or may not
+ * have sent EOSE yet. Every empty-state claim below is gated on this.
+ */
+type CourtRelayState = 'connecting' | 'online' | 'error';
+
 /** Module-level clock: keeps Date.now out of component scope (react-hooks
  *  purity lint) - handlers call this at event time, never render time. */
 function nowSeconds(): number {
@@ -164,6 +171,10 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
   const [inbox, setInbox] = React.useState<InboxRow[]>([]);
   const [status, setStatus] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  // Connection/backfill state for the public relay subscription. `synced` is
+  // set only on EOSE: before that, "no disputes" would be a guess.
+  const [relayState, setRelayState] = React.useState<CourtRelayState>('connecting');
+  const [synced, setSynced] = React.useState(false);
   const [round, setRound] = React.useState(1);
   const [marketVolume, setMarketVolume] = React.useState(200_000);
   // ── S6 state: vote events per dispute + the selected dispute + vote draft ──
@@ -313,6 +324,18 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
   // ── Relay subscribe: disputes (public), my candidacies, my gift wraps ──
   React.useEffect(() => {
     if (!relayUrl) return;
+    // One relay per universe: a switch must not leave the other deployment's
+    // disputes/inbox on screen while the new query is in flight.
+    setDisputes(new Map());
+    setCandidacies(new Map());
+    setInbox([]);
+    setVoteEvents(new Map());
+    setSelectionByIdx(new Map());
+    setThresholds(new Map());
+    setEscalationEvents([]);
+    setAuditEvents([]);
+    setRelayState('connecting');
+    setSynced(false);
     let ws: WebSocket | null = null;
     let closed = false;
     let attempt = 0;
@@ -340,12 +363,23 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
       try { ws = new WebSocket(relayUrl); } catch { schedule(); return; }
       ws.onopen = () => {
         attempt = 0;
+        if (!closed) setRelayState('online');
         try { ws?.send(JSON.stringify(['REQ', 'court-s4', ...filters])); } catch { /* retry via onclose */ }
       };
       ws.onmessage = (m) => {
         let msg: unknown;
         try { msg = JSON.parse(String(m.data)); } catch { return; }
-        if (!Array.isArray(msg) || msg[0] !== 'EVENT') return;
+        if (!Array.isArray(msg)) return;
+        // EOSE is the relay's "backfill finished" signal. Until it arrives the
+        // empty list is just "not read yet", never "no disputes".
+        if (msg[0] === 'EOSE') {
+          if (!closed) {
+            setSynced(true);
+            setRelayState('online');
+          }
+          return;
+        }
+        if (msg[0] !== 'EVENT') return;
         const ev = msg[2] as { id: string; pubkey: string; kind: number; created_at: number; tags: string[][]; content: string; sig: string } | undefined;
         // Raw WebSocket ingress: verify the signature before folding. A
         // hostile relay could otherwise inject forged disputes/selections
@@ -394,7 +428,12 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
           });
         }
       };
-      ws.onclose = () => { if (!closed) schedule(); };
+      ws.onerror = () => {
+        // Reported only while the subscription is live: cleanup closes a
+        // CONNECTING socket, and that abort is not a relay failure.
+        if (!closed) setRelayState('error');
+      };
+      ws.onclose = () => { if (!closed) { setRelayState('error'); schedule(); } };
     };
     const schedule = () => {
       attempt = Math.min(attempt + 1, 6);
@@ -443,7 +482,13 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
     try {
       const del = { kind: 5, created_at: nowSeconds(), tags: [['e', row.eventId]], content: 'retract juror candidacy' };
       const signed = await signEvent(del);
-      await sendToRelay(relayUrl, signed);
+      const ok = await sendToRelay(relayUrl, signed);
+      // A NIP-09 request the relay did not accept changes nothing: keep the
+      // row and say so, instead of claiming a retraction that never happened.
+      if (!ok) {
+        setError('Relay did not accept the retraction in time - the candidacy is still live.');
+        return;
+      }
       setCandidacies((p) => { const n = new Map(p); n.delete(row.eventId); return n; });
       setStatus('Candidacy retracted (NIP-09 deletion request published).');
     } catch (err) {
@@ -580,7 +625,19 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
             show test disputes
           </label>
         </div>
-        {visibleDisputes.length === 0 && <div className="dispute-status-phase">No live disputes on the relay.</div>}
+        {relayState === 'error' && (
+          <div className="dispute-status-phase" data-testid="court-relay-error" role="status">
+            Could not reach {relayUrl} - retrying. This is a fetch failure, not a
+            statement that no dispute exists.
+          </div>
+        )}
+        {visibleDisputes.length === 0 && relayState !== 'error' && (
+          <div className="dispute-status-phase">
+            {synced
+              ? 'No live disputes on the relay.'
+              : `Reading disputes from ${relayUrl}…`}
+          </div>
+        )}
         {hiddenTestCount > 0 && (
           <div className="dispute-status-phase" style={{ color: 'var(--np-muted)' }}>
             {hiddenTestCount} test dispute{hiddenTestCount === 1 ? '' : 's'} hidden during the testing phase.
@@ -617,7 +674,15 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
       {myPubkey && (
         <div className="dispute-status-card">
           <div className="dispute-status-head"><strong>My candidacies</strong></div>
-          {candidacies.size === 0 && <div className="dispute-status-phase">None yet.</div>}
+          {candidacies.size === 0 && (
+            <div className="dispute-status-phase">
+              {relayState === 'error'
+                ? 'Could not read your candidacies from the relay - retrying.'
+                : synced
+                  ? 'None yet.'
+                  : 'Reading your candidacies…'}
+            </div>
+          )}
           {[...candidacies.values()]
             .filter((c) => showTests || !isTestDispute(disputes.get(c.disputeId)?.escrowId))
             .sort((a, b) => b.createdAt - a.createdAt)
@@ -637,7 +702,15 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
 
       <div className="dispute-status-card">
         <div className="dispute-status-head"><strong>Juror voting</strong></div>
-        {visibleDisputes.length === 0 && <div className="dispute-status-phase">No disputes to vote on.</div>}
+        {visibleDisputes.length === 0 && (
+          <div className="dispute-status-phase">
+            {relayState === 'error'
+              ? 'Could not read disputes from the relay - retrying.'
+              : synced
+                ? 'No disputes to vote on.'
+                : 'Reading disputes…'}
+          </div>
+        )}
         {visibleDisputes.map((d) => (
           <VoteSection
             key={d.eventId}
@@ -646,7 +719,7 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
             events={voteEvents.get(d.eventId) ?? []}
             selected={voteDisputeId === d.eventId}
             onSelect={() => setVoteDisputeId(voteDisputeId === d.eventId ? null : d.eventId)}
-            threshold={thresholds.get(d.eventId) ?? 2}
+            threshold={thresholds.get(d.eventId) ?? null}
             roster={selectionByIdx.get(d.eventId) ?? null}
             jurorIdx={
               myPubkey
@@ -672,9 +745,27 @@ export function CourtPanel(props: CourtPanelProps): React.ReactElement {
         <div className="dispute-status-head"><strong>Court inbox</strong>
           {nip60Signer
             ? <button type="button" className="dispute-btn" onClick={() => void drainInbox()} data-testid="court-inbox-drain">Unwrap</button>
-            : <span title="Gift wraps are NIP-44 encrypted; this login method holds no NIP-44 keys">🔒 locked for this login method</span>}
+            : myPubkey
+              ? <span title="Gift wraps are NIP-44 encrypted; this login method holds no NIP-44 keys">🔒 locked for this login method</span>
+              : <span>Sign in to unwrap court messages</span>}
         </div>
-        {inbox.length === 0 && <div className="dispute-status-phase">No court summons or ceremony messages.</div>}
+        {!myPubkey ? (
+          <div className="dispute-status-phase">Sign in to read court messages.</div>
+        ) : !nip60Signer ? (
+          <div className="dispute-status-phase">
+            Encrypted court messages are locked for this login method - no
+            NIP-44 key is available, so nothing was read (not "no messages").
+          </div>
+        ) : relayState === 'error' ? (
+          <div className="dispute-status-phase" data-testid="court-inbox-relay-error" role="status">
+            Could not reach {relayUrl} for the court inbox - retrying. This is a
+            fetch failure, not a statement that no message exists.
+          </div>
+        ) : !synced ? (
+          <div className="dispute-status-phase">Reading the court inbox…</div>
+        ) : inbox.length === 0 ? (
+          <div className="dispute-status-phase">No court summons or ceremony messages.</div>
+        ) : null}
         {inbox.map((r) => (
           <div key={r.wrapId} className="dispute-status-phase" data-testid={`inbox-row-${r.wrapId.slice(0, 8)}`}>
             Court message · {new Date(r.firstSeen * 1000).toLocaleString()} · via {r.relays.join(', ')}
@@ -971,7 +1062,9 @@ function VoteSection(props: {
   events: CourtEvent[];
   selected: boolean;
   onSelect: () => void;
-  threshold: number;
+  /** Reveals needed to finalize. Null until a signed selection is observed -
+   *  a missing selection must not default to an invented quorum. */
+  threshold: number | null;
   /** Signed selection roster (lowercase pubkey → idx); null before selection. */
   roster: ReadonlyMap<string, number> | null;
   /** Roster index from the signed selection event (authoritative). */
@@ -1000,9 +1093,12 @@ function VoteSection(props: {
   // Selection is authoritative; per-event commits are only a fallback for
   // rounds where the roster changed after selection.
   const myIdx = jurorIdx ?? (myPubkey ? myIdxFromEvents(events, myPubkey) : null);
+  // A threshold of 0 means "not observed", so foldVotes never declares the
+  // tally finalized on a quorum nobody published.
+  const knownThreshold = threshold ?? 0;
   const view: VoteView = React.useMemo(
-    () => foldVotes(dispute.eventId, events, { threshold, deadlineSeconds: deadline, now, ...(roster ? { roster } : {}) }),
-    [dispute.eventId, events, threshold, deadline, now, roster],
+    () => foldVotes(dispute.eventId, events, { threshold: knownThreshold, deadlineSeconds: deadline, now, ...(roster ? { roster } : {}) }),
+    [dispute.eventId, events, knownThreshold, deadline, now, roster],
   );
   const window = revealWindow(deadline, now);
   const myStored = loadCommit(dispute.eventId);
@@ -1063,7 +1159,12 @@ function VoteSection(props: {
         <div style={{ paddingLeft: '0.75rem', borderLeft: '2px solid var(--np-rule, #d8d2c4)' }}>
           <div title={`filed by ${dispute.publisher}`}>opened by {myPubkey && dispute.publisher.toLowerCase() === myPubkey.toLowerCase() ? 'you' : 'the other party'} · {new Date(dispute.createdAt * 1000).toLocaleString()}</div>
           <div data-testid="vote-tally">
-            Tally: <strong>{view.tally.outcome || '-'}</strong> · reveals {view.revealsSoFar}/{view.threshold}{view.finalized ? ' - FINALIZED' : ''}
+            Tally: <strong>{view.tally.outcome || '-'}</strong> · reveals {view.revealsSoFar}/{threshold ?? '?'}{view.finalized ? ' - FINALIZED' : ''}
+            {threshold === null && (
+              <span title="No signed jury-selection event has been observed for this dispute; the reveal threshold is unknown.">
+                {' '}· threshold unknown (no jury selection observed)
+              </span>
+            )}
             {view.tally.invalidReveals.length > 0 && <span title="reveals whose hash disagrees with their commit"> · ⚠ {view.tally.invalidReveals.length} invalid</span>}
           </div>
           {view.rows.length > 0 && (

@@ -103,6 +103,9 @@ export function useJurorBadges(jurorPubkey: string | null | undefined): JurorBad
   const [badges, setBadges] = useState<JurorBadge[]>([]);
 
   useEffect(() => {
+    // Clear first: a login switch (or sign-out) must not leave the previous
+    // juror's badges on screen while the new query is in flight or if it fails.
+    setBadges([]);
     if (!jurorPubkey) return;
     const juror = jurorPubkey.toLowerCase();
     const relay = new NRelay1(BAO_COURT_RELAY);
@@ -149,7 +152,9 @@ export function useJurorBadges(jurorPubkey: string | null | undefined): JurorBad
           .slice(0, MAX_BADGES);
         setBadges(found);
       } catch {
-        // Badges are decorative - best effort only.
+        // Badges are decorative - best effort only, and never stale from a
+        // previous identity.
+        setBadges([]);
       } finally {
         relay.close().catch(() => {});
       }

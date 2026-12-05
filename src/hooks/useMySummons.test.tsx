@@ -298,8 +298,26 @@ describe("useMySummons", () => {
     });
     expect(ackResult!.ok).toBe(false);
     expect(ackResult!.reason).toBe("summons_row_not_found");
+    // The dashboard's one-click ack ignores the return value, so the failure
+    // must reach the visible card state - silence looked like a no-op click.
+    expect(result.current.ackError).toMatch(/No summons row is registered/);
     expect(fetchCalls).toHaveLength(1); // board only — never POSTs a blind ack
     expect(result.current.ackedEventIds).toHaveLength(0);
+  });
+
+  it("surfaces a summons-board HTTP failure in ackError", async () => {
+    const event = makeProposalEvent({ caseId: "case-1", marketId: "market-1", rosterPubkeys: [myPubkey] });
+    relayEvents = [event];
+    mockFetchBoardAndAck({ boardStatus: 503 });
+    const { result } = renderHook(() => useMySummons());
+    await waitFor(() => expect(result.current.summons).toHaveLength(1));
+
+    let ackResult: Awaited<ReturnType<typeof result.current.ackSummons>> | undefined;
+    await act(async () => {
+      ackResult = await result.current.ackSummons(result.current.summons[0]!);
+    });
+    expect(ackResult!.ok).toBe(false);
+    expect(result.current.ackError).toMatch(/summons board \(HTTP 503\)/);
   });
 
   it("markSeen clears the unread badge and persists the seen set", async () => {

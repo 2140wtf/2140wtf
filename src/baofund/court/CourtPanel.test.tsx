@@ -44,6 +44,7 @@ class Socket {
   readyState = 1;
   onopen?: () => void;
   onmessage?: (event: { data: string }) => void;
+  onerror?: () => void;
   onclose?: () => void;
   sent: unknown[][] = [];
   constructor() {
@@ -52,6 +53,7 @@ class Socket {
   }
   send(raw: string) { this.sent.push(JSON.parse(raw)); }
   receive(frame: unknown) { this.onmessage?.({ data: JSON.stringify(frame) }); }
+  fail() { this.onerror?.(); }
   close() { this.readyState = 3; this.onclose?.(); }
 }
 
@@ -98,7 +100,7 @@ function disputeEvent(id: string, escrow: string) {
   );
 }
 
-async function render() {
+async function render(overrides: Partial<React.ComponentProps<typeof CourtPanel>> = {}) {
   await act(async () => root.render(
     <CourtPanel
       myPubkey={null}
@@ -106,6 +108,7 @@ async function render() {
       signEvent={null}
       relayUrl="wss://relay.test"
       campaigns={[{ id: 'd1', frId: 'fr_real', title: 'Solar Microgrid' }]}
+      {...overrides}
     />,
   ));
   const sock = Socket.sockets[0];
@@ -146,6 +149,90 @@ it('shows the empty state when the relay has no disputes', async () => {
   const sock = await render();
   await act(async () => sock.receive(['EOSE', 'court-s4']));
   expect(container.textContent).toContain('No live disputes on the relay.');
+});
+
+it('never presents a pending or failed read as "no disputes"', async () => {
+  const sock = await render();
+  // Before EOSE the query is still in flight; an empty list is not evidence.
+  expect(container.textContent).toContain('Reading disputes from wss://relay.test');
+  expect(container.textContent).not.toContain('No live disputes on the relay.');
+
+  await act(async () => sock.fail());
+  expect(container.textContent).toContain('This is a fetch failure, not a');
+  expect(container.textContent).not.toContain('No live disputes on the relay.');
+});
+
+it('does not claim an empty court inbox when signed out', async () => {
+  const sock = await render();
+  await act(async () => sock.receive(['EOSE', 'court-s4']));
+  const text = container.textContent ?? '';
+  expect(text).toContain('Sign in to read court messages.');
+  expect(text).not.toContain('No court summons or ceremony messages.');
+});
+
+it('shows an unknown vote threshold instead of inventing a quorum', async () => {
+  const sock = await render();
+  await act(async () => {
+    sock.receive(['EVENT', 'court-s4', disputeEvent('a'.repeat(64), 'escrow:fr_real::m2')]);
+    sock.receive(['EOSE', 'court-s4']);
+  });
+  const voteToggle = [...container.querySelectorAll('button')]
+    .find((b) => (b.textContent ?? '').includes('vote on')) as HTMLButtonElement | undefined;
+  expect(voteToggle).toBeTruthy();
+  await act(async () => voteToggle!.click());
+
+  const text = container.textContent ?? '';
+  expect(text).toContain('reveals 0/?');
+  expect(text).toContain('threshold unknown (no jury selection observed)');
+  expect(text).not.toContain('reveals 0/2');
+  expect(text).not.toContain('FINALIZED');
+});
+
+it('keeps a candidacy when the relay rejects the NIP-09 retraction', async () => {
+  const sk = generateSecretKey();
+  const me = getPublicKey(sk);
+  const disputeId = 'a'.repeat(64);
+  const candidacy = finalizeEvent(
+    {
+      kind: 39001,
+      created_at: 1_700_000_000,
+      content: JSON.stringify({ stakeCapacitySats: 10_000, wotScore: 50, categories: ['markets'] }),
+      tags: [
+        ['d', disputeId],
+        ['dispute', disputeId],
+        ['market', 'escrow:fr_real::m2'],
+        ['bond', '10000'],
+        ['address', 'pending'],
+      ],
+    },
+    sk,
+  );
+  const sock = await render({
+    myPubkey: me,
+    signEvent: async (t) => finalizeEvent(t, sk) as never,
+  });
+
+  await act(async () => {
+    sock.receive(['EVENT', 'court-s4', candidacy]);
+    sock.receive(['EOSE', 'court-s4']);
+  });
+  const retract = container.querySelector('[data-testid^="candidacy-row-"] button') as HTMLButtonElement | null;
+  expect(retract).toBeTruthy();
+
+  await act(async () => {
+    retract!.click();
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  const publishSocket = Socket.sockets[1];
+  expect(publishSocket).toBeTruthy();
+  const signed = (publishSocket.sent[0] as [string, { id: string }])[1];
+  await act(async () => {
+    publishSocket.receive(['OK', signed.id, false, 'blocked: deletion rejected']);
+  });
+
+  const text = container.textContent ?? '';
+  expect(text).toContain('did not accept the retraction');
+  expect(container.querySelector('[data-testid^="candidacy-row-"]')).toBeTruthy();
 });
 
 /* -------------------------------------------------------------------------- */

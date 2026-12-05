@@ -114,9 +114,6 @@ export function parseBaoCourtDispute(event: NostrEvent): BaoCourtDispute | null 
   const deadline =
     typeof rawDeadline === "string" ? Number.parseInt(rawDeadline, 10) : Number(rawDeadline ?? 0);
 
-  const status: BaoCourtDispute["status"] =
-    deadline > 0 && Math.floor(Date.now() / 1000) > deadline ? "closed" : "open";
-
   return {
     disputeId,
     marketId,
@@ -129,7 +126,12 @@ export function parseBaoCourtDispute(event: NostrEvent): BaoCourtDispute | null 
     createdAt: event.created_at,
     deadline,
     rawEvent: event,
-    status,
+    // Derived at READ time, not parse time: the parsed object is cached for
+    // minutes, so a stored status would keep a past-deadline dispute "open"
+    // (green badge, "Review & vote") long after it closed.
+    get status(): BaoCourtDispute["status"] {
+      return deadline > 0 && Math.floor(Date.now() / 1000) > deadline ? "closed" : "open";
+    },
   };
 }
 

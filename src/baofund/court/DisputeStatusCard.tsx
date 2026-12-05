@@ -58,8 +58,10 @@ export function DisputeStatusCard({
 
   const current = phases.find((p) => now >= p.startsAt && now < p.endsAt) ?? null;
   const next = phases.find((p) => p.startsAt > now) ?? null;
-  const doneCount = phases.filter((p) => p.endsAt <= now).length;
   const phaseList = phases.filter((p) => p.phase !== 'refund');
+  // Count only the phases the dots actually render (refund is intentionally
+  // excluded below); counting it made the aria label read e.g. "9 of 8".
+  const doneCount = phaseList.filter((p) => p.endsAt <= now).length;
   // Parties read as words, never as 64-hex ids (owner rule): the viewer is
   // one of the two escrow parties, so every other party is the counterparty.
   const partyLabel = (pubkey: string | null | undefined): string => {

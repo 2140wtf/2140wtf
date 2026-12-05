@@ -32,8 +32,9 @@ export interface OpenDisputeModalProps {
   existingDispute: FoldedDispute | null;
   /** Auth signer (NIP-07 / seed / NIP-46 via useAuth). */
   signEvent: (t: { kind: number; created_at: number; tags: string[][]; content: string }) => Promise<{ id: string; pubkey: string; sig: string }>;
-  /** Relay sender (fire-and-forget; the hook resubscribes for confirmation). */
-  sendEvent: (e: { id: string; pubkey: string; kind: number; created_at: number; tags: string[][]; content: string; sig: string }) => void;
+  /** Relay sender. It must resolve only after the relay accepted the event;
+   *  a rejection keeps the modal open with an error (round-2 fail-closed). */
+  sendEvent: (e: { id: string; pubkey: string; kind: number; created_at: number; tags: string[][]; content: string; sig: string }) => void | Promise<void>;
   onPublished: (disputeId: string) => void;
   onClose: () => void;
 }
@@ -47,7 +48,6 @@ export function OpenDisputeModal(props: OpenDisputeModalProps) {
   } = props;
   const [proposedWinner, setProposedWinner] = useState<string>('');
   const [evidenceHashes, setEvidenceHashes] = useState<string[]>([]);
-  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -92,7 +92,10 @@ export function OpenDisputeModal(props: OpenDisputeModalProps) {
         publisherPubkey: myPubkey,
       });
       const signed = await signEvent(template);
-      sendEvent(signed as never);
+      // Await the relay's acceptance. The previous fire-and-forget send closed
+      // the modal with "published" even when the relay rejected (or the socket
+      // was closed before the EVENT frame went out).
+      await sendEvent(signed as never);
       onPublished(signed.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'publish failed');
@@ -150,9 +153,6 @@ export function OpenDisputeModal(props: OpenDisputeModalProps) {
             ))}
           </ul>
         )}
-
-        <label>Note (optional, published)</label>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={280} placeholder="What went wrong?" />
 
         {error && <div className="dispute-modal-error" role="alert">{error}</div>}
 

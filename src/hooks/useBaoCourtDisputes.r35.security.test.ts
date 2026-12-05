@@ -11,9 +11,8 @@
  * gate signs over `proposedOutcome`), so this guard lives at the parse/display
  * boundary only.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { finalizeEvent, generateSecretKey } from "nostr-tools";
-
 import type { NostrEvent } from "@nostrify/nostrify";
 
 import { parseBaoCourtDispute, sanitizeSingleLine } from "./useBaoCourtDisputes";
@@ -55,5 +54,29 @@ describe("R35 — dispute outcome strings are display-bounded", () => {
 
   it("keeps plain outcomes intact", () => {
     expect(sanitizeSingleLine("seller wins")).toBe("seller wins");
+  });
+
+  it("derives open/closed at read time so a cached dispute cannot stay 'open' past its deadline", () => {
+    const now = Math.floor(Date.now() / 1000);
+    const event = finalizeEvent(
+      {
+        kind: BAO_COURT_DISPUTE_KIND,
+        created_at: now,
+        tags: [["market", "escrow-1"], ["deadline", String(now + 60)]],
+        content: JSON.stringify({ proposedOutcome: "pay", marketId: "escrow-1" }),
+      },
+      generateSecretKey(),
+    ) as unknown as NostrEvent;
+    const parsed = parseBaoCourtDispute(event)!;
+    expect(parsed.status).toBe("open");
+
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime((now + 120) * 1000);
+      // Same cached object: the status must reflect the CURRENT clock.
+      expect(parsed.status).toBe("closed");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
