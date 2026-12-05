@@ -43,4 +43,19 @@ describe('fetchMiniMarketHistory', () => {
       { time: 20, price: 0.5 },
     ]);
   });
+
+  it('maps opt0/opt1 SMJ bets through option ids, even with one trade', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      data: { bets: [{ outcome_id: 'opt1', amount_sats: 2_140, created_at: 100 }] },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+
+    await expect(fetchMiniMarketHistory({
+      marketId: 'market-opt',
+      poolModel: 'smj',
+      outcomes: [
+        { id: 'opt0', label: 'YES', probability: 0 },
+        { id: 'opt1', label: 'NO', probability: 1 },
+      ],
+    })).resolves.toEqual([{ time: 100, price: 0 }]);
+  });
 });
