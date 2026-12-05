@@ -17,7 +17,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/useToast';
 import { getRepostKind } from '@/lib/feedUtils';
 import { APP_SEARCH_RELAY } from '@/lib/appRelays';
-import type { EventStats } from '@/hooks/useTrending';
+import { useAppContext } from '@/hooks/useAppContext';
+import { bumpNip85Counter, nip85StatsKey, restoreNip85Counter } from '@/hooks/useNip85Stats';
 
 interface RepostMenuProps {
   event: NostrEvent;
@@ -36,8 +37,11 @@ export function RepostMenu({ event, children }: RepostMenuProps) {
   const repostEventId = useRepostStatus(event.id);
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { config } = useAppContext();
+  const statsPubkey = config.nip85StatsPubkey;
 
   const isReposted = !!repostEventId;
+  const statsKey = nip85StatsKey(event.id, statsPubkey, event);
 
   const handleRepost = () => {
     if (!user) {
@@ -51,13 +55,7 @@ export function RepostMenu({ event, children }: RepostMenuProps) {
     impactLight();
 
     // Optimistically update stats cache immediately
-    const prevStats = queryClient.getQueryData<EventStats>(['event-stats', event.id]);
-    if (prevStats) {
-      queryClient.setQueryData<EventStats>(['event-stats', event.id], {
-        ...prevStats,
-        reposts: prevStats.reposts + 1,
-      });
-    }
+    const statsSnapshot = bumpNip85Counter(queryClient, statsKey, 'repostCount', 1);
 
     // Optimistically mark as reposted
     queryClient.setQueryData(['user-repost', event.id], 'optimistic');
@@ -93,7 +91,7 @@ export function RepostMenu({ event, children }: RepostMenuProps) {
           rebroadcastEvent(nostr, event);
           // Delay invalidation so the relay has time to index the new event.
           setTimeout(() => {
-            queryClient.invalidateQueries({ queryKey: ['event-stats', event.id] });
+            queryClient.invalidateQueries({ queryKey: statsKey });
             queryClient.invalidateQueries({ queryKey: ['event-interactions', event.id] });
             queryClient.invalidateQueries({ queryKey: ['user-repost', event.id] });
           }, 3000);
@@ -101,9 +99,7 @@ export function RepostMenu({ event, children }: RepostMenuProps) {
         onError: () => {
           toast({ title: 'Failed to repost', variant: 'destructive' });
           // Revert optimistic updates
-          if (prevStats) {
-            queryClient.setQueryData<EventStats>(['event-stats', event.id], prevStats);
-          }
+          restoreNip85Counter(queryClient, statsSnapshot);
           queryClient.setQueryData(['user-repost', event.id], null);
         },
       }
@@ -119,13 +115,7 @@ export function RepostMenu({ event, children }: RepostMenuProps) {
     impactLight();
 
     // Optimistically update stats cache
-    const prevStats = queryClient.getQueryData<EventStats>(['event-stats', event.id]);
-    if (prevStats) {
-      queryClient.setQueryData<EventStats>(['event-stats', event.id], {
-        ...prevStats,
-        reposts: Math.max(0, prevStats.reposts - 1),
-      });
-    }
+    const statsSnapshot = bumpNip85Counter(queryClient, statsKey, 'repostCount', -1);
 
     // Optimistically mark as not reposted
     const prevRepostStatus = queryClient.getQueryData(['user-repost', event.id]);
@@ -138,7 +128,7 @@ export function RepostMenu({ event, children }: RepostMenuProps) {
           toast({ title: 'Repost removed' });
           setOpen(false);
           setTimeout(() => {
-            queryClient.invalidateQueries({ queryKey: ['event-stats', event.id] });
+            queryClient.invalidateQueries({ queryKey: statsKey });
             queryClient.invalidateQueries({ queryKey: ['event-interactions', event.id] });
             queryClient.invalidateQueries({ queryKey: ['user-repost', event.id] });
           }, 3000);
@@ -146,9 +136,7 @@ export function RepostMenu({ event, children }: RepostMenuProps) {
         onError: () => {
           toast({ title: 'Failed to remove repost', variant: 'destructive' });
           // Revert optimistic updates
-          if (prevStats) {
-            queryClient.setQueryData<EventStats>(['event-stats', event.id], prevStats);
-          }
+          restoreNip85Counter(queryClient, statsSnapshot);
           queryClient.setQueryData(['user-repost', event.id], prevRepostStatus);
         },
       }

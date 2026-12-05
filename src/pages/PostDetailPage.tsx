@@ -192,7 +192,7 @@ import { useShareOrigin } from "@/hooks/useShareOrigin";
 import { toast } from "@/hooks/useToast";
 import { useEventStats } from "@/hooks/useTrending";
 import { useFormatMoney } from "@/hooks/useFormatMoney";
-import type { Nip85EventStats } from "@/hooks/useNip85Stats";
+import { nip85EventStatsKey, type Nip85EventStats } from "@/hooks/useNip85Stats";
 import { extractISBNFromEvent } from "@/lib/bookstr";
 import { isBadgeSetEvent, isProfileBadgesEvent } from "@/lib/badgeUtils";
 import { isCustomEmoji, type ResolvedEmoji } from "@/lib/customEmoji";
@@ -1430,9 +1430,9 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
 
     // Seed events whose NIP-85 stats cache is empty or shows 0 comments
     for (const [eventId, count] of replyCounts) {
-      const existing = queryClient.getQueryData<Nip85EventStats | null>(['nip85-event-stats', eventId, statsPubkey]);
+      const existing = queryClient.getQueryData<Nip85EventStats | null>(nip85EventStatsKey(eventId, statsPubkey));
       if (!existing || existing.commentCount === 0) {
-        queryClient.setQueryData<Nip85EventStats | null>(['nip85-event-stats', eventId, statsPubkey], (prev) => ({
+        queryClient.setQueryData<Nip85EventStats | null>(nip85EventStatsKey(eventId, statsPubkey), (prev) => ({
           commentCount: Math.max(prev?.commentCount ?? 0, count),
           repostCount: prev?.repostCount ?? 0,
           reactionCount: prev?.reactionCount ?? 0,

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { useNip85EventStats, useNip85AddrStats } from '@/hooks/useNip85Stats';
+import { useNip85EventStats, useNip85AddrStats, getNip85Addr } from '@/hooks/useNip85Stats';
 import { type ResolvedEmoji } from '@/lib/customEmoji';
 import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
 import { isMastodonBridgeEvent, shouldHideFeedEvent } from '@/lib/feedUtils';
@@ -304,18 +304,6 @@ export interface EventStats {
 
 const EMPTY_STATS: EventStats = { replies: 0, reposts: 0, quotes: 0, reactions: 0, zapAmount: 0, zapCount: 0, reactionEmojis: [] };
 
-/** Check whether a kind falls in an addressable range (NIP-33 kinds 30000-39999). */
-function isAddressableKind(kind: number): boolean {
-  return kind >= 30000 && kind < 40000;
-}
-
-/** Compute the NIP-33 `a`-tag coordinate string for an addressable event. */
-function getAddrString(event: NostrEvent): string | undefined {
-  if (!isAddressableKind(event.kind)) return undefined;
-  const dTag = event.tags.find(([n]) => n === 'd')?.[1] ?? '';
-  return `${event.kind}:${event.pubkey}:${dTag}`;
-}
-
 /**
  * Counts engagement (replies, reposts, quotes, reactions, zaps) for a given event.
  * For addressable events (kinds 30000-39999 + 0, 3), uses NIP-85 kind 30384 (addr stats).
@@ -325,7 +313,7 @@ function getAddrString(event: NostrEvent): string | undefined {
  * the underlying NIP-85 query data via useMemo.
  */
 export function useEventStats(eventId: string | undefined, event?: NostrEvent) {
-  const addr = event ? getAddrString(event) : undefined;
+  const addr = event ? getNip85Addr(event) : undefined;
   const nip85 = useNip85EventStats(addr ? undefined : eventId);
   const nip85Addr = useNip85AddrStats(addr);
 

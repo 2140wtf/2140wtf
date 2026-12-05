@@ -35,7 +35,7 @@ import { useToast } from '@/hooks/useToast';
 import { ToastAction } from '@/components/ui/toast';
 import { tryNeventEncode } from '@/lib/safeNip19';
 import { useAppContext } from '@/hooks/useAppContext';
-import type { EventStats } from '@/hooks/useTrending';
+import { bumpNip85Counter, nip85StatsKey } from '@/hooks/useNip85Stats';
 import { cn } from '@/lib/utils';
 import { canZap } from '@/lib/canZap';
 import { notificationSuccess } from '@/lib/haptics';
@@ -318,6 +318,7 @@ export function ComposeBox({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { config } = useAppContext();
+  const statsPubkey = config.nip85StatsPubkey;
   const { isEnabled } = usePublishPreferences();
   const imageQuality = config.imageQuality;
   const isMobile = useIsMobile();
@@ -1199,8 +1200,11 @@ export function ComposeBox({
       }
       // Optimistically bump the reply count on the parent event
       if (replyTo && !isExternalRoot(replyTo)) {
-        queryClient.setQueryData<EventStats>(['event-stats', replyTo.id], (prev) =>
-          prev ? { ...prev, replies: prev.replies + 1 } : prev,
+        bumpNip85Counter(
+          queryClient,
+          nip85StatsKey(replyTo.id, statsPubkey, replyTo),
+          'commentCount',
+          1,
         );
       }
       queryClient.invalidateQueries({ queryKey: ['feed'] });
@@ -1218,7 +1222,7 @@ export function ComposeBox({
         }
       }
       if (quotedEvent) {
-        queryClient.invalidateQueries({ queryKey: ['event-stats', quotedEvent.id] });
+        queryClient.invalidateQueries({ queryKey: nip85StatsKey(quotedEvent.id, statsPubkey, quotedEvent) });
         queryClient.invalidateQueries({ queryKey: ['event-interactions', quotedEvent.id] });
       }
       notificationSuccess();
