@@ -40,6 +40,28 @@ describe('buildSmjHistory', () => {
     ]);
   });
 
+  it('maps opt0/opt1 bets when the market outcomes are YES/NO', () => {
+    const history = buildSmjHistory(
+      [
+        { outcome_id: 'opt0', amount_sats: 100, created_at: 10 },
+        { outcome_id: 'opt1', amount_sats: 100, created_at: 20 },
+      ],
+      [
+        { id: 'YES', label: 'YES' },
+        { id: 'NO', label: 'NO' },
+      ],
+    );
+
+    expect(history.yes).toEqual([
+      { time: 10, price: 1 },
+      { time: 20, price: 0.5 },
+    ]);
+    expect(history.no).toEqual([
+      { time: 10, price: 0 },
+      { time: 20, price: 0.5 },
+    ]);
+  });
+
   it('ignores unknown ids, non-positive amounts and invalid timestamps', () => {
     const history = buildSmjHistory(
       [

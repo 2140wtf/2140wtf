@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { PricePoint } from '@/hooks/useBaoMarketPriceHistory';
 import { baoApiFetch } from '@/lib/baoMarketApi';
 import { baoMarketNetwork } from '@/lib/baoRelayMarkets';
+import { buildSmjOutcomeIndex, resolveSmjOutcomeIndex } from '@/lib/smjOutcomeIds';
 
 interface SmjBet {
   outcome_id: string;
@@ -35,34 +36,27 @@ export function buildSmjHistory(
   bets: readonly SmjBet[],
   outcomes: readonly SmjOutcomeRef[],
 ): Record<string, PricePoint[]> {
-  const idToLabel = new Map<string, string>();
-  const pools = new Map<string, number>();
-  const series = new Map<string, PricePoint[]>();
+  const index = buildSmjOutcomeIndex(outcomes);
+  if (outcomes.length < 2) return {};
 
-  for (const outcome of outcomes) {
-    const id = outcome.id.trim().toLowerCase();
-    const label = outcome.label.trim().toLowerCase();
-    if (!id || !label || idToLabel.has(id)) continue;
-    idToLabel.set(id, label);
-    pools.set(id, 0);
-    if (!series.has(label)) series.set(label, []);
-  }
-  if (pools.size < 2) return {};
+  const labels = outcomes.map((o) => o.label.trim().toLowerCase());
+  const pools = new Array<number>(outcomes.length).fill(0);
+  const series = new Map<string, PricePoint[]>();
+  labels.forEach((label) => { if (label && !series.has(label)) series.set(label, []); });
 
   for (const bet of bets) {
-    const id = typeof bet.outcome_id === 'string' ? bet.outcome_id.trim().toLowerCase() : '';
-    if (!pools.has(id) || !Number.isFinite(bet.amount_sats) || bet.amount_sats <= 0) continue;
+    const position = resolveSmjOutcomeIndex(index, bet.outcome_id);
+    if (position === undefined) continue;
+    if (!Number.isFinite(bet.amount_sats) || bet.amount_sats <= 0) continue;
     if (!Number.isFinite(bet.created_at)) continue;
 
-    pools.set(id, (pools.get(id) ?? 0) + bet.amount_sats);
-    const total = [...pools.values()].reduce((sum, sats) => sum + sats, 0);
+    pools[position] += bet.amount_sats;
+    const total = pools.reduce((sum, sats) => sum + sats, 0);
     if (total <= 0) continue;
 
-    for (const [outcomeId, sats] of pools) {
-      const label = idToLabel.get(outcomeId);
-      if (!label) continue;
-      series.get(label)!.push({ time: bet.created_at, price: sats / total });
-    }
+    labels.forEach((label, i) => {
+      if (label) series.get(label)!.push({ time: bet.created_at, price: pools[i] / total });
+    });
   }
 
   return Object.fromEntries(series);

@@ -1,5 +1,6 @@
 import { baoApiFetch } from '@/lib/baoMarketApi';
 import type { BaoMarket } from '@/lib/baoMarketParser';
+import { buildSmjOutcomeIndex, resolveSmjOutcomeIndex } from '@/lib/smjOutcomeIds';
 
 export interface MiniHistoryPoint {
   time: number;
@@ -24,16 +25,21 @@ export async function fetchMiniMarketHistory(
   if (market.poolModel === 'smj') {
     const response = await baoApiFetch(`/smj/${encodeURIComponent(market.marketId)}/history`, signal);
     const json = (await response.json()) as SmjHistoryResponse;
-    const target = first.id.toLowerCase();
-    const pools = new Map(market.outcomes.map((outcome) => [outcome.id.toLowerCase(), 0]));
+    if (market.outcomes.length < 2) return [];
+
+    const index = buildSmjOutcomeIndex(market.outcomes);
+    const pools = new Array<number>(market.outcomes.length).fill(0);
     const points: MiniHistoryPoint[] = [];
     for (const bet of json.data?.bets ?? []) {
-      const id = bet.outcome_id.toLowerCase();
-      if (!pools.has(id) || !Number.isFinite(bet.amount_sats) || bet.amount_sats <= 0) continue;
-      pools.set(id, (pools.get(id) ?? 0) + bet.amount_sats);
-      const total = [...pools.values()].reduce((sum, amount) => sum + amount, 0);
-      if (total > 0 && Number.isFinite(bet.created_at)) {
-        points.push({ time: bet.created_at, price: (pools.get(target) ?? 0) / total });
+      const position = resolveSmjOutcomeIndex(index, bet.outcome_id);
+      if (position === undefined) continue;
+      if (!Number.isFinite(bet.amount_sats) || bet.amount_sats <= 0) continue;
+      if (!Number.isFinite(bet.created_at)) continue;
+
+      pools[position] += bet.amount_sats;
+      const total = pools.reduce((sum, amount) => sum + amount, 0);
+      if (total > 0) {
+        points.push({ time: bet.created_at, price: pools[0] / total });
       }
     }
     return points;
