@@ -13,6 +13,7 @@ import { usePublishPreferences } from '@/hooks/usePublishPreferences';
 import { useToast } from '@/hooks/useToast';
 import { usePollsView } from '@/hooks/usePollsView';
 import { getZapPollOptions, getZapPollConstraint, validateZapPoll } from '@/lib/zapPoll';
+import { dedupeVotes, getVotersForOption, pollVoteTotals } from '@/lib/pollVotes';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useAuthors } from '@/hooks/useAuthors';
 import { NoteContent } from '@/components/NoteContent';
@@ -41,58 +42,17 @@ function getOptions(tags: string[][]): PollOption[] {
     .map(([, id, label]) => ({ id, label }));
 }
 
-/** Deduplicate votes: keep one per pubkey (latest wins). */
-function dedupeVotes(events: NostrEvent[]): NostrEvent[] {
-  const map = new Map<string, NostrEvent>();
-  for (const ev of events) {
-    const existing = map.get(ev.pubkey);
-    if (!existing || ev.created_at > existing.created_at) {
-      map.set(ev.pubkey, ev);
-    }
-  }
-  return Array.from(map.values());
-}
-
-/** Count votes per option ID from deduplicated vote events. */
-function tallyVotes(
-  votes: NostrEvent[],
-  pollType: string,
-): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const vote of votes) {
-    const responseTags = vote.tags.filter(([n]) => n === 'response');
-    if (pollType === 'singlechoice') {
-      // Only first response counts
-      const optionId = responseTags[0]?.[1];
-      if (optionId) counts.set(optionId, (counts.get(optionId) ?? 0) + 1);
-    } else {
-      // Multiplechoice: first response per option ID
-      const seen = new Set<string>();
-      for (const [, optionId] of responseTags) {
-        if (optionId && !seen.has(optionId)) {
-          seen.add(optionId);
-          counts.set(optionId, (counts.get(optionId) ?? 0) + 1);
-        }
-      }
-    }
-  }
-  return counts;
-}
-
-/** Get voter events for a specific option ID. */
-function getVotersForOption(
-  votes: NostrEvent[],
-  optionId: string,
-  pollType: string,
-): NostrEvent[] {
-  return votes.filter((vote) => {
-    const responseTags = vote.tags.filter(([n]) => n === 'response');
-    if (pollType === 'singlechoice') {
-      return responseTags[0]?.[1] === optionId;
-    } else {
-      return responseTags.some(([, id]) => id === optionId);
-    }
-  });
+/** Populated when a poll's vote list could not be read. */
+function VotesUnavailable({ onRetry }: { onRetry: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRetry}
+      className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+    >
+      Couldn't load votes · Retry
+    </button>
+  );
 }
 
 /** Clickable avatar stack + "N votes" label. */
@@ -152,15 +112,18 @@ export function PollContent({ event }: { event: NostrEvent }) {
   const [votersModalOptionId, setVotersModalOptionId] = useState<string | null>(null);
 
   // Fetch vote events from default relays + poll hints + author relays.
-  const { data: rawVotes } = usePollVotes(event, 1018);
+  const {
+    data: rawVotes,
+    isLoading: votesLoading,
+    isError: votesError,
+    refetch: refetchVotes,
+  } = usePollVotes(event, 1018);
   const votes = useMemo(() => dedupeVotes(rawVotes ?? []), [rawVotes]);
 
-  const tally = useMemo(() => tallyVotes(votes ?? [], pollType), [votes, pollType]);
-  const totalVotes = useMemo(() => {
-    let sum = 0;
-    for (const count of tally.values()) sum += count;
-    return sum;
-  }, [tally]);
+  const { tally, selectionCount, voterCount } = useMemo(
+    () => pollVoteTotals(votes, pollType),
+    [votes, pollType],
+  );
 
   // Check if current user already voted
   const userVote = useMemo(() => {
@@ -177,6 +140,7 @@ export function PollContent({ event }: { event: NostrEvent }) {
   const handleVote = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!selectedOption || !user || hasVoted || isExpired || isVoting) return;
+    if (votesLoading || votesError) return;
     if (!isEnabled('polls')) {
       toast({ title: 'Polls publishing disabled', description: 'Turn on “Polls” in Settings → Privacy & Publishing to vote.' });
       return;
@@ -256,14 +220,22 @@ export function PollContent({ event }: { event: NostrEvent }) {
         )}
 
         {/* Voter avatars + count pushed to the right */}
-        {showResults && totalVotes > 0 && (
-          <VoterAvatarsButton
-            votes={votes ?? []}
-            totalVotes={totalVotes}
-            authorsMap={authorsMap}
-            onClick={() => openVotersModal(null)}
-            className="ml-auto"
-          />
+        {showResults && (
+          votesLoading ? (
+            <span className="ml-auto text-xs text-muted-foreground">Loading votes…</span>
+          ) : votesError ? (
+            <span className="ml-auto">
+              <VotesUnavailable onRetry={() => void refetchVotes()} />
+            </span>
+          ) : voterCount > 0 ? (
+            <VoterAvatarsButton
+              votes={votes}
+              totalVotes={voterCount}
+              authorsMap={authorsMap}
+              onClick={() => openVotersModal(null)}
+              className="ml-auto"
+            />
+          ) : null
         )}
       </div>
 
@@ -271,7 +243,7 @@ export function PollContent({ event }: { event: NostrEvent }) {
       <div className="mt-3 space-y-2">
         {options.map((opt) => {
           const count = tally.get(opt.id) ?? 0;
-          const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+          const pct = selectionCount > 0 ? Math.round((count / selectionCount) * 100) : 0;
           const isMyVote = userVote?.tags.some(([n, id]) => n === 'response' && id === opt.id);
           const isSelected = selectedOption === opt.id;
 
@@ -315,10 +287,14 @@ export function PollContent({ event }: { event: NostrEvent }) {
       {/* Vote button + voter avatars (voting mode only) */}
       {!showResults && (
         <div className="flex items-center justify-between mt-3">
-          {totalVotes > 0 ? (
+          {votesLoading ? (
+            <span className="text-xs text-muted-foreground">Loading votes…</span>
+          ) : votesError ? (
+            <VotesUnavailable onRetry={() => void refetchVotes()} />
+          ) : voterCount > 0 ? (
             <VoterAvatarsButton
-              votes={votes ?? []}
-              totalVotes={totalVotes}
+              votes={votes}
+              totalVotes={voterCount}
               authorsMap={authorsMap}
               onClick={() => openVotersModal(null)}
             />
@@ -328,10 +304,10 @@ export function PollContent({ event }: { event: NostrEvent }) {
           {user && (
             <button
               onClick={handleVote}
-              disabled={!selectedOption || isVoting}
+              disabled={!selectedOption || isVoting || votesLoading || votesError}
               className={cn(
                 'text-sm font-semibold px-4 py-1.5 rounded-full transition-colors',
-                selectedOption && !isVoting
+                selectedOption && !isVoting && !votesLoading && !votesError
                   ? 'bg-primary text-primary-foreground hover:bg-primary/90'
                   : 'bg-secondary text-muted-foreground cursor-not-allowed',
               )}
@@ -391,8 +367,12 @@ function PollVotersModal({ open, onOpenChange, allVotes, options, pollType, init
     return getVotersForOption(allVotes, activeFilter, pollType);
   }, [allVotes, activeFilter, pollType]);
 
-  // Tally per option for the count badges
-  const tally = useMemo(() => tallyVotes(allVotes, pollType), [allVotes, pollType]);
+  // Tally per option for the count badges. Bar widths use the selection total
+  // so they match the percentages shown on the poll itself.
+  const { tally, selectionCount } = useMemo(
+    () => pollVoteTotals(allVotes, pollType),
+    [allVotes, pollType],
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -437,7 +417,7 @@ function PollVotersModal({ open, onOpenChange, allVotes, options, pollType, init
             {/* Per-option bars */}
             {options.map((opt) => {
               const count = tally.get(opt.id) ?? 0;
-              const pct = allVotes.length > 0 ? Math.round((count / allVotes.length) * 100) : 0;
+              const pct = selectionCount > 0 ? Math.round((count / selectionCount) * 100) : 0;
               const isActive = activeFilter === opt.id;
               return (
                 <button
@@ -611,8 +591,24 @@ function ZapPollContent({ event }: { event: NostrEvent }) {
 
   // Fetch zap receipts (canonical zap-poll votes) and kind:1018 responses
   // (some clients vote on zap polls with regular responses).
-  const { data: receipts } = usePollVotes(event, 9735);
-  const { data: textResponses } = usePollVotes(event, 1018);
+  const {
+    data: receipts,
+    isLoading: receiptsLoading,
+    isError: receiptsError,
+    refetch: refetchReceipts,
+  } = usePollVotes(event, 9735);
+  const {
+    data: textResponses,
+    isLoading: textResponsesLoading,
+    isError: textResponsesError,
+    refetch: refetchTextResponses,
+  } = usePollVotes(event, 1018);
+  const votesLoading = receiptsLoading || textResponsesLoading;
+  const votesError = receiptsError || textResponsesError;
+  const retryVotes = () => {
+    void refetchReceipts();
+    void refetchTextResponses();
+  };
 
   const tally = useMemo(() => {
     const map = new Map<string, number>();
@@ -692,6 +688,7 @@ function ZapPollContent({ event }: { event: NostrEvent }) {
   const openVote = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!selectedOption || !user || hasVoted || isExpired) return;
+    if (votesLoading || votesError) return;
     setZapDialogOpen(true);
   };
 
@@ -809,16 +806,26 @@ function ZapPollContent({ event }: { event: NostrEvent }) {
           {!showResults && (
             <div className="flex items-center justify-between mt-3">
               <span className="text-xs text-muted-foreground">
-                {totalVotes > 0 ? `${totalVotes.toLocaleString()} ${totalVotes === 1 ? 'vote' : 'votes'}` : '0 votes'}
-                {totalSats > 0 ? ` · ${totalSats.toLocaleString()} sats` : ''}
+                {votesLoading ? (
+                  'Loading votes…'
+                ) : votesError ? (
+                  <VotesUnavailable onRetry={retryVotes} />
+                ) : (
+                  <>
+                    {totalVotes > 0
+                      ? `${totalVotes.toLocaleString()} ${totalVotes === 1 ? 'vote' : 'votes'}`
+                      : '0 votes'}
+                    {totalSats > 0 ? ` · ${totalSats.toLocaleString()} sats` : ''}
+                  </>
+                )}
               </span>
               {user && (
                 <button
                   onClick={openVote}
-                  disabled={!selectedOption}
+                  disabled={!selectedOption || votesLoading || votesError}
                   className={cn(
                     'inline-flex items-center gap-1 text-sm font-semibold px-4 py-1.5 rounded-full transition-colors',
-                    selectedOption
+                    selectedOption && !votesLoading && !votesError
                       ? 'bg-amber-500 text-white hover:bg-amber-500/90'
                       : 'bg-secondary text-muted-foreground cursor-not-allowed',
                   )}

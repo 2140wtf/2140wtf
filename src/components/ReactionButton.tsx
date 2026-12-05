@@ -15,7 +15,8 @@ import { rebroadcastEvent } from '@/lib/rebroadcastEvent';
 import { formatNumber } from '@/lib/formatNumber';
 import { impactLight } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
-import type { EventStats } from '@/hooks/useTrending';
+import { useAppContext } from '@/hooks/useAppContext';
+import { bumpNip85Counter, nip85StatsKey, restoreNip85Counter } from '@/hooks/useNip85Stats';
 import type { NostrEvent } from '@nostrify/nostrify';
 
 interface ReactionButtonProps {
@@ -53,6 +54,8 @@ export function ReactionButton({
   const { isEnabled } = usePublishPreferences();
   const reactionsEnabled = isEnabled('reactions');
   const queryClient = useQueryClient();
+  const { config } = useAppContext();
+  const statsPubkey = config.nip85StatsPubkey;
   const [menuOpen, setMenuOpen] = useState(false);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const justClosedRef = useRef(false);
@@ -86,23 +89,18 @@ export function ReactionButton({
 
     // Snapshot for rollback
     const prevReaction = queryClient.getQueryData(['user-reaction', eventId]);
-    const prevStats = queryClient.getQueryData<EventStats>(['event-stats', eventId]);
+    const statsKey = nip85StatsKey(eventId, statsPubkey, reactedEvent);
+    const statsSnapshot = bumpNip85Counter(queryClient, statsKey, 'reactionCount', -1);
 
     // Optimistic update: clear reaction and decrement count
     queryClient.setQueryData(['user-reaction', eventId], null);
-    if (prevStats) {
-      queryClient.setQueryData<EventStats>(['event-stats', eventId], {
-        ...prevStats,
-        reactions: Math.max(0, prevStats.reactions - 1),
-      });
-    }
 
     publishEvent(
       { kind: 5, content: '', tags: [['e', reactionEventId], ['k', '7']] },
       {
         onSuccess: () => {
           setTimeout(() => {
-            queryClient.invalidateQueries({ queryKey: ['event-stats', eventId] });
+            queryClient.invalidateQueries({ queryKey: statsKey });
             queryClient.invalidateQueries({ queryKey: ['event-interactions', eventId] });
             queryClient.invalidateQueries({ queryKey: ['user-reaction', eventId] });
           }, 3000);
@@ -110,13 +108,11 @@ export function ReactionButton({
         onError: () => {
           // Rollback
           queryClient.setQueryData(['user-reaction', eventId], prevReaction);
-          if (prevStats) {
-            queryClient.setQueryData<EventStats>(['event-stats', eventId], prevStats);
-          }
+          restoreNip85Counter(queryClient, statsSnapshot);
         },
       },
     );
-  }, [user, nostr, eventId, publishEvent, queryClient, reactionsEnabled]);
+  }, [user, nostr, eventId, publishEvent, queryClient, reactionsEnabled, statsPubkey, reactedEvent]);
 
   const handleMouseEnter = useCallback(() => {
     if (!user) return;
@@ -185,14 +181,9 @@ export function ReactionButton({
             if (hasReacted) return;
             impactLight();
             setMenuOpen(false);
-            const prevStats = queryClient.getQueryData<EventStats>(['event-stats', eventId]);
+            const statsKey = nip85StatsKey(eventId, statsPubkey, reactedEvent);
+            const statsSnapshot = bumpNip85Counter(queryClient, statsKey, 'reactionCount', 1);
             queryClient.setQueryData(['user-reaction', eventId], { content: '❤️' });
-            if (prevStats) {
-              queryClient.setQueryData<EventStats>(['event-stats', eventId], {
-                ...prevStats,
-                reactions: prevStats.reactions + 1,
-              });
-            }
             publishEvent(
               {
                 kind: 7,
@@ -204,16 +195,14 @@ export function ReactionButton({
                   // Rebroadcast the original event alongside the reaction (best-effort).
                   if (reactedEvent) rebroadcastEvent(nostr, reactedEvent);
                   setTimeout(() => {
-                    queryClient.invalidateQueries({ queryKey: ['event-stats', eventId] });
+                    queryClient.invalidateQueries({ queryKey: statsKey });
                     queryClient.invalidateQueries({ queryKey: ['event-interactions', eventId] });
                     queryClient.invalidateQueries({ queryKey: ['user-reaction', eventId] });
                   }, 3000);
                 },
                 onError: () => {
                   queryClient.setQueryData(['user-reaction', eventId], null);
-                  if (prevStats) {
-                    queryClient.setQueryData<EventStats>(['event-stats', eventId], prevStats);
-                  }
+                  restoreNip85Counter(queryClient, statsSnapshot);
                 },
               },
             );

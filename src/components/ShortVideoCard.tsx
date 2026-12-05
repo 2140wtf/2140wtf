@@ -29,8 +29,9 @@ import { usePublishPreferences } from "@/hooks/usePublishPreferences";
 import { useToast } from "@/hooks/useToast";
 import { useProfileUrl } from "@/hooks/useProfileUrl";
 import { useRepostStatus } from "@/hooks/useRepostStatus";
-import { type EventStats, useEventStats } from "@/hooks/useTrending";
+import { useEventStats } from "@/hooks/useTrending";
 import { useUserReaction } from "@/hooks/useUserReaction";
+import { bumpNip85Counter, nip85StatsKey, restoreNip85Counter } from "@/hooks/useNip85Stats";
 import { APP_SEARCH_RELAY } from "@/lib/appRelays";
 import { getAvatarShape } from "@/lib/avatarShape";
 import { getContentWarning } from "@/lib/contentWarning";
@@ -93,6 +94,8 @@ function ShortVideoHeartButton({
   const { isEnabled } = usePublishPreferences();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { config } = useAppContext();
+  const statsPubkey = config.nip85StatsPubkey;
   const hasReacted = !!userReaction;
 
   const handleClick = (e: React.MouseEvent) => {
@@ -104,16 +107,12 @@ function ShortVideoHeartButton({
     }
     impactLight();
 
-    const prevStats = queryClient.getQueryData<EventStats>([
-      "event-stats",
-      event.id,
-    ]);
-    if (prevStats) {
-      queryClient.setQueryData<EventStats>(["event-stats", event.id], {
-        ...prevStats,
-        reactions: prevStats.reactions + 1,
-      });
-    }
+    const statsSnapshot = bumpNip85Counter(
+      queryClient,
+      nip85StatsKey(event.id, statsPubkey, event),
+      "reactionCount",
+      1,
+    );
     queryClient.setQueryData(["user-reaction", event.id], { content: "👍" });
 
     publishEvent(
@@ -128,12 +127,7 @@ function ShortVideoHeartButton({
       },
       {
         onError: () => {
-          if (prevStats) {
-            queryClient.setQueryData<EventStats>(
-              ["event-stats", event.id],
-              prevStats,
-            );
-          }
+          restoreNip85Counter(queryClient, statsSnapshot);
           queryClient.removeQueries({ queryKey: ["user-reaction", event.id] });
         },
       },
@@ -171,8 +165,11 @@ function ShortVideoRepostButton({
   const { toast } = useToast();
   const { mutate: deleteEvent } = useDeleteEvent();
   const queryClient = useQueryClient();
+  const { config } = useAppContext();
+  const statsPubkey = config.nip85StatsPubkey;
   const repostEventId = useRepostStatus(event.id);
   const isReposted = !!repostEventId;
+  const statsKey = nip85StatsKey(event.id, statsPubkey, event);
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -184,18 +181,9 @@ function ShortVideoRepostButton({
     impactLight();
 
     const repostKind = getRepostKind(event.kind);
-    const prevStats = queryClient.getQueryData<EventStats>([
-      "event-stats",
-      event.id,
-    ]);
 
     if (isReposted && repostEventId) {
-      if (prevStats) {
-        queryClient.setQueryData<EventStats>(["event-stats", event.id], {
-          ...prevStats,
-          reposts: Math.max(0, prevStats.reposts - 1),
-        });
-      }
+      const statsSnapshot = bumpNip85Counter(queryClient, statsKey, "repostCount", -1);
       const prevRepostStatus = queryClient.getQueryData([
         "user-repost",
         event.id,
@@ -206,11 +194,7 @@ function ShortVideoRepostButton({
         { eventId: repostEventId, eventKind: repostKind },
         {
           onError: () => {
-            if (prevStats)
-              queryClient.setQueryData<EventStats>(
-                ["event-stats", event.id],
-                prevStats,
-              );
+            restoreNip85Counter(queryClient, statsSnapshot);
             queryClient.setQueryData(
               ["user-repost", event.id],
               prevRepostStatus,
@@ -219,12 +203,7 @@ function ShortVideoRepostButton({
         },
       );
     } else {
-      if (prevStats) {
-        queryClient.setQueryData<EventStats>(["event-stats", event.id], {
-          ...prevStats,
-          reposts: prevStats.reposts + 1,
-        });
-      }
+      const statsSnapshot = bumpNip85Counter(queryClient, statsKey, "repostCount", 1);
       queryClient.setQueryData(["user-repost", event.id], "optimistic");
 
       const tags: string[][] = [
@@ -243,11 +222,7 @@ function ShortVideoRepostButton({
         { kind: repostKind, content: "", tags },
         {
           onError: () => {
-            if (prevStats)
-              queryClient.setQueryData<EventStats>(
-                ["event-stats", event.id],
-                prevStats,
-              );
+            restoreNip85Counter(queryClient, statsSnapshot);
             queryClient.setQueryData(["user-repost", event.id], null);
           },
         },
