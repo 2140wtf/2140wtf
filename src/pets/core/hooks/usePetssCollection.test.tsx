@@ -176,4 +176,41 @@ describe('usePetssCollection repatriation', () => {
     await client.invalidateQueries({ queryKey: ['pets-collection', PUBKEY] });
     await waitFor(() => expect(mocks.groupEvent).toHaveBeenCalledTimes(2));
   });
+
+  it('reports the collection as syncing (not empty) while a cold-cache relay read is pending', async () => {
+    mocks.storeQuery.mockResolvedValue([]);
+    mocks.query.mockReturnValue(new Promise<NostrEvent[]>(() => undefined));
+
+    const { result } = renderHook(() => usePetssCollection(), { wrapper });
+
+    await waitFor(() => expect(mocks.query).toHaveBeenCalled());
+    expect(result.current.companions).toEqual([]);
+    expect(result.current.remoteResolved).toBe(false);
+    expect(result.current.remoteError).toBeNull();
+    expect(result.current.isFetching).toBe(true);
+  });
+
+  it('reports a relay failure with no cache instead of silently returning zero pets', async () => {
+    mocks.storeQuery.mockResolvedValue([]);
+    mocks.query.mockRejectedValue(new Error('relay down'));
+
+    const { result } = renderHook(() => usePetssCollection(), { wrapper });
+
+    await waitFor(() => expect(result.current.remoteError).toBeTruthy());
+    expect(result.current.companions).toEqual([]);
+    expect(result.current.remoteResolved).toBe(true);
+  });
+
+  it('keeps known companions when the relay refetch fails', async () => {
+    const cached = petsEvent('cached-id-3', '2140pets-aaaaaaaaaaaa-cached00003');
+    mocks.storeQuery.mockResolvedValue([cached]);
+    mocks.query.mockRejectedValue(new Error('relay down'));
+
+    const { result } = renderHook(() => usePetssCollection(), { wrapper });
+
+    await waitFor(() => expect(result.current.companions).toHaveLength(1));
+    await waitFor(() => expect(result.current.remoteError).toBeTruthy());
+    expect(result.current.companions[0].event.id).toBe('cached-id-3');
+    expect(result.current.remoteResolved).toBe(true);
+  });
 });

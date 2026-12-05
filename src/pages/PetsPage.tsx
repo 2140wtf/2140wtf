@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
-import { Egg, Moon, Sun, RefreshCw, Check, Plus, Camera, Footprints, Wrench, Theater, ExternalLink, Utensils, Gamepad2, Sparkles, Pill, Music, Mic, Loader2, Lock, Target, Droplets, Heart, Zap, Refrigerator, ShowerHead, Candy, TowelRack, X, Activity, Users, TrendingUp, Swords, Wallet, ShoppingBag, ArrowLeftRight, Cat, Bitcoin, Palette, Bug, Maximize, Minimize, Settings } from 'lucide-react';
+import { Egg, Moon, Sun, RefreshCw, Check, Plus, Camera, Footprints, Wrench, Theater, ExternalLink, Utensils, Gamepad2, Sparkles, Pill, Music, Mic, Loader2, Lock, Target, Droplets, Heart, Zap, Refrigerator, ShowerHead, Candy, TowelRack, X, Activity, Users, TrendingUp, Swords, Wallet, ShoppingBag, ArrowLeftRight, Cat, Bitcoin, Palette, Bug, Maximize, Minimize, Settings, AlertTriangle } from 'lucide-react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { APP_OPERATOR_PUBKEY } from '@/lib/appOperator';
@@ -17,6 +17,7 @@ import { getShopItemById } from '@/pets/shop/lib/pets-shop-items';
 import { timeAgo } from '@/lib/timeAgo';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useNostrPetProfile } from '@/hooks/useNostrPetProfile';
+import { resolvePetsReadState } from '@/pets/core/lib/pets-read-state';
 import { usePetsWallet, type UsePetsWalletResult } from '@/pets/core/hooks/usePetsWallet';
 import type { CashuWalletState, CashuWalletActions } from '@/hooks/useCashuWallet';
 import { useNostrPetProfileNormalization } from '@/hooks/useNostrPetProfileNormalization';
@@ -412,6 +413,9 @@ function PetsContent() {
   const {
     profile,
     isLoading: profileLoading,
+    remoteResolved: profileRemoteResolved,
+    remoteError: profileRemoteError,
+    retryRemote: retryProfileRemote,
     invalidate: invalidateProfile,
     updateProfileEvent,
   } = useNostrPetProfile();
@@ -453,6 +457,9 @@ function PetsContent() {
     companions,
     isLoading: collectionLoading,
     isFetching: collectionFetching,
+    remoteResolved: collectionRemoteResolved,
+    remoteError: collectionRemoteError,
+    retryRemote: retryCollectionRemote,
     invalidate: invalidateCollection,
     updateCompanionEvent,
   } = usePetssCollection();
@@ -759,17 +766,43 @@ function PetsContent() {
   // ─── Determine UI State ───
   // Clear separation of cases based on profile and pet data
   
+  // The read state distinguishes "still syncing" and "couldn't load" from a
+  // genuine empty account. Adoption is only offered once both relay reads have
+  // settled successfully.
+  const readState = useMemo(() => resolvePetsReadState({
+    hasProfile: !!profile,
+    profileLoading,
+    profileRemoteResolved,
+    profileRemoteError,
+    collectionLoading,
+    collectionRemoteResolved,
+    collectionRemoteError,
+    collectionFetching,
+    companionCount: companions.length,
+  }), [
+    profile,
+    profileLoading,
+    profileRemoteResolved,
+    profileRemoteError,
+    collectionLoading,
+    collectionRemoteResolved,
+    collectionRemoteError,
+    collectionFetching,
+    companions.length,
+  ]);
+
+  const retryReads = useCallback(() => {
+    retryProfileRemote();
+    retryCollectionRemote();
+  }, [retryProfileRemote, retryCollectionRemote]);
+
   // Derive page state for debugging
   const pageState = useMemo(() => {
-    if (profileLoading) return 'loading-profile';
-    if (!profile) return 'no-profile';
-    if (collectionLoading) return 'loading-companions';
-    if (collectionFetching && companions.length === 0) return 'fetching-companions';
-    if (companions.length === 0) return 'no-pets';
+    if (readState !== 'ready') return readState;
     if (!selectedD) return 'no-selection';
     if (!companion) return 'companion-not-resolved';
     return 'dashboard';
-  }, [profileLoading, profile, collectionLoading, collectionFetching, companions.length, selectedD, companion]);
+  }, [readState, selectedD, companion]);
   
   // Debug log page state decisions
   if (DEBUG_PETS) {
@@ -777,10 +810,14 @@ function PetsContent() {
       pageState,
       profileLoading,
       hasProfile: !!profile,
+      profileRemoteResolved,
+      profileRemoteError: !!profileRemoteError,
       profileName: profile?.name,
       profileHas: profile?.has?.length ?? 0,
       collectionLoading,
       collectionFetching,
+      collectionRemoteResolved,
+      collectionRemoteError: !!collectionRemoteError,
       companionsLoaded: companions.length,
       selectedD,
       hasCompanion: !!companion,
@@ -969,16 +1006,25 @@ function PetsContent() {
   // with `adoptionFlowDialog` so the dialog/ceremony survives state changes.
   let content: ReactNode;
 
-  if (profileLoading) {
-    // ─── CASE A: Profile still loading ───
+  if (readState === 'profile-loading' || readState === 'companions-loading') {
+    // ─── CASE A: Local data still loading ───
     content = <DashboardLoadingState />;
+  } else if (readState === 'profile-syncing' || readState === 'companions-syncing') {
+    // ─── CASE B: Relay read still in flight ───
+    // A cold cache or a slow relay must never look like "no pet".
+    if (DEBUG_PETS) console.log('[PetsPage] Showing: syncing pets from relays');
+    content = <DashboardSyncingState />;
+  } else if (readState === 'profile-error' || readState === 'companions-error') {
+    // ─── CASE C: Relay read failed ───
+    // Explicit retry instead of the adoption picker, which could duplicate a pet.
+    if (DEBUG_PETS) console.log('[PetsPage] Showing: pets read error');
+    content = <PetsReadErrorState onRetry={retryReads} />;
   } else if (pendingCeremonyCheck && !companionDataReady) {
     // ─── CASE A2: Waiting for companions to decide about ceremony ───
     if (DEBUG_PETS) console.log('[PetsPage] Showing: loading (waiting for companions to decide ceremony)');
     content = <DashboardLoadingState />;
-  } else if (!profile) {
-    // After ceremony check, if the user has no profile/pet yet, show the empty
-    // adoption prompt instead of getting stuck on a loading spinner.
+  } else if (readState === 'no-profile') {
+    // Both relay reads settled and there is genuinely no profile/pet yet.
     if (DEBUG_PETS) console.log('[PetsPage] Showing: no profile adoption prompt');
     content = (
       <BreedCategoryPicker
@@ -989,32 +1035,11 @@ function PetsContent() {
         }}
       />
     );
-  } else if (collectionLoading) {
-    // ─── CASE D: Companions still loading ───
-    if (DEBUG_PETS) console.log('[PetsPage] Showing: loading companions');
-    content = <DashboardLoadingState />;
-  } else if (collectionFetching && companions.length === 0) {
-    // ─── CASE E: Companions not yet resolved (fetching) ───
-    if (DEBUG_PETS) console.log('[PetsPage] Showing: syncing pets from relays');
-    content = (
-      <DashboardShell>
-        <div className="flex-1 flex flex-col items-center justify-center p-6 gap-6">
-          <div className="flex flex-col items-center gap-4 text-center max-w-sm">
-            <div className="size-24 rounded-3xl bg-muted/50 flex items-center justify-center">
-              <RefreshCw className="size-12 text-muted-foreground animate-spin" />
-            </div>
-            <h1 className="text-2xl font-bold">Syncing your NOSTR PETS...</h1>
-            <p className="text-muted-foreground">
-              Fetching your pet data from relays...
-            </p>
-          </div>
-        </div>
-      </DashboardShell>
-    );
-  } else if (companions.length === 0) {
+  } else if (readState === 'no-companions') {
     // ─── CASE F: No pets events found on relays ───
-    // Show the adoption prompt instead of an error. The user can explicitly
-    // create their first pet; nothing is published automatically.
+    // Show the adoption prompt only after both reads resolved successfully.
+    // The user can explicitly create their first pet; nothing is published
+    // automatically.
     if (DEBUG_PETS) console.log('[PetsPage] Showing: no pet adoption prompt');
     content = (
       <BreedCategoryPicker
@@ -4367,6 +4392,51 @@ function DashboardLoadingState() {
               <Skeleton className="h-3 w-10" />
             </div>
           ))}
+        </div>
+      </div>
+    </DashboardShell>
+  );
+}
+
+// ─── Dashboard Syncing State ──────────────────────────────────────────────────
+
+function DashboardSyncingState() {
+  return (
+    <DashboardShell>
+      <div className="flex-1 flex flex-col items-center justify-center p-6 gap-6">
+        <div className="flex flex-col items-center gap-4 text-center max-w-sm">
+          <div className="size-24 rounded-3xl bg-muted/50 flex items-center justify-center">
+            <RefreshCw className="size-12 text-muted-foreground animate-spin" />
+          </div>
+          <h1 className="text-2xl font-bold">Syncing your NOSTR PETS...</h1>
+          <p className="text-muted-foreground">
+            Fetching your pet data from relays...
+          </p>
+        </div>
+      </div>
+    </DashboardShell>
+  );
+}
+
+// ─── Dashboard Read Error State ───────────────────────────────────────────────
+
+function PetsReadErrorState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <DashboardShell>
+      <div className="flex-1 flex flex-col items-center justify-center p-6 gap-6">
+        <div className="flex flex-col items-center gap-4 text-center max-w-sm">
+          <div className="size-24 rounded-3xl bg-destructive/10 flex items-center justify-center">
+            <AlertTriangle className="size-12 text-destructive" />
+          </div>
+          <h1 className="text-2xl font-bold">Couldn&apos;t load your pets</h1>
+          <p className="text-muted-foreground">
+            We couldn&apos;t reach the relays to check your pet. Your pet was
+            not deleted — retry the read before adopting another one.
+          </p>
+          <Button onClick={onRetry} className="gap-2">
+            <RefreshCw className="size-4" />
+            Retry
+          </Button>
         </div>
       </div>
     </DashboardShell>

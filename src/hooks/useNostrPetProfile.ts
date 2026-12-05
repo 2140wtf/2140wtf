@@ -1,5 +1,5 @@
 import { queryPetsRelay } from '@/pets/core/lib/pets-relay';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NostrEvent } from '@nostrify/nostrify';
@@ -30,11 +30,22 @@ import {
  * - Provides the parsed profile or null if none exists
  * - Returns `needsKindMigration` flag if profile is on legacy kind
  */
+export type PetsRemoteStatus = 'idle' | 'pending' | 'success' | 'error';
+
 export function useNostrPetProfile() {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const queryClient = useQueryClient();
   const { store } = useNostrStorage();
+
+  // Relay reads are detached from React Query's local-store request so neither
+  // source overwrites the other when they settle out of order. That means the
+  // page cannot infer "there is no pet" from `profile === null` alone: a cold
+  // cache or a relay failure both look like an empty profile until the relay
+  // read actually settles. These signals make that distinction explicit.
+  const [remoteStatus, setRemoteStatus] = useState<PetsRemoteStatus>('idle');
+  const [remoteError, setRemoteError] = useState<unknown>(null);
+  const [remoteAttempt, setRemoteAttempt] = useState(0);
   
   // Boot cache in localStorage
   const [bootCache, setBootCache] = useLocalStorage<PetsBootCache | null>(
@@ -137,28 +148,49 @@ export function useNostrPetProfile() {
   // prevents either source from overwriting the other when they finish in the
   // opposite order, and keeps both off the first-paint path.
   useEffect(() => {
-    if (!user?.pubkey) return;
+    if (!user?.pubkey) {
+      setRemoteStatus('idle');
+      setRemoteError(null);
+      return;
+    }
     const filter = {
       kinds: [...NOSTR_PET_PROFILE_KINDS],
       authors: [user.pubkey],
       '#d': getNostrPetProfileQueryDValues(user.pubkey),
     };
     let cancelled = false;
+    setRemoteStatus('pending');
+    setRemoteError(null);
     void queryPetsRelay(nostr, [filter], {
       signal: AbortSignal.timeout(5_000),
     }).then((relayEvents) => {
       if (cancelled) return;
       const relayProfile = parsePreferredProfile(relayEvents);
-      if (!relayProfile) return;
-      queryClient.setQueryData<NostrPetProfile | null>(
-        ['nostr-pet-profile', user.pubkey],
-        (current) => !current || relayProfile.event.created_at > current.event.created_at
-          ? relayProfile
-          : current,
-      );
-    }).catch(() => undefined);
+      if (relayProfile) {
+        queryClient.setQueryData<NostrPetProfile | null>(
+          ['nostr-pet-profile', user.pubkey],
+          (current) => !current || relayProfile.event.created_at > current.event.created_at
+            ? relayProfile
+            : current,
+        );
+      }
+      setRemoteStatus('success');
+    }).catch((err) => {
+      if (cancelled) return;
+      // Never clear a known profile because a background refetch failed.
+      setRemoteError(err);
+      setRemoteStatus('error');
+    });
     return () => { cancelled = true; };
-  }, [nostr, parsePreferredProfile, queryClient, user?.pubkey]);
+  }, [nostr, parsePreferredProfile, queryClient, user?.pubkey, remoteAttempt]);
+
+  /** Retry the relay lookup (and the local-store query) after a failure. */
+  const retryRemote = useCallback(() => {
+    setRemoteAttempt((attempt) => attempt + 1);
+    if (user?.pubkey) {
+      queryClient.invalidateQueries({ queryKey: ['nostr-pet-profile', user.pubkey] });
+    }
+  }, [queryClient, user?.pubkey]);
   
   // Create stable signature for profile to detect actual changes
   const profileSignature = useMemo(() => {
@@ -253,17 +285,37 @@ export function useNostrPetProfile() {
     return isLegacyNostrPetProfileKind(profile.event);
   }, [query.data]);
   
+  const remoteResolved = remoteStatus === 'success' || remoteStatus === 'error';
+  const hasProfile = !!query.data;
+
   return {
     profile: query.data ?? null,
     /** The d-tag of the companion to display (current_companion or first in has[]) */
     effectiveCompanionD,
-    /** True only when we have no cached data AND query is loading */
-    isLoading: query.isLoading && !cachedProfile,
+    /**
+     * True only while we have neither a cached nor a local profile and the
+     * relay lookup has not settled yet. A cold cache is a syncing state, not
+     * an empty profile.
+     */
+    isLoading: !!user?.pubkey
+      && !cachedProfile
+      && !hasProfile
+      && !remoteResolved
+      && (query.isLoading || !query.data),
     /** True when actively fetching (may have cached data displayed) */
-    isFetching: query.isFetching,
+    isFetching: query.isFetching || remoteStatus === 'pending',
     /** True when displaying stale data */
     isStale: query.isStale,
     error: query.error,
+    /**
+     * True once the relay lookup has settled, whether it found a profile or
+     * failed. Consumers must gate the "no pet" / adoption UI on this.
+     */
+    remoteResolved,
+    /** The relay lookup error, if it failed. Known profile data is preserved. */
+    remoteError: remoteStatus === 'error' ? remoteError : null,
+    /** Retry the relay lookup after a failure. */
+    retryRemote,
     invalidate,
     updateProfileEvent,
     /** Whether we're showing cached data while fetching fresh data */
