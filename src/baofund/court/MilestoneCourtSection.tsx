@@ -151,6 +151,8 @@ export function MilestoneCourtSection(props: MilestoneCourtSectionProps) {
               ? confirmations.statuses.get(live.disputeEventId) ?? null
               : null
           }
+          confirmationError={confirmations.isError}
+          onRetryConfirmation={confirmations.refetch}
         />
       ) : live.disputeEventId ? (
         <div className="dispute-status-card" title={`Dispute ${live.disputeEventId}`}>

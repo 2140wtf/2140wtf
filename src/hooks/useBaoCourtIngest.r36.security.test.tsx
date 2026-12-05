@@ -49,7 +49,10 @@ function wrapper({ children }: { children: ReactNode }) {
 const seckey = generateSecretKey();
 const pubkey = getPublicKey(seckey);
 
-function dispute(content: string, tags: string[][] = [["market", "escrow-1"]]): NostrEvent {
+function dispute(
+  content: string,
+  tags: string[][] = [["market", "escrow-1"], ["challenger", pubkey]],
+): NostrEvent {
   return finalizeEvent(
     { kind: BAO_COURT_DISPUTE_KIND, created_at: 1_700_000_000, tags, content },
     seckey,
@@ -111,7 +114,7 @@ describe("R36-B2 — the dispute list is capped however much the relay returns",
         {
           kind: BAO_COURT_DISPUTE_KIND,
           created_at: 1_700_000_000 + index,
-          tags: [["market", `escrow-${index}`]],
+          tags: [["market", `escrow-${index}`], ["challenger", pubkey]],
           content: JSON.stringify({
             disputeId: caseId(index),
             proposedOutcome: `outcome-${index}`,

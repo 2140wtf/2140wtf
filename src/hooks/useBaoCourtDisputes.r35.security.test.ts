@@ -12,21 +12,22 @@
  * boundary only.
  */
 import { describe, expect, it, vi } from "vitest";
-import { finalizeEvent, generateSecretKey } from "nostr-tools";
+import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools";
 import type { NostrEvent } from "@nostrify/nostrify";
 
 import { parseBaoCourtDispute, sanitizeSingleLine } from "./useBaoCourtDisputes";
 import { BAO_COURT_DISPUTE_KIND } from "@bao/court";
 
 function disputeEvent(content: Record<string, unknown>): NostrEvent {
+  const sk = generateSecretKey();
   return finalizeEvent(
     {
       kind: BAO_COURT_DISPUTE_KIND,
       created_at: 1_700_000_000,
-      tags: [["market", "escrow-1"]],
+      tags: [["market", "escrow-1"], ["challenger", getPublicKey(sk)]],
       content: JSON.stringify(content),
     },
-    generateSecretKey(),
+    sk,
   ) as unknown as NostrEvent;
 }
 
@@ -58,14 +59,19 @@ describe("R35 — dispute outcome strings are display-bounded", () => {
 
   it("derives open/closed at read time so a cached dispute cannot stay 'open' past its deadline", () => {
     const now = Math.floor(Date.now() / 1000);
+    const sk = generateSecretKey();
     const event = finalizeEvent(
       {
         kind: BAO_COURT_DISPUTE_KIND,
         created_at: now,
-        tags: [["market", "escrow-1"], ["deadline", String(now + 60)]],
+        tags: [
+          ["market", "escrow-1"],
+          ["challenger", getPublicKey(sk)],
+          ["deadline", String(now + 60)],
+        ],
         content: JSON.stringify({ proposedOutcome: "pay", marketId: "escrow-1" }),
       },
-      generateSecretKey(),
+      sk,
     ) as unknown as NostrEvent;
     const parsed = parseBaoCourtDispute(event)!;
     expect(parsed.status).toBe("open");

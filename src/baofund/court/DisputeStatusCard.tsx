@@ -39,6 +39,8 @@ export function DisputeStatusCard({
   viewerRole,
   onExecute,
   confirmation,
+  confirmationError = false,
+  onRetryConfirmation,
 }: {
   status: DisputeStatusView;
   now: number;
@@ -52,6 +54,10 @@ export function DisputeStatusCard({
   onExecute?: (attestationEventId: string, winnerPubkey: string) => void;
   /** Observed universal-confirmation status. Absent = row hidden. */
   confirmation?: CourtConfirmationStatus | null;
+  /** The confirmation read failed: NOT the same as "no confirmation". */
+  confirmationError?: boolean;
+  /** Retry the confirmation read. */
+  onRetryConfirmation?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { dispute, phases, canStillResolveInTime, terminal } = status;
@@ -97,14 +103,26 @@ export function DisputeStatusCard({
       </div>
 
       {/* Observed universal-confirmation status (P1 read path) */}
-      {confirmation && (
+      {confirmationError ? (
+        // A failed read must not look like "no confirmations observed".
+        <div className="dispute-status-confirm" role="status">
+          <span>Confirmation status unavailable —</span>{' '}
+          {onRetryConfirmation ? (
+            <button type="button" className="dispute-status-toggle" onClick={onRetryConfirmation}>
+              retry
+            </button>
+          ) : (
+            <span>retry later</span>
+          )}
+        </div>
+      ) : confirmation ? (
         <div className="dispute-status-confirm" data-stage={confirmation.stage}>
           <span>Confirmations: {confirmation.stage}</span>
           <span> · {confirmation.confirmations}/{confirmation.threshold} jurors</span>
           {confirmation.challenged && <span> · challenged</span>}
           {confirmation.verified && <span> · batch verified ✓</span>}
         </div>
-      )}
+      ) : null}
 
       {/* Refund-race honesty (round-3: role-specific) */}
       {!canStillResolveInTime && terminal.kind === 'active' && (

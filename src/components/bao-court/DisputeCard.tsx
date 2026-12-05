@@ -15,6 +15,10 @@ interface DisputeCardProps {
   disabled?: boolean;
   /** Observed universal-confirmation status, when the caller subscribes. */
   confirmation?: CourtConfirmationStatus | null;
+  /** The confirmation read failed (not the same as "no confirmation"). */
+  confirmationError?: boolean;
+  /** Retry the confirmation read. */
+  onRetryConfirmation?: () => void;
 }
 
 function formatDeadline(timestamp: number): string {
@@ -31,7 +35,14 @@ function truncatePubkey(pubkey: string): string {
   return `${pubkey.slice(0, 6)}…${pubkey.slice(-6)}`;
 }
 
-export const DisputeCard = memo(function DisputeCard({ dispute, onSelect, disabled, confirmation }: DisputeCardProps) {
+export const DisputeCard = memo(function DisputeCard({
+  dispute,
+  onSelect,
+  disabled,
+  confirmation,
+  confirmationError,
+  onRetryConfirmation,
+}: DisputeCardProps) {
   return (
     <Card className="flex flex-col hover:border-primary/50 transition-colors">
       <CardHeader>
@@ -70,7 +81,11 @@ export const DisputeCard = memo(function DisputeCard({ dispute, onSelect, disabl
           </span>
         </div>
 
-        <ConfirmationStatusRow status={confirmation} />
+        <ConfirmationStatusRow
+          status={confirmation}
+          error={confirmationError}
+          onRetry={onRetryConfirmation}
+        />
 
         <div className="mt-auto">
           <Button size="sm" className="w-full" onClick={() => onSelect(dispute)} disabled={disabled}>

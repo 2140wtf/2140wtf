@@ -80,6 +80,8 @@ vi.mock("@/hooks/useCourtConfirmations", () => ({
       statusForCase: vi.fn(),
       verifyBatchForCase: vi.fn(),
       isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
     };
   },
 }));

@@ -91,6 +91,7 @@ function disputeEvent(id: string, escrow: string) {
       tags: [
         ['d', id],
         ['market', escrow],
+        ['challenger', getPublicKey(COURT_TEST_SK)],
         ['original', 'refund'],
         ['proposed', 'released'],
         ['deadline', '1700086400'],
@@ -500,4 +501,58 @@ it('renders a verified escalation row with ids kept in the title', async () => {
   const row = container.querySelector('[data-testid="escalation-row-2"]');
   expect(row).toBeTruthy();
   expect(row?.getAttribute('title')).toContain(event.id);
+});
+
+it('excludes a dispute filed by a third party on another challenger\'s behalf', async () => {
+  const sock = await render();
+  const attacker = generateSecretKey();
+  const forged = finalizeEvent(
+    {
+      kind: 38025,
+      created_at: 1_700_000_000,
+      content: '{}',
+      tags: [
+        ['market', 'escrow:fr_real::m2'],
+        // Claims the real signer as challenger while signed by an attacker.
+        ['challenger', getPublicKey(COURT_TEST_SK)],
+        ['original', 'refund'],
+        ['proposed', 'released'],
+        ['deadline', '1700086400'],
+      ],
+    },
+    attacker,
+  );
+
+  await act(async () => {
+    sock.receive(['EVENT', 'court-s4', forged]);
+    sock.receive(['EOSE', 'court-s4']);
+  });
+
+  expect(container.querySelector('[data-testid^="dispute-row-"]')).toBeNull();
+  expect(container.textContent).toContain('No live disputes on the relay.');
+});
+
+it('shows when this client observed an inbox wrap, not the sender clock', async () => {
+  const sk = generateSecretKey();
+  const me = getPublicKey(sk);
+  // NIP-59 intentionally fuzzes the sender timestamp; a 1970 created_at must
+  // not be presented as the message time.
+  const wrap = finalizeEvent(
+    { kind: 1059, created_at: 1, content: '', tags: [['p', me]] },
+    sk,
+  );
+  const sock = await render({ myPubkey: me });
+
+  await act(async () => {
+    sock.receive(['EVENT', 'court-s4', wrap]);
+    sock.receive(['EOSE', 'court-s4']);
+  });
+
+  const row = container.querySelector('[data-testid^="inbox-row-"]') as HTMLElement | null;
+  expect(row).toBeTruthy();
+  const text = row?.textContent ?? '';
+  expect(text).toContain('observed');
+  expect(text).not.toContain(new Date(1 * 1000).toLocaleString());
+  expect(text).toContain(String(new Date().getFullYear()));
+  expect(row?.getAttribute('title')).toContain(new Date(1 * 1000).toLocaleString());
 });

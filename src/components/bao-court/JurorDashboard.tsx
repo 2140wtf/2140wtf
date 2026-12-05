@@ -45,7 +45,11 @@ export function JurorDashboard({ settings, onSettingsChange }: JurorDashboardPro
   // confirmation read must use the SAME relay - the default `baoRelayUrl()`
   // follows the fund universe and reads relay.bao.fund on testnet, where these
   // dispute ids have no confirmations at all.
-  const { statuses: confirmationStatuses } = useCourtConfirmations({ relayUrl: BAO_COURT_RELAY });
+  const {
+    statuses: confirmationStatuses,
+    isError: confirmationError,
+    refetch: refetchConfirmations,
+  } = useCourtConfirmations({ relayUrl: BAO_COURT_RELAY });
   const { user } = useCurrentUser();
   const jurorBadges = useJurorBadges(user?.pubkey);
   const [selectedDispute, setSelectedDispute] = useState<BaoCourtDispute | null>(null);
@@ -193,6 +197,8 @@ export function JurorDashboard({ settings, onSettingsChange }: JurorDashboardPro
                   dispute={dispute}
                   onSelect={handleStartSession}
                   confirmation={confirmationStatuses.get(dispute.disputeId)}
+                  confirmationError={confirmationError}
+                  onRetryConfirmation={refetchConfirmations}
                 />
               ))}
             </div>

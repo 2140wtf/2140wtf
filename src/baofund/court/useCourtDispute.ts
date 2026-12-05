@@ -49,7 +49,9 @@ function wsUrl(): string {
 function subscribe(
   filters: readonly unknown[],
   onEvent: (e: NostrEvent) => void,
-  onError: (msg: string) => void,
+  // null clears a previous relay error: a successful (re)connection or a
+  // delivered event proves the surface is reachable again.
+  onError: (msg: string | null) => void,
 ): () => void {
   let ws: WebSocket | null = null;
   let closed = false;
@@ -67,6 +69,9 @@ function subscribe(
     }
     ws.onopen = () => {
       attempt = 0;
+      // A successful (re)connection clears the previous relay error; leaving
+      // it set made a recovered card keep showing "relay error" forever.
+      onError(null);
       try {
         ws?.send(JSON.stringify(['REQ', 'court-s1s2', ...filters]));
       } catch {
@@ -76,7 +81,10 @@ function subscribe(
     ws.onmessage = (m) => {
       try {
         const msg = JSON.parse(String(m.data)) as unknown[];
-        if (msg[0] === 'EVENT' && msg[2]) onEvent(msg[2] as NostrEvent);
+        if (msg[0] === 'EVENT' && msg[2]) {
+          onError(null);
+          onEvent(msg[2] as NostrEvent);
+        }
       } catch {
         /* ignore malformed frames */
       }
@@ -158,6 +166,7 @@ export function useCourtDispute(params: UseCourtDisputeParams): UseCourtDisputeR
       if (e.kind === 38025) setVerdictDisputeId((prev) => prev ?? e.id);
     }, (msg) => mounted.current && setError(msg));
     return () => stop1();
+    // `setError(null)` from a successful open/message clears a stale failure.
     // `escrowId`/parties anchor the query; `now` is read fresh at event time.
   }, [escrowId, partyAPubkey, partyBPubkey, courtGroupPubkey]);
 
