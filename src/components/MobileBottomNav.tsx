@@ -28,7 +28,7 @@ export function MobileBottomNav() {
   const queryClient = useQueryClient();
   const { user, metadata } = useCurrentUser();
   const hasUnread = useHasUnreadNotifications();
-  const unreadCount = useUnreadNotificationsCount();
+  const { count: unreadCount, atLeast: unreadCountAtLeast } = useUnreadNotificationsCount();
   const hasUnreadMessages = useHasUnreadMessages();
   const { hasUnread: hasUnreadGroups } = useGroupChatHasUnread();
   const hasUnreadChat = hasUnreadMessages.hasUnread || hasUnreadGroups;
@@ -120,7 +120,7 @@ export function MobileBottomNav() {
                 <Bell className="size-5" />
                 {hasUnread && unreadCount > 0 ? (
                   <span className="absolute -top-1.5 -right-2 min-w-4 h-4 px-0.5 rounded-full bg-primary text-primary-foreground text-[9px] font-bold leading-4 text-center">
-                    {unreadCount > 99 ? '99+' : unreadCount}
+                    {unreadCountAtLeast || unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 ) : hasUnread ? (
                   <span className="absolute -top-1 right-0 size-2 bg-primary rounded-full" />

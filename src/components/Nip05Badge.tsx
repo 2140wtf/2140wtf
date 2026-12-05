@@ -41,16 +41,17 @@ export function VerifiedNip05Text({
   pubkey: string;
   className?: string;
 }) {
-  const { data: verified, isPending } = useNip05Verify(nip05, pubkey);
+  const { verifiedByHttp, isPending } = useNip05Verify(nip05, pubkey);
   if (isPending) return <Skeleton className={cn('h-3 w-24 inline-block', className)} />;
-  if (!verified) return null;
+  // A kind-0 self-claim is never presented as a verified identity.
+  if (!verifiedByHttp) return null;
   return (
     <span className={className}>@{formatNip05Display(nip05)}</span>
   );
 }
 
 export function Nip05Badge({ nip05, pubkey, className, iconSize = 16, showCheck = false }: Nip05BadgeProps) {
-  const { data: verified, isPending } = useNip05Verify(nip05, pubkey);
+  const { verifiedByHttp, isPending } = useNip05Verify(nip05, pubkey);
 
   if (isPending) {
     return (
@@ -61,7 +62,8 @@ export function Nip05Badge({ nip05, pubkey, className, iconSize = 16, showCheck 
     );
   }
 
-  if (!verified) return null;
+  // A kind-0 self-claim is never presented as a verified identity.
+  if (!verifiedByHttp) return null;
 
   const domain = getNip05Domain(nip05);
   const user = getNip05User(nip05);

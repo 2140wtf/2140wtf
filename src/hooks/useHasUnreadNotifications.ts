@@ -119,9 +119,20 @@ export function useHasUnreadNotifications(): boolean {
  * Unread notification count for nav badges — the numeric sibling of
  * useHasUnreadNotifications. Counts events newer than the read cursor
  * (capped at UNREAD_COUNT_CAP) minus notifications individually marked
- * read on this device. Render "99+" past the cap.
+ * read on this device.
+ *
+ * The relay query is limited to UNREAD_COUNT_CAP events, so `count` can never
+ * exceed the cap. When the query came back full, `atLeast` is true and the
+ * badge must render "99+" — `count` alone would misleadingly read "99".
  */
-export function useUnreadNotificationsCount(): number {
+export interface UnreadNotificationsCount {
+  /** Unread count, clamped to UNREAD_COUNT_CAP. */
+  count: number;
+  /** True when at least UNREAD_COUNT_CAP unread notifications exist ("99+"). */
+  atLeast: boolean;
+}
+
+export function useUnreadNotificationsCount(): UnreadNotificationsCount {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const { settings } = useEncryptedSettings();
@@ -138,10 +149,10 @@ export function useUnreadNotificationsCount(): number {
   const kindsKey = [...enabledKinds].sort().join(',');
   const authorsKey = authorsFilter ? authorsFilter.slice().sort().join(',') : 'all';
 
-  const { data: unreadIds = [] } = useQuery<string[]>({
+  const { data } = useQuery<{ ids: string[]; atLeast: boolean }>({
     queryKey: ['notifications-unread-ids', user?.pubkey ?? '', kindsKey, authorsKey],
     queryFn: async ({ signal }) => {
-      if (!user || notificationsCursor === null) return [];
+      if (!user || notificationsCursor === null) return { ids: [], atLeast: false };
 
       const filter: { kinds: number[]; '#p': string[]; since: number; limit: number; authors?: string[] } = {
         kinds: enabledKinds,
@@ -156,15 +167,24 @@ export function useUnreadNotificationsCount(): number {
         { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) },
       );
 
-      return events.filter((e) => e.pubkey !== user.pubkey).map((e) => e.id);
+      const unread = events.filter((e) => e.pubkey !== user.pubkey);
+      return {
+        ids: unread.map((e) => e.id),
+        atLeast: unread.length >= UNREAD_COUNT_CAP,
+      };
     },
     enabled: !!user && notificationsCursor !== null,
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,
   });
 
-  return useMemo(
-    () => unreadIds.filter((id) => !readIds.has(id)).length,
-    [unreadIds, readIds],
-  );
+  const ids = data?.ids;
+  const atLeast = data?.atLeast ?? false;
+
+  return useMemo(() => {
+    const count = ids
+      ? Math.min(ids.filter((id) => !readIds.has(id)).length, UNREAD_COUNT_CAP)
+      : 0;
+    return { count, atLeast: atLeast && count > 0 };
+  }, [ids, atLeast, readIds]);
 }

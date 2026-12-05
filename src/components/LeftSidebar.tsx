@@ -63,7 +63,7 @@ export function LeftSidebar({ collapsed = false, onToggleCollapse }: LeftSidebar
   const visibleHiddenItems = hiddenItems;
 
   const hasUnread = useHasUnreadNotifications();
-  const unreadCount = useUnreadNotificationsCount();
+  const { count: unreadCount, atLeast: unreadCountAtLeast } = useUnreadNotificationsCount();
   const hasUnreadMessages = useHasUnreadMessages();
   const { hasUnread: hasUnreadGroups } = useGroupChatHasUnread();
   const userProfileUrl = useProfileUrl(user?.pubkey ?? '', metadata);
@@ -153,6 +153,7 @@ export function LeftSidebar({ collapsed = false, onToggleCollapse }: LeftSidebar
             return undefined;
           }}
           getIndicatorCount={(id) => id === 'notifications' ? unreadCount : undefined}
+          getIndicatorCountAtLeast={(id) => id === 'notifications' ? unreadCountAtLeast : undefined}
           homePage={homePage}
           compact={collapsed}
           minimal
