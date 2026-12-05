@@ -1,0 +1,84 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { PredictionMarketsWidget } from './PredictionMarketsWidget';
+import type { BaoMarket } from '@/lib/baoMarketParser';
+
+const mocks = vi.hoisted(() => ({
+  top: {
+    data: [] as BaoMarket[],
+    isLoading: false,
+    isFetching: false,
+    refetch: vi.fn(),
+    dataUpdatedAt: 0,
+  },
+}));
+
+vi.mock('@/hooks/useBaoTopPredictionMarkets', () => ({
+  useBaoTopPredictionMarkets: () => mocks.top,
+}));
+vi.mock('@/hooks/useBaoSmjOdds', () => ({
+  useBaoSmjOdds: () => ({}),
+  withSmjOdds: (market: BaoMarket) => market,
+}));
+vi.mock('@/components/BaoMarketDetailDialog', () => ({
+  BaoMarketDetailDialog: () => null,
+}));
+
+function market(partial: Partial<BaoMarket> = {}): BaoMarket {
+  return {
+    marketId: 'market-1',
+    title: 'Will it happen?',
+    description: '',
+    category: 'crypto',
+    state: 'active',
+    type: 'binary',
+    endTime: 0,
+    createdAt: 1_700_000_000,
+    poolModel: 'amm',
+    oddsAvailable: true,
+    // Deliberately reversed: the NO side comes first.
+    outcomes: [
+      { id: 'NO', label: 'NO', probability: 0.3 },
+      { id: 'YES', label: 'YES', probability: 0.7 },
+    ],
+    creatorPubkey: 'a'.repeat(64),
+    rawEvent: { id: 'e'.repeat(64), pubkey: 'a'.repeat(64), created_at: 1_700_000_000, kind: 38000, tags: [], content: '', sig: '' },
+    ...partial,
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  mocks.top.data = [];
+});
+
+describe('PredictionMarketsWidget truthfulness', () => {
+  it('maps YES/NO by label even when NO is the first outcome', () => {
+    mocks.top.data = [market({ tradeCount: 1, totalVolumeSats: undefined })];
+    render(
+      <MemoryRouter>
+        <PredictionMarketsWidget />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('YES 70%')).toBeInTheDocument();
+    expect(screen.getByText('NO 30%')).toBeInTheDocument();
+  });
+
+  it('uses singular "trade" and does not claim zero volume for unknown data', () => {
+    mocks.top.data = [market({ tradeCount: 1, totalVolumeSats: undefined })];
+    render(
+      <MemoryRouter>
+        <PredictionMarketsWidget />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('1 trade')).toBeInTheDocument();
+    expect(screen.queryByText('1 trades')).not.toBeInTheDocument();
+    expect(screen.getByText('Volume unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('No volume yet')).not.toBeInTheDocument();
+  });
+});

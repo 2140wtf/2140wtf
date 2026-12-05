@@ -41,6 +41,7 @@ describe('CreateBaoMarketDialog categories', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    localStorage.clear();
   });
 
   it('defaults to the first live catalogue slug without publishing', () => {
@@ -69,6 +70,22 @@ describe('CreateBaoMarketDialog categories', () => {
     expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('mining');
     expect(isSelectableMarketCategory('mining')).toBe(true);
     expect(isSelectableMarketCategory('zap2win')).toBe(true);
+  });
+
+  it('describes Public Testnet when that network is selected', () => {
+    localStorage.setItem('bao:network:v1', 'testnet');
+    render(<CreateBaoMarketDialog open onOpenChange={vi.fn()} />);
+
+    expect(screen.getByText(/Published as a kind-38000 event to the Public Testnet relay/)).toBeInTheDocument();
+    expect(screen.getByText(/Public Testnet\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/signet demo/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the signet-demo wording on the demo network', () => {
+    render(<CreateBaoMarketDialog open onOpenChange={vi.fn()} />);
+
+    expect(screen.getByText(/signet demo/)).toBeInTheDocument();
+    expect(screen.queryByText(/Public Testnet/)).not.toBeInTheDocument();
   });
 
   it('never treats the fundraiser alias or the fund silo as a creation choice', () => {

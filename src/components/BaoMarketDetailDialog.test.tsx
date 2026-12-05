@@ -1,0 +1,66 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { BaoMarketDetailDialog } from './BaoMarketDetailDialog';
+import type { BaoMarket } from '@/lib/baoMarketParser';
+
+vi.mock('@/components/BaoMarketChart', () => ({
+  BaoMarketChart: () => <div data-testid="market-chart" />,
+}));
+vi.mock('@/components/BaoExpressTrade', () => ({
+  BaoExpressTrade: () => <div data-testid="express-trade" />,
+}));
+
+function market(partial: Partial<BaoMarket> = {}): BaoMarket {
+  return {
+    marketId: 'market-1',
+    title: 'Will it happen?',
+    description: 'Resolution criteria',
+    category: 'crypto',
+    state: 'active',
+    type: 'binary',
+    endTime: 1_800_000_000,
+    createdAt: 1_700_000_000,
+    outcomes: [
+      { id: 'opt0', label: 'YES', probability: 0.5 },
+      { id: 'opt1', label: 'NO', probability: 0.5 },
+    ],
+    creatorPubkey: 'a'.repeat(64),
+    rawEvent: { id: 'e'.repeat(64), pubkey: 'a'.repeat(64), created_at: 1_700_000_000, kind: 38000, tags: [], content: '', sig: '' },
+    ...partial,
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('BaoMarketDetailDialog truthful odds', () => {
+  it('does not present the API placeholder 0.5 as real odds', () => {
+    render(
+      <BaoMarketDetailDialog
+        market={market({ oddsAvailable: false })}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Live odds are unavailable for this market.')).toBeInTheDocument();
+    expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('names the winning outcome on a resolved market', () => {
+    render(
+      <BaoMarketDetailDialog
+        market={market({ state: 'resolved', resolution: 'opt1' })}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    const badge = screen.getByTestId('market-status-badge');
+    expect(within(badge).getByText('Resolved: NO')).toBeInTheDocument();
+  });
+});

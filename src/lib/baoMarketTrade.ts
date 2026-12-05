@@ -1,5 +1,6 @@
 import type { BaoMarket } from '@/lib/baoMarketParser';
 import type { BaoNetworkId } from '@/lib/baoNetwork';
+import { isClosedMarketState } from '@/lib/baoMarketState';
 
 /** A payment rail the express-trade UI can offer. */
 export interface TradeRailOption {
@@ -46,6 +47,9 @@ export function apiTradeRail(id: string): string | undefined {
   return TRADE_RAILS.find((rail) => rail.id === id)?.apiRail;
 }
 
+type TradeTarget = Pick<BaoMarket, 'poolModel'> &
+  Partial<Pick<BaoMarket, 'state' | 'endTime'>>;
+
 /**
  * Why express trade cannot run in this client, or `null` when it can.
  *
@@ -53,11 +57,24 @@ export function apiTradeRail(id: string): string | undefined {
  * on-chain lane (a confirmed funding txid plus, on Liquid, the covenant
  * deposit address). This client has no funding step, so a one-click trade
  * would only fail. DLC / bilateral markets are not AMM or SMJ pools at all.
+ * Settled/ended markets are included here too: the detail dialog is reachable
+ * with "Show resolved" on, and it must not offer a trade on a closed market.
  */
 export function expressTradeBlock(
-  market: Pick<BaoMarket, 'poolModel'>,
+  market: TradeTarget,
   network: BaoNetworkId,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
 ): string | null {
+  const state = (market.state ?? '').trim().toLowerCase();
+  if (market.state && isClosedMarketState(market.state)) {
+    return 'This market has closed; trading is no longer available. Trade history is on bao.markets.';
+  }
+  if (market.state && state !== 'active') {
+    return `This market is ${state.replace(/[_-]/g, ' ')}; trading is not available. Trade it on bao.markets.`;
+  }
+  if (market.endTime && market.endTime > 0 && market.endTime < nowSeconds) {
+    return 'This market has ended; trading is closed. Trade it on bao.markets.';
+  }
   if (market.poolModel === 'dlc' || market.poolModel === 'bilateral') {
     return 'This market settles on-chain (DLC or bilateral), not through an AMM or parimutuel pool. Trade it on bao.markets.';
   }

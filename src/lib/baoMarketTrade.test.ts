@@ -57,4 +57,25 @@ describe('expressTradeBlock', () => {
     expect(expressTradeBlock({ poolModel: 'smj' }, 'demo')).toBeNull();
     expect(expressTradeBlock({ poolModel: 'amm' }, 'demo')).toBeNull();
   });
+
+  it('blocks resolved, cancelled and ended markets even on demo', () => {
+    const now = 1_800_000_000;
+    for (const state of ['resolved', 'expired', 'ended', 'cancelled', 'rejected_quality']) {
+      expect(expressTradeBlock({ poolModel: 'smj', state, endTime: 0 }, 'demo', now)).toMatch(
+        /closed|not open|not available/,
+      );
+    }
+  });
+
+  it('blocks an active market whose deadline has passed', () => {
+    expect(
+      expressTradeBlock({ poolModel: 'amm', state: 'active', endTime: 1_799_999_999 }, 'demo', 1_800_000_000),
+    ).toMatch(/ended/);
+  });
+
+  it('still allows an active demo market with a future deadline', () => {
+    expect(
+      expressTradeBlock({ poolModel: 'amm', state: 'active', endTime: 1_800_000_060 }, 'demo', 1_800_000_000),
+    ).toBeNull();
+  });
 });

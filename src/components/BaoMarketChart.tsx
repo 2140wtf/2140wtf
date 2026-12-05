@@ -85,8 +85,11 @@ function computeOutcomeData(
   color: string,
   mirroredData?: ChartPoint[],
   allowSyntheticHistory = false,
+  oddsAvailable = true,
 ): OutcomeChartData {
-  const fallbackProb = outcome.probability ?? 0.5;
+  // Do not fall back to the API's placeholder 0.5 when the market has no real
+  // odds: NaN makes the header/pills render "—" instead of a fabricated 50%.
+  const fallbackProb = oddsAvailable ? (outcome.probability ?? 0.5) : Number.NaN;
   let areaData: ChartPoint[];
   let isSynthetic = false;
 
@@ -99,7 +102,7 @@ function computeOutcomeData(
       time: point.time,
       value: 100 - point.value,
     }));
-  } else if (allowSyntheticHistory) {
+  } else if (allowSyntheticHistory && oddsAvailable) {
     const now = Math.floor(Date.now() / 1000);
     areaData = buildSyntheticPoolHistory(
       fallbackProb,
@@ -234,6 +237,12 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
     return merged;
   }, [history, smjHistory, market]);
 
+  // SMJ markets draw from the public bet feed, not CLOB candles. A failing
+  // price-history request must not blank a chart whose real pool history
+  // arrived from /smj/:id/history.
+  const smjHasHistory = market.poolModel === 'smj' &&
+    Object.values(smjHistory).some((points) => (points?.length ?? 0) > 0);
+
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRefs = useRef<Map<string, ISeriesApi<'Line'>>>(new Map());
@@ -260,6 +269,7 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
           color,
           undefined,
           (market.totalVolumeSats ?? 0) > 0,
+          market.oddsAvailable !== false,
         );
         yesData = result.areaData;
         return result;
@@ -275,6 +285,7 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
         color,
         isNo ? yesData : undefined,
         (market.totalVolumeSats ?? 0) > 0,
+        market.oddsAvailable !== false,
       );
     });
   }, [effectiveHistory, market, range]);
@@ -288,6 +299,10 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
   }, [outcomeData, selectedOutcome]);
 
   const isUp = (activeOutcome?.priceChangePercent ?? 0) >= 0;
+  const hasCurrentPrice = !!activeOutcome && Number.isFinite(activeOutcome.currentPrice);
+  // A "0.0% change" next to a "No trade history yet" box implied a real flat
+  // history. Only show the movement row when there are actual points.
+  const hasPriceHistory = (activeOutcome?.areaData.length ?? 0) > 0;
   const systemDark = useSystemDark();
   const themeKey = config.theme === 'system' ? `system:${systemDark}` : config.theme;
 
@@ -426,7 +441,7 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
     return <Skeleton className={cn('h-80 w-full rounded-xl', className)} />;
   }
 
-  if (error) {
+  if (error && !smjHasHistory) {
     return (
       <div
         className={cn(
@@ -446,24 +461,26 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
         <div className="flex items-center justify-between mb-3 sm:mb-4">
           <div>
             <div className="text-2xl sm:text-3xl font-bold text-card-foreground">
-              {activeOutcome ? `${Math.round(activeOutcome.currentPrice)}%` : '—'}
+              {hasCurrentPrice ? `${Math.round(activeOutcome!.currentPrice)}%` : '—'}
             </div>
-            <div
-              className={cn(
-                'flex items-center gap-1 text-xs sm:text-sm',
-                isUp ? 'text-green-500' : 'text-red-500',
-              )}
-            >
-              {isUp ? (
-                <TrendingUp className="size-3 sm:size-3.5" />
-              ) : (
-                <TrendingDown className="size-3 sm:size-3.5" />
-              )}
-              <span>
-                {isUp ? '+' : ''}
-                {activeOutcome?.priceChangePercent.toFixed(1) ?? '0.0'}%
-              </span>
-            </div>
+            {hasPriceHistory && (
+              <div
+                className={cn(
+                  'flex items-center gap-1 text-xs sm:text-sm',
+                  isUp ? 'text-green-500' : 'text-red-500',
+                )}
+              >
+                {isUp ? (
+                  <TrendingUp className="size-3 sm:size-3.5" />
+                ) : (
+                  <TrendingDown className="size-3 sm:size-3.5" />
+                )}
+                <span>
+                  {isUp ? '+' : ''}
+                  {activeOutcome?.priceChangePercent.toFixed(1) ?? '0.0'}%
+                </span>
+              </div>
+            )}
           </div>
           <div className="text-right text-[11px] sm:text-sm text-muted-foreground">
             {market.endTime && <div>{formatTimeLeft(market.endTime)}</div>}
@@ -474,7 +491,11 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
         {!hasData ? (
           <div className="h-[170px] sm:h-[190px] md:h-[210px] rounded-lg flex flex-col items-center justify-center bg-muted/30">
             <BarChart3 className="size-6 sm:size-8 text-muted-foreground mb-1.5 sm:mb-2" />
-            <p className="text-xs sm:text-sm text-muted-foreground">No trade history yet</p>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              {market.oddsAvailable === false
+                ? 'Odds and trade history unavailable'
+                : 'No trade history yet'}
+            </p>
           </div>
         ) : (
           <div
@@ -538,7 +559,9 @@ export function BaoMarketChart({ market, className }: BaoMarketChartProps) {
                     {outcome.label}
                   </span>
                   <span className="ml-0.5">
-                    {Number.isFinite(outcome.currentPrice) ? Math.round(outcome.currentPrice) : '—'}%
+                    {Number.isFinite(outcome.currentPrice)
+                      ? `${Math.round(outcome.currentPrice)}%`
+                      : '—'}
                   </span>
                 </button>
               );

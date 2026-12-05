@@ -9,8 +9,8 @@ describe('formatTimeLeft', () => {
     expect(formatTimeLeft(0, NOW)).toBe('Open');
   });
 
-  it('marks a passed deadline as ending', () => {
-    expect(formatTimeLeft(NOW - 1, NOW)).toBe('Ending');
+  it('marks a passed deadline as ended', () => {
+    expect(formatTimeLeft(NOW - 1, NOW)).toBe('Ended');
   });
 
   it('shows whole days above one day', () => {
