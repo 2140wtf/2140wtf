@@ -1,5 +1,5 @@
 import { queryPetsRelay } from '@/pets/core/lib/pets-relay';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NostrEvent } from '@nostrify/nostrify';
@@ -19,7 +19,14 @@ import {
 
 /** Maximum number of d-tags per query chunk to avoid relay issues */
 const CHUNK_SIZE = 20;
-const PETS_READ_TIMEOUT_MS = 1_000;
+/**
+ * Relay reads need enough time for connection setup + EOSE on a cold pool.
+ * A 1s timeout made every cold start look like "no pets", which rendered the
+ * adoption picker and risked creating a duplicate pet.
+ */
+const PETS_READ_TIMEOUT_MS = 10_000;
+
+type PetsRemoteStatus = 'idle' | 'pending' | 'success' | 'error';
 
 type PetsCollectionData = {
   companionsByD: Record<string, PetsCompanion>;
@@ -85,6 +92,14 @@ export function usePetssCollection(dList?: string[] | undefined) {
   const { user } = useCurrentUser();
   const queryClient = useQueryClient();
   const { store } = useNostrStorage();
+
+  // Like the profile hook, the relay read is detached from the local-store
+  // query. An empty `companions` array therefore means "nothing found yet"
+  // until the relay lookup has actually settled. Consumers must not render a
+  // "no pets" / adoption state while this is still pending.
+  const [remoteStatus, setRemoteStatus] = useState<PetsRemoteStatus>('idle');
+  const [remoteError, setRemoteError] = useState<unknown>(null);
+  const [remoteAttempt, setRemoteAttempt] = useState(0);
   
   // Determine the mode: 'all' fetches everything, 'dlist' fetches by specific d-tags
   const mode = dList === undefined ? 'all' : 'dlist';
@@ -156,24 +171,53 @@ export function usePetssCollection(dList?: string[] | undefined) {
   // Refresh relays independently of the local-store query. Both can update
   // the same progressive cache without either being on the render path.
   useEffect(() => {
-    if (!user?.pubkey || collectionFilters.length === 0) return;
+    if (!user?.pubkey || collectionFilters.length === 0) {
+      setRemoteStatus('idle');
+      setRemoteError(null);
+      return;
+    }
     let cancelled = false;
+    setRemoteStatus('pending');
+    setRemoteError(null);
     void (async () => {
       const relayEvents: NostrEvent[] = [];
+      let firstError: unknown = null;
+      let succeeded = 0;
       for (const filter of collectionFilters) {
-        const events = await queryPetsRelay(nostr, [filter], {
-          signal: AbortSignal.timeout(PETS_READ_TIMEOUT_MS),
-        }).catch(() => [] as NostrEvent[]);
-        relayEvents.push(...events);
+        try {
+          const events = await queryPetsRelay(nostr, [filter], {
+            signal: AbortSignal.timeout(PETS_READ_TIMEOUT_MS),
+          });
+          relayEvents.push(...events);
+          succeeded += 1;
+        } catch (err) {
+          firstError ??= err;
+        }
       }
-      if (cancelled || relayEvents.length === 0) return;
-      queryClient.setQueryData<PetsCollectionData>(queryKey, (current) => {
-        const currentEvents = current?.companions.map((companion) => companion.event) ?? [];
-        return buildPetsCollection([...currentEvents, ...relayEvents]);
-      });
+      if (cancelled) return;
+      if (relayEvents.length > 0) {
+        queryClient.setQueryData<PetsCollectionData>(queryKey, (current) => {
+          const currentEvents = current?.companions.map((companion) => companion.event) ?? [];
+          return buildPetsCollection([...currentEvents, ...relayEvents]);
+        });
+      }
+      if (firstError !== null) {
+        setRemoteError(firstError);
+      }
+      // If every chunk failed, this is an unresolved read. If at least one
+      // chunk succeeded, the data is usable even if another chunk failed.
+      setRemoteStatus(succeeded > 0 ? 'success' : 'error');
     })();
     return () => { cancelled = true; };
-  }, [collectionFilters, nostr, queryClient, queryKey, user?.pubkey]);
+  }, [collectionFilters, nostr, queryClient, queryKey, user?.pubkey, remoteAttempt]);
+
+  /** Retry the relay lookup (and the local-store query) after a failure. */
+  const retryRemote = useCallback(() => {
+    setRemoteAttempt((attempt) => attempt + 1);
+    if (user?.pubkey) {
+      queryClient.invalidateQueries({ queryKey: ['pets-collection', user.pubkey] });
+    }
+  }, [queryClient, user?.pubkey]);
   
   // ─── Repatriation pass ─────────────────────────────────────────────────────
   // Pet events published while a relay was (temporarily) in the effective set
@@ -258,6 +302,7 @@ export function usePetssCollection(dList?: string[] | undefined) {
   // Memoize return values for stability
   const companionsByD = query.data?.companionsByD ?? {};
   const companions = query.data?.companions ?? [];
+  const remoteResolved = remoteStatus === 'success' || remoteStatus === 'error';
   
   return {
     /** Record of companions keyed by d-tag */
@@ -267,11 +312,20 @@ export function usePetssCollection(dList?: string[] | undefined) {
     /** True only when query is loading and no data available */
     isLoading: query.isLoading,
     /** True when actively fetching */
-    isFetching: query.isFetching,
+    isFetching: query.isFetching || remoteStatus === 'pending',
     /** True when data is stale */
     isStale: query.isStale,
     /** Query error if any */
     error: query.error,
+    /**
+     * True once the detached relay lookup has settled (success or failure).
+     * Gate the zero-companion adoption prompt on this.
+     */
+    remoteResolved,
+    /** The relay lookup error, if it failed. Cached companions are preserved. */
+    remoteError: remoteStatus === 'error' ? remoteError : null,
+    /** Retry the relay lookup after a failure. */
+    retryRemote,
     /** Invalidate and refetch the collection (use only when d-tag set changes, not after mutations) */
     invalidate,
     /** Optimistically update a single companion in the cache */
