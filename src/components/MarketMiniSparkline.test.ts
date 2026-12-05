@@ -44,6 +44,20 @@ describe('fetchMiniMarketHistory', () => {
     ]);
   });
 
+  it('maps opt0/opt1 bets when the market outcomes are YES/NO', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      data: { bets: [
+        { outcome_id: 'opt0', amount_sats: 100, created_at: 10 },
+        { outcome_id: 'opt1', amount_sats: 100, created_at: 20 },
+      ] },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+
+    await expect(fetchMiniMarketHistory(market('smj'))).resolves.toEqual([
+      { time: 10, price: 1 },
+      { time: 20, price: 0.5 },
+    ]);
+  });
+
   it('maps opt0/opt1 SMJ bets through option ids, even with one trade', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       data: { bets: [{ outcome_id: 'opt1', amount_sats: 2_140, created_at: 100 }] },
