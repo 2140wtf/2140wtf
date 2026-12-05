@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MyTradesSection } from './MyTradesSection';
+import { BaoExpressTrade } from './BaoExpressTrade';
 import type { BaoMarket } from '@/lib/baoMarketParser';
 import type { BaoPosition } from '@/lib/baoWalletApi';
 
@@ -26,6 +28,12 @@ vi.mock('@/hooks/useBaoPositions', () => ({
 }));
 vi.mock('@/lib/baoMarketApi', () => ({
   fetchBaoMarketById: mocks.fetchMarket,
+}));
+vi.mock('@/hooks/useToast', () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+vi.mock('@/hooks/useBaoMarketIdentity', () => ({
+  useBaoMarketIdentity: () => ({ available: false }),
 }));
 
 function market(partial: Partial<BaoMarket> = {}): BaoMarket {
@@ -65,12 +73,21 @@ function position(partial: Partial<BaoPosition> = {}): BaoPosition {
   };
 }
 
-function renderSection() {
+type OpenMarket = (
+  market: BaoMarket | null,
+  position: BaoPosition,
+  outcomeLabel: string | null,
+) => void;
+
+function queryWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const wrapper = ({ children }: { children: ReactNode }) => (
+  return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return render(<MyTradesSection onOpenMarket={vi.fn()} />, { wrapper });
+}
+
+function renderSection(onOpenMarket: OpenMarket = vi.fn()) {
+  return render(<MyTradesSection onOpenMarket={onOpenMarket} />, { wrapper: queryWrapper() });
 }
 
 afterEach(() => {
@@ -135,5 +152,62 @@ describe('MyTradesSection outcome labels', () => {
     renderSection();
 
     expect(await screen.findByRole('button', { name: /mystery-side · 1,000 sats/ })).toBeInTheDocument();
+  });
+
+  it('hands the resolved NO label to the trade dialog for an opt1 position', async () => {
+    mocks.fetchMarket.mockResolvedValue(market());
+    mocks.positions.data = [position({ outcome_id: 'opt1' })];
+    const onOpenMarket = vi.fn();
+
+    renderSection(onOpenMarket);
+    fireEvent.click(await screen.findByRole('button', { name: /NO · 1,000 sats/ }));
+
+    expect(onOpenMarket).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({ outcome_id: 'opt1' }),
+      'NO',
+    );
+  });
+
+  it('passes null when the side cannot be resolved, so the dialog does not guess', async () => {
+    mocks.fetchMarket.mockRejectedValue(new Error('market not found'));
+    mocks.positions.data = [position({ outcome_id: 'opt1' })];
+    const onOpenMarket = vi.fn();
+
+    renderSection(onOpenMarket);
+    fireEvent.click(await screen.findByRole('button', { name: /Option 2 · 1,000 sats/ }));
+
+    expect(onOpenMarket).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({ outcome_id: 'opt1' }),
+      null,
+    );
+  });
+
+  it('opens the trade dialog on NO for an opt1 position, never on the first YES side', async () => {
+    mocks.fetchMarket.mockResolvedValue(market());
+    mocks.positions.data = [position({ outcome_id: 'opt1' })];
+
+    function Harness() {
+      const [opened, setOpened] = useState<{ label: string | null } | null>(null);
+      return (
+        <>
+          <MyTradesSection
+            onOpenMarket={(_market, _position, outcomeLabel) => setOpened({ label: outcomeLabel })}
+          />
+          {opened && (
+            // Outcomes deliberately list YES first: the old opt1 fallback
+            // selected outcome #1 (YES), the opposite of the bet.
+            <BaoExpressTrade market={market()} initialOutcomeLabel={opened.label} />
+          )}
+        </>
+      );
+    }
+
+    render(<Harness />, { wrapper: queryWrapper() });
+    fireEvent.click(await screen.findByRole('button', { name: /NO · 1,000 sats/ }));
+
+    expect(await screen.findByText('Trading on: NO')).toBeInTheDocument();
+    expect(screen.queryByText('Trading on: YES')).not.toBeInTheDocument();
   });
 });

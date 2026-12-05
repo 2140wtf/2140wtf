@@ -9,7 +9,7 @@ import type { BaoPosition } from '@/lib/baoWalletApi';
 import { cn } from '@/lib/utils';
 import type { BaoMarket } from '@/lib/baoMarketParser';
 import { formatPositionPercentage } from '@/lib/baoPositionFormat';
-import { resolveSmjOutcomeLabel } from '@/lib/smjOutcomeIds';
+import { resolveSmjOutcomeLabel, tryResolveSmjOutcomeLabel } from '@/lib/smjOutcomeIds';
 
 function formatSats(n: number): string {
   return Number.isFinite(n) ? n.toLocaleString() : '—';
@@ -20,8 +20,14 @@ function isSmjPosition(position: BaoPosition): boolean {
 }
 
 interface MyTradesSectionProps {
-  /** Open a market (same dialog as the grid). */
-  onOpenMarket: (market: BaoMarket | null, position: BaoPosition) => void;
+  /**
+   * Open a market (same dialog as the grid).
+   *
+   * `outcomeLabel` is the position's resolved display label, or `null` when it
+   * could not be resolved. Callers must NOT fall back to the first outcome in
+   * the `null` case: that can preselect the opposite side of the bet.
+   */
+  onOpenMarket: (market: BaoMarket | null, position: BaoPosition, outcomeLabel: string | null) => void;
 }
 
 /**
@@ -74,18 +80,28 @@ export function MyTradesSection({ onOpenMarket }: MyTradesSectionProps) {
               Couldn't load your positions from bao.markets.
             </p>
           ) : (
-            list.map((position) => (
-              <PositionRow
-                key={`${position.market_id}:${position.outcome_id}`}
-                position={position}
-                outcomeLabel={
-                  isSmjPosition(position)
-                    ? resolveSmjOutcomeLabel(outcomesByMarket.get(position.market_id), position.outcome_id)
-                    : position.outcome_id
-                }
-                onOpen={() => onOpenMarket(null, position)}
-              />
-            ))
+            list.map((position) => {
+              const outcomes = isSmjPosition(position)
+                ? outcomesByMarket.get(position.market_id)
+                : undefined;
+              // Display can honestly fall back to "Option N"; the dialog
+              // preselection cannot — an unresolved side must stay unselected.
+              const displayLabel = isSmjPosition(position)
+                ? resolveSmjOutcomeLabel(outcomes, position.outcome_id)
+                : position.outcome_id;
+              const preselectLabel = isSmjPosition(position)
+                ? tryResolveSmjOutcomeLabel(outcomes, position.outcome_id)
+                : position.outcome_id;
+
+              return (
+                <PositionRow
+                  key={`${position.market_id}:${position.outcome_id}`}
+                  position={position}
+                  outcomeLabel={displayLabel}
+                  onOpen={() => onOpenMarket(null, position, preselectLabel)}
+                />
+              );
+            })
           )}
         </div>
       )}

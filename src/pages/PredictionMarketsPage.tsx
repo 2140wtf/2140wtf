@@ -305,7 +305,7 @@ export function PredictionMarketsPage(): React.JSX.Element {
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
   const gridSentinelRef = useRef<HTMLDivElement | null>(null);
   const [selectedMarket, setSelectedMarket] = useState<BaoMarket | null>(null);
-  const [initialOutcome, setInitialOutcome] = useState<string | null>(null);
+  const [initialOutcome, setInitialOutcome] = useState<string | null | undefined>(undefined);
   const [createOpen, setCreateOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedMarketId = searchParams.get("market");
@@ -535,7 +535,7 @@ export function PredictionMarketsPage(): React.JSX.Element {
       <MarketCard
         key={market.marketId}
         market={market}
-        onSelect={(m, outcomeLabel) => { setSelectedMarket(m); setInitialOutcome(outcomeLabel ?? null); }}
+        onSelect={(m, outcomeLabel) => { setSelectedMarket(m); setInitialOutcome(outcomeLabel); }}
       />
     ));
   }, [isLoading, filteredAndSorted, visibleCount, error, refetch, apiUnavailable]);
@@ -578,12 +578,14 @@ export function PredictionMarketsPage(): React.JSX.Element {
         )}
 
         <MyTradesSection
-          onOpenMarket={(market, position) => {
+          onOpenMarket={(market, position, outcomeLabel) => {
             if (market) {
               setSelectedMarket(market);
-              setInitialOutcome(position?.outcome_id ?? null);
+              setInitialOutcome(outcomeLabel);
             } else if (position) {
-              setInitialOutcome(position.outcome_id ?? null);
+              // `outcomeLabel` is null when the bet's side could not be
+              // resolved; the dialog must stay unselected rather than guess.
+              setInitialOutcome(outcomeLabel);
               setSearchParams((prev) => {
                 const next = new URLSearchParams(prev);
                 next.set('market', position.market_id);
@@ -745,7 +747,7 @@ export function PredictionMarketsPage(): React.JSX.Element {
         onOpenChange={(open) => {
           if (!open) {
             setSelectedMarket(null);
-            setInitialOutcome(null);
+            setInitialOutcome(undefined);
             if (selectedMarketId) {
               const next = new URLSearchParams(searchParams);
               next.delete("market");

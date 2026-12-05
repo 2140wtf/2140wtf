@@ -75,10 +75,23 @@ export function resolveSmjOutcomeLabel(
   outcomes: readonly SmjOutcomeLike[] | null | undefined,
   outcomeId: unknown,
 ): string {
-  if (outcomes && outcomes.length > 0) {
-    const position = resolveSmjOutcomeIndex(buildSmjOutcomeIndex(outcomes), outcomeId);
-    const label = position === undefined ? undefined : outcomes[position]?.label?.trim();
-    if (label) return label;
-  }
-  return formatSmjOutcomeFallback(outcomeId);
+  return tryResolveSmjOutcomeLabel(outcomes, outcomeId) ?? formatSmjOutcomeFallback(outcomeId);
+}
+
+/**
+ * Resolve to the market's real display label, or `null` when the market or id
+ * cannot be matched.
+ *
+ * Callers that feed a preselection must use this strict form: an unresolved
+ * label is NOT the same as "no preference", and silently selecting the first
+ * outcome can pick the opposite side of the bet.
+ */
+export function tryResolveSmjOutcomeLabel(
+  outcomes: readonly SmjOutcomeLike[] | null | undefined,
+  outcomeId: unknown,
+): string | null {
+  if (!outcomes || outcomes.length === 0) return null;
+  const position = resolveSmjOutcomeIndex(buildSmjOutcomeIndex(outcomes), outcomeId);
+  const label = position === undefined ? undefined : outcomes[position]?.label?.trim();
+  return label || null;
 }

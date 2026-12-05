@@ -61,7 +61,11 @@ function truncatePubkey(pubkey: string): string {
 
 interface BaoMarketDetailDialogProps {
   market: BaoMarket | null;
-  /** Outcome label to preselect in the trade module (from Buy Yes/No). */
+  /**
+   * Outcome to preselect in the trade module.
+   * `undefined` = no preference; `null` = an unresolvable side (leave the
+   * trade module unselected instead of guessing).
+   */
   initialOutcomeLabel?: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;

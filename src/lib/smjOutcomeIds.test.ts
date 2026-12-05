@@ -5,6 +5,7 @@ import {
   formatSmjOutcomeFallback,
   resolveSmjOutcomeIndex,
   resolveSmjOutcomeLabel,
+  tryResolveSmjOutcomeLabel,
 } from './smjOutcomeIds';
 
 describe('smjOutcomeIds', () => {
@@ -73,5 +74,17 @@ describe('smjOutcomeIds', () => {
     expect(formatSmjOutcomeFallback('mystery-side')).toBe('mystery-side');
     expect(resolveSmjOutcomeLabel(undefined, 'mystery-side')).toBe('mystery-side');
     expect(resolveSmjOutcomeLabel(undefined, '')).toBe('');
+  });
+
+  it('returns null from the strict resolver when the side is unknown', () => {
+    const outcomes = [
+      { id: 'YES', label: 'YES' },
+      { id: 'NO', label: 'NO' },
+    ];
+
+    expect(tryResolveSmjOutcomeLabel(outcomes, 'opt1')).toBe('NO');
+    expect(tryResolveSmjOutcomeLabel(outcomes, 'opt9')).toBeNull();
+    expect(tryResolveSmjOutcomeLabel(undefined, 'opt0')).toBeNull();
+    expect(tryResolveSmjOutcomeLabel([], 'opt0')).toBeNull();
   });
 });
