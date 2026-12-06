@@ -7,7 +7,7 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmojifiedText } from '@/components/CustomEmoji';
 import { getAvatarShape } from '@/lib/avatarShape';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { isEventMuted } from '@/lib/muteHelpers';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useOpenPost } from '@/hooks/useOpenPost';
@@ -59,6 +59,7 @@ export function HotPostsWidget() {
 
 /** Compact hot post card for the sidebar widget. */
 function HotPostCard({ event }: { event: NostrEvent }) {
+  const now = useNow();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -90,7 +91,7 @@ function HotPostCard({ event }: { event: NostrEvent }) {
             <EmojifiedText tags={author.data.event.tags}>{displayName}</EmojifiedText>
           ) : displayName}
         </span>
-        <span className="text-xs text-muted-foreground shrink-0">&middot; {timeAgo(event.created_at)}</span>
+        <span className="text-xs text-muted-foreground shrink-0">&middot; {timeAgo(event.created_at, now)}</span>
       </div>
       <p className="text-[13px] text-muted-foreground leading-snug line-clamp-2">{snippet}</p>
     </button>

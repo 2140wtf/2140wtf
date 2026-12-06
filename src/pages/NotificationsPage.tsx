@@ -36,7 +36,7 @@ import { cn } from '@/lib/utils';
 import { ProfileHoverCard } from '@/components/ProfileHoverCard';
 import { Nip05Badge } from '@/components/Nip05Badge';
 import { useNip05Verify } from '@/hooks/useNip05Verify';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { ReactionEmoji, EmojifiedText } from '@/components/CustomEmoji';
 import { useBadgeDefinitions } from '@/hooks/useBadgeDefinitions';
 import { AcceptBadgeButton } from '@/components/AcceptBadgeButton';
@@ -421,6 +421,7 @@ function DmNotificationRow({
   }, [otherPubkey]);
 
   const lastMessage = conversation.messages[conversation.messages.length - 1];
+  const now = useNow();
 
   return (
     <Link
@@ -433,7 +434,7 @@ function DmNotificationRow({
           <DmNotificationName pubkey={otherPubkey} />
           {lastMessage && (
             <span className="text-xs text-muted-foreground shrink-0">
-              {timeAgo(lastMessage.createdAt)}
+              {timeAgo(lastMessage.createdAt, now)}
             </span>
           )}
         </div>
@@ -507,6 +508,7 @@ function GroupChatNotificationRow({
 }: {
   group: import('@/lib/groupChatService').GroupChatGroup;
 }) {
+  const now = useNow();
   return (
     <Link
       to={`/groups?g=${encodeURIComponent(group.nostrGroupId)}`}
@@ -521,7 +523,7 @@ function GroupChatNotificationRow({
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-sm truncate">{group.name}</span>
           <span className="text-xs text-muted-foreground shrink-0">
-            {timeAgo(group.lastActivity / 1000)}
+            {timeAgo(group.lastActivity / 1000, now)}
           </span>
         </div>
         {group.description && (
@@ -849,6 +851,7 @@ function ZapRecipientCard({
   recipientPubkey: string;
   timestamp: number;
 }) {
+  const now = useNow();
   const recipient = useAuthor(recipientPubkey);
   const recipientMeta = recipient.data?.metadata;
   const recipientShape = getAvatarShape(recipientMeta);
@@ -911,7 +914,7 @@ function ZapRecipientCard({
                 <Nip05Badge nip05={recipientNip05} pubkey={recipientPubkey} />
               )}
               {recipientNip05 && recipientNip05Verified && <span className="shrink-0">·</span>}
-              <span className="shrink-0 whitespace-nowrap">{timeAgo(timestamp)}</span>
+              <span className="shrink-0 whitespace-nowrap">{timeAgo(timestamp, now)}</span>
             </div>
           </div>
         )}

@@ -198,7 +198,7 @@ export function RoadstrWidget(): React.JSX.Element {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold truncate">{cfg.label}</span>
                     <span className="text-[10px] text-muted-foreground shrink-0">
-                      {timeAgo(report.createdAt)}
+                      {timeAgo(report.createdAt, now)}
                     </span>
                   </div>
                   {report.comment && (

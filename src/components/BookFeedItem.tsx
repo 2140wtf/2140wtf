@@ -23,7 +23,7 @@ import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { useOpenPost } from '@/hooks/useOpenPost';
 import { useBookSummary } from '@/hooks/useBookSummary';
 import { getDisplayName } from '@/lib/getDisplayName';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { formatNumber } from '@/lib/formatNumber';
 import { useFormatMoney } from '@/hooks/useFormatMoney';
 import { cn } from '@/lib/utils';
@@ -50,6 +50,7 @@ function encodeEventId(event: NostrEvent): string {
 }
 
 export function BookFeedItem({ event, className }: BookFeedItemProps) {
+  const now = useNow();
   const { user } = useCurrentUser();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
@@ -181,7 +182,7 @@ export function BookFeedItem({ event, className }: BookFeedItemProps) {
               </div>
               <div className="flex items-center gap-1 text-sm text-muted-foreground">
                 <span className="shrink-0 hover:underline whitespace-nowrap">
-                  {timeAgo(event.created_at)}
+                  {timeAgo(event.created_at, now)}
                 </span>
               </div>
             </div>

@@ -20,7 +20,7 @@ import { useEventInteractions, type RepostEntry, type QuoteEntry, type ReactionE
 import { useOnchainZaps, type OnchainZapEntry } from '@/hooks/useOnchainZaps';
 import { useAuthor } from '@/hooks/useAuthor';
 import { VerifiedNip05Text } from '@/components/Nip05Badge';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { formatNumber } from '@/lib/formatNumber';
 import { useFormatMoney } from '@/hooks/useFormatMoney';
 import { cn } from '@/lib/utils';
@@ -282,6 +282,7 @@ function ZapsTab({ zaps }: { zaps: UnifiedZap[] }) {
 /* ──── Shared Row Components ──── */
 
 function RepostRow({ entry }: { entry: RepostEntry }) {
+  const now = useNow();
   const author = useAuthor(entry.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -311,7 +312,7 @@ function RepostRow({ entry }: { entry: RepostEntry }) {
             <VerifiedNip05Text nip05={metadata.nip05} pubkey={entry.pubkey} className="text-xs text-muted-foreground truncate" />
           )}
         </div>
-        <span className="text-xs text-muted-foreground">{timeAgo(entry.createdAt)}</span>
+        <span className="text-xs text-muted-foreground">{timeAgo(entry.createdAt, now)}</span>
       </div>
 
       <ChevronRight className="size-4 text-muted-foreground shrink-0" />
@@ -320,6 +321,7 @@ function RepostRow({ entry }: { entry: RepostEntry }) {
 }
 
 function ReactionRow({ entry }: { entry: ReactionEntry }) {
+  const now = useNow();
   const author = useAuthor(entry.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -350,7 +352,7 @@ function ReactionRow({ entry }: { entry: ReactionEntry }) {
             <VerifiedNip05Text nip05={metadata.nip05} pubkey={entry.pubkey} className="text-xs text-muted-foreground truncate" />
           )}
         </div>
-        <span className="text-xs text-muted-foreground">{timeAgo(entry.createdAt)}</span>
+        <span className="text-xs text-muted-foreground">{timeAgo(entry.createdAt, now)}</span>
       </div>
 
       {/* Reaction emoji badge */}
@@ -448,6 +450,7 @@ function mergeZaps(lightning: ZapEntry[], onchain: OnchainZapEntry[]): UnifiedZa
 }
 
 function QuoteRow({ quote }: { quote: QuoteEntry }) {
+  const now = useNow();
   const author = useAuthor(quote.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -480,7 +483,7 @@ function QuoteRow({ quote }: { quote: QuoteEntry }) {
         {quote.content && (
           <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{quote.content}</p>
         )}
-        <span className="text-xs text-muted-foreground">{timeAgo(quote.createdAt)}</span>
+        <span className="text-xs text-muted-foreground">{timeAgo(quote.createdAt, now)}</span>
       </div>
     </Link>
   );

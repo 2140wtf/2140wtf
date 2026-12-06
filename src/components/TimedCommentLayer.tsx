@@ -27,7 +27,7 @@ import { getDisplayName } from '@/lib/getDisplayName';
 import { isNostrId } from '@/lib/nostrId';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
 import { cn } from '@/lib/utils';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { formatCommentPosition, parseCommentPosition, buildCommentPositionTags, layoutTimedComments, type TimedComment } from '@/lib/timedComments';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -168,6 +168,7 @@ function TimedCommentCard({
   onJump: (seconds: number) => void;
   onReply: (event: NostrEvent) => void;
 }) {
+  const now = useNow();
   const { event } = comment;
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
@@ -190,7 +191,7 @@ function TimedCommentCard({
           <Link to={profileUrl} className="block text-xs font-semibold truncate hover:underline">
             {displayName}
           </Link>
-          <span className="text-[10px] text-muted-foreground">{timeAgo(event.created_at)}</span>
+          <span className="text-[10px] text-muted-foreground">{timeAgo(event.created_at, now)}</span>
         </div>
         <button
           type="button"

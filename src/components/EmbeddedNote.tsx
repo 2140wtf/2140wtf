@@ -31,7 +31,7 @@ import { extractZapAmount, extractZapSender, extractZapMessage } from '@/hooks/u
 import { extractOnchainZapClaimedAmount, extractOnchainZapRecipients, useVerifiedOnchainZap } from '@/hooks/useOnchainZaps';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { useFormatMoney } from '@/hooks/useFormatMoney';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { cn } from '@/lib/utils';
 import { useAppContext } from '@/hooks/useAppContext';
 import { IMAGE_URL_REGEX, IMETA_MEDIA_URL_TEST_REGEX, extractVideoUrls, extractAudioUrls } from '@/lib/mediaUrls';
@@ -366,6 +366,7 @@ function EmbeddedPollVoteCard({
 /** Compact inline card for kind 8 NIP-58 badge award events. */
 function EmbeddedBadgeAwardCard({ event, className, disableHoverCards }: { event: NostrEvent; className?: string; disableHoverCards?: boolean }) {
   const navigate = useNavigate();
+  const now = useNow();
 
   const neventId = useMemo(
     () => nip19.neventEncode({ id: event.id, author: event.pubkey }),
@@ -436,7 +437,7 @@ function EmbeddedBadgeAwardCard({ event, className, disableHoverCards }: { event
             </MaybeHoverCard>
             <span className="text-sm text-muted-foreground">awarded a badge</span>
             <span className="text-xs text-muted-foreground shrink-0">
-              · {timeAgo(event.created_at)}
+              · {timeAgo(event.created_at, now)}
             </span>
           </div>
           <p className="text-xs text-muted-foreground truncate mt-0.5">
@@ -451,6 +452,7 @@ function EmbeddedBadgeAwardCard({ event, className, disableHoverCards }: { event
 /** Compact inline card for kind 9735 zap receipts. */
 function EmbeddedZapCard({ event, className, disableHoverCards }: { event: NostrEvent; className?: string; disableHoverCards?: boolean }) {
   const navigate = useNavigate();
+  const now = useNow();
 
   const neventId = useMemo(
     () => nip19.neventEncode({ id: event.id, author: event.pubkey }),
@@ -534,7 +536,7 @@ function EmbeddedZapCard({ event, className, disableHoverCards }: { event: Nostr
               </span>
             )}
             <span className="text-xs text-muted-foreground shrink-0">
-              · {timeAgo(event.created_at)}
+              · {timeAgo(event.created_at, now)}
             </span>
           </div>
           {message && (
@@ -564,6 +566,7 @@ function EmbeddedZapCard({ event, className, disableHoverCards }: { event: Nostr
  */
 function EmbeddedOnchainZapCard({ event, className, disableHoverCards }: { event: NostrEvent; className?: string; disableHoverCards?: boolean }) {
   const navigate = useNavigate();
+  const now = useNow();
 
   const neventId = useMemo(
     () => nip19.neventEncode({ id: event.id, author: event.pubkey }),
@@ -666,7 +669,7 @@ function EmbeddedOnchainZapCard({ event, className, disableHoverCards }: { event
               <span className="text-[11px] text-muted-foreground shrink-0">· verifying…</span>
             ) : null}
             <span className="text-xs text-muted-foreground shrink-0">
-              · {timeAgo(event.created_at)}
+              · {timeAgo(event.created_at, now)}
             </span>
           </div>
           {message && (
@@ -1049,6 +1052,7 @@ function EmbeddedVanishCardWrapper({
   className?: string;
 }) {
   const navigate = useNavigate();
+  const now = useNow();
   const neventId = useMemo(
     () => nip19.neventEncode({ id: event.id, author: event.pubkey }),
     [event.id, event.pubkey],
@@ -1073,7 +1077,7 @@ function EmbeddedVanishCardWrapper({
     >
       <VanishCardCompact
         event={event}
-        timestamp={timeAgo(event.created_at)}
+        timestamp={timeAgo(event.created_at, now)}
         className="rounded-2xl group-hover:border-red-500/50 transition-colors"
       />
     </div>

@@ -1,7 +1,7 @@
 import { NoGroupsIllustration } from '@/components/group-chat/GroupEmptyIllustrations';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { getDisplayName } from '@/lib/getDisplayName';
@@ -45,6 +45,7 @@ export function GroupList({
   onSelectGroup,
   className,
 }: GroupListProps) {
+  const now = useNow();
   return (
     <div className={cn('flex flex-col h-full border-r bg-muted/30', className)}>
       <ScrollArea className="flex-1">
@@ -113,6 +114,7 @@ export function GroupList({
                             Math.floor(
                               (lastMessage ? lastMessage.timestamp : group.lastActivity) / 1000,
                             ),
+                            now,
                           )}
                         </span>
                       )}

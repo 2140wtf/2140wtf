@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { encodeEventAddress } from '@/lib/encodeEvent';
-import { timeAgo, timeUntil } from '@/lib/timeAgo';
+import { timeAgo, timeUntil, useNow } from '@/lib/timeAgo';
 import { cn } from '@/lib/utils';
 import {
   computeEffectiveExpiry,
@@ -33,6 +33,7 @@ export function RoadstrReportContent({
   confirmations = [],
   className,
 }: RoadstrReportContentProps): React.JSX.Element | null {
+  const now = useNow();
   const report = useMemo(() => parseRoadstrReport(event), [event]);
   const reportConfirmations = useMemo(
     () => confirmations.filter((c) => c.reportId === event.id),
@@ -47,7 +48,6 @@ export function RoadstrReportContent({
 
   const config = ROADSTR_EVENT_TYPES[report.type];
   const Icon = config.icon;
-  const now = Math.floor(Date.now() / 1000);
   const active = isRoadstrReportActive(report, reportConfirmations, now);
   const effectiveExpiry = computeEffectiveExpiry(report, reportConfirmations);
 
@@ -76,7 +76,7 @@ export function RoadstrReportContent({
                 className="ml-auto text-xs text-muted-foreground hover:text-primary hover:underline shrink-0"
                 onClick={(e) => e.stopPropagation()}
               >
-                {timeAgo(report.createdAt)}
+                {timeAgo(report.createdAt, now)}
               </Link>
             </div>
 
@@ -106,8 +106,8 @@ export function RoadstrReportContent({
                 {expanded && (
                   <span className="text-muted-foreground">
                     {active
-                      ? `Expires in ${timeUntil(effectiveExpiry)}`
-                      : `Expired ${timeAgo(effectiveExpiry)} ago`}
+                      ? `Expires in ${timeUntil(effectiveExpiry, now)}`
+                      : `Expired ${timeAgo(effectiveExpiry, now)} ago`}
                   </span>
                 )}
               </div>
@@ -129,6 +129,7 @@ export function RoadstrConfirmationContent({
   event: NostrEvent;
   className?: string;
 }): React.JSX.Element | null {
+  const now = useNow();
   const confirmation = useMemo(() => parseRoadstrConfirmation(event), [event]);
   const encodedId = useMemo(() => encodeEventAddress(event), [event]);
 
@@ -142,7 +143,7 @@ export function RoadstrConfirmationContent({
         {label}
       </Link>
       {' · '}
-      {timeAgo(confirmation.createdAt)}
+      {timeAgo(confirmation.createdAt, now)}
     </div>
   );
 }

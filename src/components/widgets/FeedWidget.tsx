@@ -17,7 +17,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { useCuratorFollowList } from '@/hooks/useCuratorFollowList';
 import { getAvatarShape } from '@/lib/avatarShape';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 
 interface FeedWidgetProps {
   /** Event kind(s) to fetch. */
@@ -92,6 +92,7 @@ export function FeedWidget({ kinds, feedPath, feedLabel, limit = 5, emptyMessage
 
 /** Minimal event card for sidebar widgets. */
 function CompactEventCard({ event }: { event: NostrEvent }) {
+  const now = useNow();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -122,7 +123,7 @@ function CompactEventCard({ event }: { event: NostrEvent }) {
           </AvatarFallback>
         </Avatar>
         <span className="text-xs font-semibold truncate">{displayName}</span>
-        <span className="text-xs text-muted-foreground shrink-0">&middot; {timeAgo(event.created_at)}</span>
+        <span className="text-xs text-muted-foreground shrink-0">&middot; {timeAgo(event.created_at, now)}</span>
       </div>
       <p className="text-[13px] text-muted-foreground leading-snug line-clamp-2">{snippet}</p>
     </Link>

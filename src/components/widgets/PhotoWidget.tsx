@@ -13,7 +13,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { useCuratorFollowList } from '@/hooks/useCuratorFollowList';
 import { getAvatarShape } from '@/lib/avatarShape';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
 
 /** Parse the first imeta image URL from a kind 20 photo event. Sanitizes the URL at the parse layer. */
@@ -73,6 +73,7 @@ export function PhotoWidget() {
 }
 
 function PhotoCard({ event }: { event: NostrEvent }) {
+  const now = useNow();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -110,7 +111,7 @@ function PhotoCard({ event }: { event: NostrEvent }) {
               <EmojifiedText tags={author.data.event.tags}>{displayName}</EmojifiedText>
             ) : displayName}
           </span>
-          <span className="text-xs text-muted-foreground shrink-0">&middot; {timeAgo(event.created_at)}</span>
+          <span className="text-xs text-muted-foreground shrink-0">&middot; {timeAgo(event.created_at, now)}</span>
         </div>
         {caption && (
           <p className="text-[13px] text-muted-foreground leading-snug line-clamp-2">{caption}</p>

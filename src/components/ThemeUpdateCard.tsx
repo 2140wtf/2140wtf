@@ -12,7 +12,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { parseThemeDefinition } from '@/lib/themeEvent';
 import { hslStringToHex } from '@/lib/colorUtils';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { EmojifiedText } from '@/components/CustomEmoji';
 
 interface ThemeUpdateCardProps {
@@ -24,6 +24,7 @@ interface ThemeUpdateCardProps {
  * card in feeds, showing the theme's colors, title, and description.
  */
 export function ThemeUpdateCard({ event }: ThemeUpdateCardProps) {
+  const now = useNow();
   const { user } = useCurrentUser();
   const isOwn = user?.pubkey === event.pubkey;
   const author = useAuthor(event.pubkey);
@@ -52,7 +53,7 @@ export function ThemeUpdateCard({ event }: ThemeUpdateCardProps) {
     { label: 'Background', hex: hexColors.background },
   ];
 
-  const relativeTime = timeAgo(event.created_at);
+  const relativeTime = timeAgo(event.created_at, now);
 
   return (
     <div className="px-4 py-3 border-b border-border hover:bg-secondary/30 transition-colors">

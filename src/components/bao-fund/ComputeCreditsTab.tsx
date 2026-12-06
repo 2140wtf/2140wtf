@@ -1,4 +1,5 @@
 import { writeClipboardText } from '@/lib/clipboard';
+import { useNow } from '@/lib/timeAgo';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNostr } from '@nostrify/react';
@@ -71,8 +72,8 @@ function donationOptions(remaining: number): number[] {
   return options.length > 0 ? options : remaining > 0 ? [remaining] : [];
 }
 
-function timeAgo(ts: number): string {
-  const mins = Math.floor((Date.now() / 1000 - ts) / 60);
+function timeAgo(ts: number, now = Math.floor(Date.now() / 1000)): string {
+  const mins = Math.floor((now - ts) / 60);
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins}m ago`;
   const hours = Math.floor(mins / 60);
@@ -343,6 +344,7 @@ function RequestCreditCard({ myRequests, confirmedAmountsByRequest, confirmedSho
   claimsByRequest: Map<string, ComputeCreditFulfillment[]>;
   onPublished: () => void;
 }) {
+  const now = useNow();
   const { user } = useCurrentUser();
   const { toast } = useToast();
   const publish = useNostrPublish();
@@ -567,7 +569,7 @@ function RequestCreditCard({ myRequests, confirmedAmountsByRequest, confirmedSho
                     </div>
                   ) : (
                     <Badge variant="outline" className="w-fit shrink-0">
-                      {confirmed.size > 0 ? `${confirmed.size}/${expectedShots.length} confirmed` : `open · ${timeAgo(r.createdAt)}`}
+                      {confirmed.size > 0 ? `${confirmed.size}/${expectedShots.length} confirmed` : `open · ${timeAgo(r.createdAt, now)}`}
                     </Badge>
                   )}
                 </div>
@@ -583,6 +585,7 @@ function RequestCreditCard({ myRequests, confirmedAmountsByRequest, confirmedSho
 // ── Funder: fulfill a request with a real Cashu token ─────────────────────────
 
 function OpenRequestCard({ request, claims, confirmedAmounts, confirmedShots, onFulfilled }: { request: ComputeCreditRequest; claims: ComputeCreditFulfillment[]; confirmedAmounts: Map<ComputeCreditShot, number>; confirmedShots: Set<ComputeCreditShot>; onFulfilled: () => void }) {
+  const now = useNow();
   const { user } = useCurrentUser();
   const { nostr } = useNostr();
   const { toast } = useToast();
@@ -837,7 +840,7 @@ function OpenRequestCard({ request, claims, confirmedAmounts, confirmedShots, on
               <AgentReputationBadge pubkey={request.pubkey} />
             </div>
           </div>
-          <span className="text-xs text-muted-foreground shrink-0">{timeAgo(request.createdAt)}</span>
+          <span className="text-xs text-muted-foreground shrink-0">{timeAgo(request.createdAt, now)}</span>
         </div>
 
         {claims.length > 0 && !token && (

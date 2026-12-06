@@ -55,7 +55,7 @@ import { getDisplayName } from "@/lib/getDisplayName";
 import { isEventMuted } from "@/lib/muteHelpers";
 import { sidebarItemIcon } from "@/lib/sidebarItems";
 import { getEffectiveStreamStatus } from "@/lib/streamStatus";
-import { timeAgo } from "@/lib/timeAgo";
+import { timeAgo, useNow } from "@/lib/timeAgo";
 import { cn } from "@/lib/utils";
 import { SafeImage } from "@/components/SafeImage";
 import { sanitizeUrl } from "@/lib/sanitizeUrl";
@@ -120,6 +120,7 @@ function fmtDuration(s: string | undefined): string | undefined {
 // ── Video grid card (kind 21) — YouTube-style ────────────────────────────────
 
 function VideoGridCard({ event }: { event: NostrEvent }) {
+  const now = useNow();
   const {
     url,
     thumbnail: imetaThumb,
@@ -218,7 +219,7 @@ function VideoGridCard({ event }: { event: NostrEvent }) {
               </Link>
             )}
             <p className="text-[11px] text-muted-foreground">
-              {timeAgo(event.created_at)}
+              {timeAgo(event.created_at, now)}
             </p>
           </div>
         </div>

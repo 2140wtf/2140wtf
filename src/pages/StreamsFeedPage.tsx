@@ -22,7 +22,7 @@ import { getDisplayName } from '@/lib/getDisplayName';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { useOpenPost } from '@/hooks/useOpenPost';
 import { getExtraKindDef } from '@/lib/extraKinds';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { cn } from '@/lib/utils';
 import { SafeImage } from '@/components/SafeImage';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
@@ -127,6 +127,7 @@ export function StreamsFeedPage() {
 }
 
 function StreamCard({ event }: { event: NostrEvent }) {
+  const now = useNow();
   const title = getTag(event.tags, 'title') || 'Untitled Stream';
   const summary = getTag(event.tags, 'summary');
   const imageUrl = sanitizeUrl(getTag(event.tags, 'image'));
@@ -200,7 +201,7 @@ function StreamCard({ event }: { event: NostrEvent }) {
               )}
               <span className="flex items-center gap-1">
                 <Clock className="size-3" />
-                {timeAgo(event.created_at)}
+                {timeAgo(event.created_at, now)}
               </span>
             </div>
           </div>

@@ -45,7 +45,7 @@ import { useWikipediaSummary } from '@/hooks/useWikipediaSummary';
 import { useWikidataEntity } from '@/hooks/useWikidataEntity';
 import { useToast } from '@/hooks/useToast';
 import { getDisplayName } from '@/lib/getDisplayName';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { extractWikipediaTitle, extractWikidataId } from '@/lib/linkEmbed';
 import { cn } from '@/lib/utils';
 import type { NostrEvent } from '@nostrify/nostrify';
@@ -515,6 +515,7 @@ function BookContentTabs({ isbn, commentRoot, orderedReplies, commentsLoading, f
 // ---------------------------------------------------------------------------
 
 function BookReviewCard({ event, review }: { event: NostrEvent; review: BookReview }) {
+  const now = useNow();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -553,7 +554,7 @@ function BookReviewCard({ event, review }: { event: NostrEvent; review: BookRevi
                   {displayName}
                 </Link>
               </ProfileHoverCard>
-              <p className="text-xs text-muted-foreground">{timeAgo(event.created_at)}</p>
+              <p className="text-xs text-muted-foreground">{timeAgo(event.created_at, now)}</p>
             </div>
 
             {/* Star rating */}
