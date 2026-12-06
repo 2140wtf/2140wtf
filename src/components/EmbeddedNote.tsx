@@ -80,13 +80,15 @@ export function EmbeddedNote(props: EmbeddedNoteProps) {
 }
 
 function EmbeddedNoteInner({ eventId, relays, authorHint, className, disableHoverCards, highlightText }: EmbeddedNoteProps) {
-  const { data: event, isLoading, isError } = useEvent(eventId, relays, authorHint);
+  const { data: event, isLoading } = useEvent(eventId, relays, authorHint);
 
   if (isLoading) {
     return <EmbeddedNoteSkeleton className={className} />;
   }
 
-  if (isError || !event) {
+  // Render any event we have — even if a later background refetch failed.
+  // The tombstone only claims the read returned nothing.
+  if (!event) {
     return <EmbeddedNoteTombstone eventId={eventId} relays={relays} authorHint={authorHint} className={className} />;
   }
 

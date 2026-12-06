@@ -311,7 +311,7 @@ export function PostDetailPage({
     );
   }
 
-  if (isError || !resolvedEvent) {
+  if (!resolvedEvent) {
     return (
       <PostDetailShell>
         <EventNotFound
@@ -319,6 +319,7 @@ export function PostDetailPage({
           onEventFound={setRetryEvent}
           onRetry={() => refetch()}
           isRetrying={isFetching}
+          readFailed={isError}
         />
       </PostDetailShell>
     );
@@ -419,7 +420,7 @@ export function AddrPostDetailPage({ addr, relays }: AddrPostDetailPageProps) {
     );
   }
 
-  if (isError || !resolvedEvent) {
+  if (!resolvedEvent) {
     return (
       <PostDetailShell title={loadingTitle}>
         <EventNotFound
@@ -427,6 +428,7 @@ export function AddrPostDetailPage({ addr, relays }: AddrPostDetailPageProps) {
           onEventFound={setRetryEvent}
           onRetry={() => refetch()}
           isRetrying={isFetching}
+          readFailed={isError}
         />
       </PostDetailShell>
     );
@@ -733,11 +735,18 @@ function EventNotFound({
   onEventFound,
   onRetry,
   isRetrying: isRetryingProp = false,
+  readFailed = false,
 }: {
   context: EventNotFoundContext;
   onEventFound: (event: NostrEvent) => void;
   onRetry?: () => void;
   isRetrying?: boolean;
+  /**
+   * True when the read itself failed (relays unreachable / timed out) rather
+   * than every relay answering without the event. The copy must not claim the
+   * event does not exist in that case.
+   */
+  readFailed?: boolean;
 }) {
   const { nostr } = useNostr();
   const [relayUrl, setRelayUrl] = useState("");
@@ -804,11 +813,15 @@ function EventNotFound({
           <div className="inline-flex items-center justify-center size-14 rounded-full bg-muted/60 mb-2">
             <AlertCircle className="size-7 text-muted-foreground" />
           </div>
-          <h2 className="text-xl font-bold">Event not found</h2>
+          <h2 className="text-xl font-bold">
+            {readFailed ? "Couldn't load this event" : "Event not found"}
+          </h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            {authorPubkey
-              ? "This event couldn't be loaded from your connected relays or the author's outbox relays. It may exist on a relay neither of you are connected to."
-              : "This event couldn't be loaded from your connected relays. It may exist on a relay you're not connected to."}
+            {readFailed
+              ? "We couldn't reach the relays, so we don't know yet whether this event exists. Try again in a moment."
+              : authorPubkey
+                ? "This event couldn't be loaded from your connected relays or the author's outbox relays. It may exist on a relay neither of you are connected to."
+                : "This event couldn't be loaded from your connected relays. It may exist on a relay you're not connected to."}
           </p>
         </div>
 

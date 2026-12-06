@@ -149,4 +149,77 @@ describe('event outbox resolution', () => {
     );
     expect(storeEvent).toHaveBeenCalledWith(streamEvent);
   });
+
+  it('treats an empty EOSE read as a genuine miss (data null, no error)', async () => {
+    // Every source answers, none has the event: that is a real not-found, not
+    // a failed read.
+    primaryQuery.mockResolvedValue([]);
+    relayQuery.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useEvent(EVENT_ID), { wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true), { timeout: 4000 });
+    expect(result.current.data).toBeNull();
+    expect(result.current.isError).toBe(false);
+  });
+
+  it('marks the query as failed when no source answered at all', async () => {
+    // Relay outage: the pool rejects and every relay query rejects. The read
+    // must not be reported as "Event not found".
+    primaryQuery.mockRejectedValue(new Error('relays unreachable'));
+    relayQuery.mockRejectedValue(new Error('relays unreachable'));
+
+    const { result } = renderHook(() => useEvent(EVENT_ID, ['wss://hint.example/'], PUBKEY), {
+      wrapper,
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 4000 });
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it('returns a cached event without touching the network', async () => {
+    storeQuery.mockResolvedValue([streamEvent]);
+
+    const { result } = renderHook(() => useEvent(EVENT_ID, undefined, PUBKEY), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toEqual(streamEvent));
+    expect(result.current.isError).toBe(false);
+    expect(primaryQuery).not.toHaveBeenCalled();
+  });
+
+  it('marks an addr query as failed when no source answered', async () => {
+    primaryQuery.mockRejectedValue(new Error('relays unreachable'));
+    relayQuery.mockRejectedValue(new Error('relays unreachable'));
+
+    const { result } = renderHook(
+      () => useAddrEvent({ kind: 30311, pubkey: PUBKEY, identifier: IDENTIFIER }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 4000 });
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it('keeps an answered empty addr read as null', async () => {
+    primaryQuery.mockResolvedValue([]);
+    relayQuery.mockResolvedValue([]);
+    // Fail proof that the read is a real miss: a reachable relay answers empty.
+    appConfig.value = {
+      relayMetadata: {
+        relays: [{ url: 'wss://answering.example/', read: true, write: false }],
+        updatedAt: 0,
+      },
+      useAppRelays: false,
+      useUserRelays: true,
+    };
+
+    const { result } = renderHook(
+      () => useAddrEvent({ kind: 30311, pubkey: PUBKEY, identifier: IDENTIFIER }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true), { timeout: 4000 });
+    expect(result.current.data).toBeNull();
+    expect(result.current.isError).toBe(false);
+  });
 });
