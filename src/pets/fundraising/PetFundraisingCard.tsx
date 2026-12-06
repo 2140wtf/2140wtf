@@ -69,9 +69,20 @@ export function PetFundraisingCard({ companion }: { companion: PetsCompanion }) 
       {listQuery.isLoading ? (
         <Skeleton className="h-10 w-full rounded-md" />
       ) : listQuery.isError ? (
-        <p className="text-xs text-muted-foreground">
-          Can't reach the ₿AO Fund demo API right now.
-        </p>
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">
+            Couldn't read this pet's ₿AO Fund campaigns — the funding API is unreachable.
+            The campaign list is unknown, not empty.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void listQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
       ) : (
         <>
           {/* Upkeep meter */}

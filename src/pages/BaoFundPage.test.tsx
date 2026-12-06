@@ -9,14 +9,23 @@ vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: null }
 
 const mocks = vi.hoisted(() => ({
   cards: [] as unknown[],
+  feed: null as null | Record<string, unknown>,
   locationState: null as null | { fundraiserId?: string; title?: string },
   pledge: vi.fn(),
+  reload: vi.fn(),
   fetchFundraiser: vi.fn(async () => ({ fundraiser: { id: 'fr-1', title: 'Deep', network: 'testnet', owner_pubkey: 'ab', settlement_rail: 'cashu' }, milestones: [] })),
 }));
 
 vi.mock('@/baofund/relay/fundFeed', () => ({
   gateStripProp: () => null,
-  useFundFeed: () => ({ loading: false, error: null, cards: mocks.cards, source: 'relay', gateViews: new Map(), reload: vi.fn() }),
+  useFundFeed: () => mocks.feed ?? ({
+    loading: false,
+    error: null,
+    cards: mocks.cards,
+    source: 'relay',
+    gateViews: new Map(),
+    reload: mocks.reload,
+  }),
 }));
 
 vi.mock('react-router-dom', async (original) => ({
@@ -39,8 +48,10 @@ vi.mock('@/baofund/components/fund/PledgeModal', () => ({
 describe('BaoFundPage', () => {
   beforeEach(() => {
     mocks.cards = [];
+    mocks.feed = null;
     mocks.locationState = null;
     mocks.pledge.mockClear();
+    mocks.reload.mockClear();
     mocks.fetchFundraiser.mockClear();
   });
 
@@ -84,6 +95,29 @@ describe('BaoFundPage', () => {
     expect(screen.queryByText('Research campaign')).not.toBeInTheDocument();
     // Filtering does not rewrite the counts: they describe the whole feed.
     expect(screen.getByRole('button', { name: 'Research (1)' })).toBeInTheDocument();
+  });
+
+  it('does not present a failed feed as zero campaigns or zero chip counts', async () => {
+    mocks.feed = {
+      loading: false,
+      error: 'relay down',
+      cards: [],
+      source: 'offline',
+      gateViews: new Map(),
+      reload: mocks.reload,
+    };
+    render(<LayoutStoreContext.Provider value={new LayoutStore()}><TestApp><BaoFundPage /></TestApp></LayoutStoreContext.Provider>);
+
+    expect(await screen.findByText(/Live feed unreachable/i)).toBeInTheDocument();
+    // A failed read is not an empty feed.
+    expect(screen.queryByText(/No open campaigns yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^0 campaigns$/i)).not.toBeInTheDocument();
+    // Counts are unknown while the feed is offline, not (0).
+    expect(screen.queryByRole('button', { name: 'All (0)' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry live feed' }));
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
   });
 
   it('opens the pledge flow from a fund-from-the-room deep link', async () => {

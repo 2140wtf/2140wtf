@@ -6,6 +6,7 @@
  */
 import React from 'react';
 import '../../theme/newspaperTheme.css';
+import { isDemoNetwork } from '../../lib/fundNetwork';
 import { AgentGateCheck } from '../agents/AgentGateCheck';
 
 export interface GuideStep {
@@ -101,11 +102,18 @@ function CreateButton({ label, onClick }: { label: string; onClick: () => void }
 
 export type FundMeRail = 'testnet4' | 'liquid' | 'cashu';
 
-const RAILS: Array<{ id: FundMeRail; label: string; badge: string; color: string }> = [
-  { id: 'testnet4', label: 'Bitcoin · Testnet4', badge: 'ON-CHAIN · NO VALUE', color: 'var(--np-accent)' },
-  { id: 'liquid', label: 'Liquid · Testnet', badge: 'ON-CHAIN · NO VALUE', color: 'var(--np-accent-2)' },
+const RAILS: Array<{ id: FundMeRail; label: string; badge: string; color: string; testnetOnly?: boolean }> = [
+  { id: 'testnet4', label: 'Bitcoin · Testnet4', badge: 'ON-CHAIN · NO VALUE', color: 'var(--np-accent)', testnetOnly: true },
+  { id: 'liquid', label: 'Liquid · Testnet', badge: 'ON-CHAIN · NO VALUE', color: 'var(--np-accent-2)', testnetOnly: true },
   { id: 'cashu', label: 'Mainnet · Cashu', badge: 'REAL ECASH', color: 'var(--np-success)' },
 ];
+
+/** Only rails that can actually be used in the active universe. The demo
+ *  universe has no testnet4/Liquid wallets or escrow, so a testnet rail can
+ *  never be the selected default there. */
+function resolveFundMeRail(rail: FundMeRail, demo: boolean): FundMeRail {
+  return demo && (rail === 'testnet4' || rail === 'liquid') ? 'cashu' : rail;
+}
 
 const RAIL_STEPS: Record<FundMeRail, Array<{ t: string; d: string }>> = {
   testnet4: [
@@ -139,7 +147,13 @@ export function FundMePanel({
   initialRail: FundMeRail;
   onCreate: (mode: 'mainnet' | 'playground') => void;
 }): React.ReactElement {
-  const [rail, setRail] = React.useState<FundMeRail>(initialRail);
+  const demo = isDemoNetwork();
+  const [rail, setRail] = React.useState<FundMeRail>(() => resolveFundMeRail(initialRail, demo));
+  // The universe only changes with a full page reload (FundNetworkToggle), so
+  // this is a safety net rather than a live subscription.
+  React.useEffect(() => {
+    setRail((current) => resolveFundMeRail(current, demo));
+  }, [demo]);
   const active = RAILS.find((r) => r.id === rail)!;
   return (
     <PanelShell
@@ -149,8 +163,9 @@ export function FundMePanel({
       title="From an idea to a funded ₿AO"
     >
       <p className="mb-4 text-sm leading-relaxed" style={{ color: 'var(--np-muted)' }}>
-        One flow, three coins. Describe the work, split it into milestones, publish proof, and the
+        One flow, pick the coin. Describe the work, split it into milestones, publish proof, and the
         community attests delivery. <b>Pick the rail</b> - the steps below adapt.
+        {demo && ' In the demo universe the testnet4 and Liquid testnet rails are unavailable; switch to the Testnet universe to use them.'}
       </p>
       {/* Rail chooser - newspaper rule bar with | separators. */}
       <div
@@ -164,22 +179,36 @@ export function FundMePanel({
           Rail
         </span>
         <div className="flex items-center divide-x" style={{ borderColor: 'var(--np-rule)' }}>
-          {RAILS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => setRail(r.id)}
-              className="px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em]"
-              style={{
-                fontFamily: 'var(--np-font-mono)',
-                color: rail === r.id ? r.color : 'var(--np-muted)',
-                borderLeft: r.id !== RAILS[0].id ? '1px solid var(--np-rule)' : undefined,
-                textDecoration: rail === r.id ? 'underline' : 'none',
-              }}
-            >
-              {r.label}
-            </button>
-          ))}
+          {RAILS.map((r) => {
+            const disabled = demo && r.testnetOnly === true;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                disabled={disabled}
+                aria-disabled={disabled || undefined}
+                title={disabled ? 'Testnet only - switch the Fund universe to Testnet to use this rail.' : undefined}
+                onClick={() => {
+                  if (!disabled) setRail(r.id);
+                }}
+                className="px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] disabled:cursor-not-allowed"
+                style={{
+                  fontFamily: 'var(--np-font-mono)',
+                  color: disabled ? 'var(--np-muted)' : rail === r.id ? r.color : 'var(--np-muted)',
+                  borderLeft: r.id !== RAILS[0].id ? '1px solid var(--np-rule)' : undefined,
+                  textDecoration: rail === r.id ? 'underline' : 'none',
+                  opacity: disabled ? 0.5 : 1,
+                }}
+              >
+                {r.label}
+                {disabled && (
+                  <span className="ml-1 normal-case tracking-normal" style={{ color: 'var(--np-muted)' }}>
+                    · Testnet only
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
       <GuideSteps steps={RAIL_STEPS[rail]} />

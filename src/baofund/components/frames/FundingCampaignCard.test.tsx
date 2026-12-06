@@ -43,6 +43,15 @@ describe('deadline copy', () => {
     const now = 1_700_000_000;
     render(<FundingCampaignCard campaign={card({ endTimeSec: now - 60 })} nowSec={now} onFund={vi.fn()} />);
     expect(screen.getByText('Closed')).toBeInTheDocument();
+    expect(screen.getByText('Deadline passed')).toBeInTheDocument();
+    expect(screen.queryByText('1m')).not.toBeInTheDocument();
+  });
+
+  it('treats a legacy 0 deadline as "No deadline" instead of counting down from 1970', () => {
+    render(<FundingCampaignCard campaign={card({ endTimeSec: 0 })} nowSec={1_700_000_000} onFund={vi.fn()} />);
+    expect(screen.getByText('No deadline')).toBeInTheDocument();
+    expect(screen.queryByText(/^\d+m$/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Closed')).not.toBeInTheDocument();
   });
 });
 
