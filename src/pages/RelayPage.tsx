@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom';
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 import { ARC_OVERHANG_PX } from '@/components/ArcBackground';
+import { FailedReadState } from '@/components/FailedReadState';
 import { NoteCard } from '@/components/NoteCard';
 import { PageHeader } from '@/components/PageHeader';
 import { SubHeaderBar } from '@/components/SubHeaderBar';
@@ -74,7 +75,12 @@ export function RelayPage() {
   }, [relayUrl]);
 
   const { data: info, isLoading: infoLoading, isError: infoError } = useRelayInfo(relayUrl);
-  const { data: events, isLoading: eventsLoading } = useRelayFeed(relayUrl, kinds);
+  const {
+    data: events,
+    isLoading: eventsLoading,
+    isError: eventsError,
+    refetch: refetchEvents,
+  } = useRelayFeed(relayUrl, kinds);
 
   const filteredEvents = useMemo(() => {
     if (!events || muteItems.length === 0) return events;
@@ -132,6 +138,11 @@ export function RelayPage() {
           </div>
         ) : filteredEvents && filteredEvents.length > 0 ? (
           filteredEvents.map((event) => <NoteCard key={event.id} event={event} />)
+        ) : eventsError ? (
+          <FailedReadState
+            message="Couldn't load events from this relay."
+            onRetry={() => { void refetchEvents(); }}
+          />
         ) : (
           <div className="py-16 text-center text-muted-foreground">
             No events found on this relay.

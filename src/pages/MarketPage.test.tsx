@@ -179,3 +179,48 @@ describe('MarketPage empty vs unreachable states', () => {
     expect(await screen.findByText(/No auctions yet/)).toBeInTheDocument();
   });
 });
+
+describe('MarketPage — search only filters already-loaded listings', () => {
+  beforeEach(() => {
+    state.online = true;
+    state.refetchListings.mockReset();
+    state.refetchAuctions.mockReset();
+    state.listings = {
+      listings: [],
+      isLoading: false,
+      error: null,
+      relayUnreachable: false,
+      refetch: state.refetchListings,
+    };
+    state.auctions = {
+      auctions: [],
+      isLoading: false,
+      error: null,
+      relayUnreachable: false,
+      refetch: state.refetchAuctions,
+    };
+  });
+
+  it('labels the input as filtering the loaded listings', async () => {
+    renderPage();
+
+    expect(await screen.findByPlaceholderText('Filter loaded listings…')).toBeInTheDocument();
+  });
+
+  it('says "No loaded listings match" instead of implying the item does not exist', async () => {
+    renderPage();
+
+    fireEvent.change(await screen.findByPlaceholderText('Filter loaded listings…'), {
+      target: { value: 'zzz-no-such-listing' },
+    });
+
+    expect(await screen.findByText(/No loaded listings match these filters/)).toBeInTheDocument();
+    expect(screen.queryByText(/No active listings found/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the genuine empty-shop copy when no filter is active', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/No active listings found in the loaded feed/)).toBeInTheDocument();
+  });
+});

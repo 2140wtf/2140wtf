@@ -6,6 +6,7 @@ import { nip19 } from 'nostr-tools';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FailedReadState } from '@/components/FailedReadState';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useGammaOrders } from '@/hooks/useGammaOrders';
 import { OrderDetailDialog } from '@/components/OrderDetailDialog';
@@ -50,7 +51,7 @@ function OrdersSkeleton() {
 export function OrdersTab({ pubkey }: OrdersTabProps) {
   const now = useNow();
   const { user } = useCurrentUser();
-  const { orders, isLoading } = useGammaOrders(pubkey);
+  const { orders, isLoading, loadError, retry } = useGammaOrders(pubkey);
   const navigate = useNavigate();
   const [detailOrder, setDetailOrder] = useState<GammaOrder | null>(null);
 
@@ -62,6 +63,9 @@ export function OrdersTab({ pubkey }: OrdersTabProps) {
   if (isLoading) return <OrdersSkeleton />;
 
   if (sortedOrders.length === 0) {
+    if (loadError) {
+      return <FailedReadState message="Couldn't load orders." onRetry={retry} />;
+    }
     return (
       <div className="py-12 text-center text-muted-foreground">
         <Package className="size-12 mx-auto mb-4 opacity-30" />

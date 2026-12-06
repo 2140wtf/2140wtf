@@ -7,7 +7,7 @@ import { useNostr } from '@nostrify/react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
-import { Zap, MoreHorizontal, ClipboardCopy, ExternalLink, VolumeX, Flag, Bitcoin, Pin, X, QrCode, Check, Copy, Loader2, Download, Palette, Pencil, Trash2, Eye, EyeOff, RotateCcw, MessageSquare, Globe, Heart, Mail, Plus, GripVertical, ListPlus, Award, PanelLeft, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Zap, MoreHorizontal, ClipboardCopy, ExternalLink, VolumeX, Flag, Bitcoin, Pin, X, QrCode, Check, Copy, Loader2, Download, Palette, Pencil, Trash2, Eye, EyeOff, RotateCcw, MessageSquare, Globe, Heart, Mail, Plus, GripVertical, ListPlus, Award, PanelLeft } from 'lucide-react';
 
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { getAvatarShape, isEmoji, emojiAvatarBorderStyle } from '@/lib/avatarShape';
@@ -21,6 +21,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { useLayoutOptions } from '@/contexts/LayoutContext';
 import { ProfileRightSidebar } from '@/components/ProfileRightSidebar';
+import { FailedReadState } from '@/components/FailedReadState';
 import { NoteCard } from '@/components/NoteCard';
 import { Nip99ListingCard } from '@/components/marketplace/Nip99ListingCard';
 import { ComposeBox } from '@/components/ComposeBox';
@@ -410,23 +411,6 @@ function MenuRow({ icon, label, onClick, destructive }: { icon: React.ReactNode;
 }
 
 // ----- Failed relay read -----
-
-/**
- * Shown when a relay read actually failed. Saying "nothing here" would be a
- * lie: the data may exist and only the fetch failed.
- */
-function FailedReadState({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div className="py-12 px-4 text-center text-muted-foreground text-sm" role="alert">
-      <AlertTriangle className="size-10 mx-auto mb-3 opacity-40" />
-      <p className="mb-4">{message}</p>
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        <RefreshCw className="size-3.5 mr-1.5" />
-        Retry
-      </Button>
-    </div>
-  );
-}
 
 function FollowingUserRow({ pubkey, onNavigate }: { pubkey: string; onNavigate?: () => void }) {
   const author = useAuthor(pubkey);
@@ -3022,7 +3006,7 @@ export function ProfileBadgesTab({ pubkey, displayName }: { pubkey: string; disp
 
 // ─── Profile Saved Feed Tab ───────────────────────────────────────────────────
 
-function ProfileSavedFeedContent({ feed, vars, ownerPubkey }: {
+export function ProfileSavedFeedContent({ feed, vars, ownerPubkey }: {
   feed: ProfileTab;
   vars: TabVarDef[];
   ownerPubkey: string;
@@ -3032,6 +3016,8 @@ function ProfileSavedFeedContent({ feed, vars, ownerPubkey }: {
   const {
     data,
     isPending,
+    isError: feedError,
+    refetch: refetchTabFeed,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -3083,6 +3069,14 @@ function ProfileSavedFeedContent({ feed, vars, ownerPubkey }: {
   }
 
   if (items.length === 0) {
+    if (feedError) {
+      return (
+        <FailedReadState
+          message={`Couldn't load posts for "${feed.label}".`}
+          onRetry={() => { void refetchTabFeed(); }}
+        />
+      );
+    }
     return (
       <div className="py-12 text-center text-muted-foreground text-sm">
         No posts found for "{feed.label}".

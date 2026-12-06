@@ -173,6 +173,11 @@ export function MarketPage(): React.JSX.Element {
     return items;
   }, [listings, sort, btcRates, authors]);
 
+  // The search box filters the listings already loaded from relays; it does
+  // not ask relays for a global search, so an empty result must not imply the
+  // item doesn't exist on the network.
+  const hasListingFilters = search.trim().length > 0 || category !== 'all';
+
   const gridItems = useMemo(() => {
     if (view === 'auctions') {
       if (auctions.length > 0) {
@@ -273,7 +278,11 @@ export function MarketPage(): React.JSX.Element {
 
     return (
       <div className="col-span-full py-20 text-center text-sm text-muted-foreground">
-        <p>No active listings found. Try a different category or search.</p>
+        <p>
+          {hasListingFilters
+            ? 'No loaded listings match these filters. Try a different category or search term.'
+            : 'No active listings found in the loaded feed.'}
+        </p>
       </div>
     );
   }, [
@@ -289,6 +298,7 @@ export function MarketPage(): React.JSX.Element {
     refetch,
     isOnline,
     relayUnreachable,
+    hasListingFilters,
   ]);
 
   return (
@@ -329,7 +339,7 @@ export function MarketPage(): React.JSX.Element {
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             type="search"
-            placeholder="Search listings…"
+            placeholder="Filter loaded listings…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="rounded-full pl-9"

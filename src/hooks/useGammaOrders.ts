@@ -10,7 +10,7 @@ import { aggregateGammaOrders, type GammaOrder } from '@/lib/gammaMarkets';
  * merchant. Without a pubkey all orders for the logged-in viewer are returned.
  */
 export function useGammaOrders(pubkey?: string) {
-  const { conversations, isLoading } = useDmInbox();
+  const { conversations, isLoading, loadError, retry } = useDmInbox();
 
   const orders = useMemo<GammaOrder[]>(() => {
     const allMessages = conversations.flatMap((c) => c.messages);
@@ -21,7 +21,7 @@ export function useGammaOrders(pubkey?: string) {
     );
   }, [conversations, pubkey]);
 
-  return { orders, isLoading };
+  return { orders, isLoading, loadError, retry };
 }
 
 /** Fetch a single order by id from the aggregated DM inbox. */
