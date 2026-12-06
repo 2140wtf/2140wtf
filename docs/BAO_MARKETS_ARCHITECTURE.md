@@ -240,6 +240,10 @@ Located in `baoMarketApi.ts`. After 3 failures within 10 seconds, the circuit op
 Markets are created via `CreateBaoMarketDialog`, which publishes a kind-38000 event directly to the relay using `useNostrPublish`:
 
 ```typescript
+// RULE: a picked day is inclusive and closes at 23:59:59 UTC that day.
+// Never compute this inline — use the shared helper (docs/MARKET-END-TIME.md).
+const endUnix = marketEndOfDayUtc(endDate);
+
 await publishEvent({
   kind: BAO_MARKET_KIND,  // 38000
   content: JSON.stringify({ title, description, outcomes }),
@@ -248,13 +252,18 @@ await publishEvent({
     ['title', title],
     ['c', category],
     ['n', BAO_MARKET_NETWORK],  // 'demo'
-    ['end', String(endUnix)],
+    ['end', String(endUnix)],   // 23:59:59Z of the selected day
     ...outcomes.map(o => ['outcome', o]),
     ['alt', 'Prediction market definition'],
   ],
-  relay: BAO_MARKETS_RELAY,  // 'wss://relay.bao.network'
+  relay: BAO_MARKETS_RELAY,
 });
 ```
+
+**End time:** day-based closes are inclusive and anchored to UTC; an explicit
+time is an exact instant. Cards and the detail dialog display the exact UTC
+instant (`Dec 14, 2026, 23:59:59 UTC`). See
+[Market end-time rule](MARKET-END-TIME.md).
 
 Categories: bitcoin, politics, sports, nostr, angor-markets, culture, events, climate-energy, economics, tech-science, bao, other.
 

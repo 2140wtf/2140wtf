@@ -27,6 +27,12 @@ import { isSelectableMarketCategory } from '@/lib/marketCategories';
 import { BAO_MARKET_KIND } from '@/lib/baoMarketParser';
 import { baoMarketNetwork, baoMarketsRelay } from '@/lib/baoRelayMarkets';
 import { getBaoNetwork } from '@/lib/baoNetwork';
+import {
+  MARKET_END_TIME_OF_DAY,
+  defaultMarketEndDay,
+  formatMarketEndUtc,
+  marketEndOfDayUtc,
+} from '@/lib/marketEnd';
 
 interface CreateBaoMarketDialogProps {
   open: boolean;
@@ -82,7 +88,9 @@ export function CreateBaoMarketDialog({ open, onOpenChange, onCreated }: CreateB
   }, [apiCategories]);
   const [category, setCategory] = useState(() => categoryOptions[0]?.value ?? '');
   const [outcomes, setOutcomes] = useState<string[]>(['yes', 'no']);
-  const [endDays, setEndDays] = useState('30');
+  // Inclusive calendar-day close. The rule (23:59:59 UTC) lives in
+  // src/lib/marketEnd.ts and is shared with the display + docs.
+  const [endDate, setEndDate] = useState(() => defaultMarketEndDay(30));
 
   // A selection that disappears from the catalogue (first render before it
   // loads, or a category that lost its last market) would submit a slug with no
@@ -98,7 +106,7 @@ export function CreateBaoMarketDialog({ open, onOpenChange, onCreated }: CreateB
     setDescription('');
     setCategory(categoryOptions[0]?.value ?? '');
     setOutcomes(['yes', 'no']);
-    setEndDays('30');
+    setEndDate(defaultMarketEndDay(30));
   };
 
   const patchOutcome = (i: number, value: string) =>
@@ -119,8 +127,24 @@ export function CreateBaoMarketDialog({ open, onOpenChange, onCreated }: CreateB
       toast({ title: 'Pick a category', description: 'The catalogue has not loaded a category to file this market under yet.', variant: 'destructive' });
       return;
     }
-    const days = parseInt(endDays, 10) || 30;
-    const end = Math.floor(Date.now() / 1000) + days * 86_400;
+    // RULE: a picked day is inclusive and closes at 23:59:59 UTC that day.
+    const end = marketEndOfDayUtc(endDate);
+    if (!end) {
+      toast({
+        title: 'Pick a valid end date',
+        description: 'Choose the last calendar day the market is open (UTC).',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (end <= Math.floor(Date.now() / 1000)) {
+      toast({
+        title: 'End date must be in the future',
+        description: 'Pick a later day; the market closes at 23:59:59 UTC on that day.',
+        variant: 'destructive',
+      });
+      return;
+    }
     const id = `market-${crypto.randomUUID()}`;
 
     try {
@@ -207,15 +231,27 @@ export function CreateBaoMarketDialog({ open, onOpenChange, onCreated }: CreateB
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="mkt-days">Ends in (days)</Label>
+              <Label htmlFor="mkt-end-date">End date (inclusive, UTC)</Label>
               <Input
-                id="mkt-days"
-                value={endDays}
-                onChange={(e) => setEndDays(e.target.value.replace(/[^0-9]/g, ''))}
-                inputMode="numeric"
+                id="mkt-end-date"
+                type="date"
+                value={endDate}
+                min={defaultMarketEndDay(0)}
+                onChange={(e) => setEndDate(e.target.value)}
               />
             </div>
           </div>
+
+          {/* The rule is user-visible, not hidden in code. */}
+          <p className="text-xs text-muted-foreground" data-testid="market-end-rule">
+            The whole selected day is included — it closes at{' '}
+            <span className="font-medium text-foreground">
+              {marketEndOfDayUtc(endDate)
+                ? formatMarketEndUtc(marketEndOfDayUtc(endDate)!)
+                : `— (${MARKET_END_TIME_OF_DAY} UTC)`}
+            </span>
+            .
+          </p>
 
           <div className="space-y-2">
             <Label>Outcomes</Label>

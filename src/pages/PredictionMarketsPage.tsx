@@ -37,6 +37,7 @@ import { CreateBaoMarketDialog } from "@/components/CreateBaoMarketDialog";
 import { MyTradesSection } from "@/components/MyTradesSection";
 import { cn } from "@/lib/utils";
 import { isAgenticMarketCategory, isPickerMarketCategory, marketRowCategory } from "@/lib/marketCategories";
+import { formatMarketEndUtc } from "@/lib/marketEnd";
 import { openUrl } from "@/lib/downloadFile";
 import { mergeApiAndRelayMarkets, type RelayMergedMarket } from "@/lib/baoRelayMarkets";
 import { getBaoNetwork, setBaoNetwork } from "@/lib/baoNetwork";
@@ -49,15 +50,6 @@ const SORT_OPTIONS = [
   { value: "ending-soon", label: "Ending soon" },
   { value: "highest-probability", label: "Highest probability" },
 ];
-
-function formatEndDate(timestamp: number): string {
-  if (!timestamp || timestamp <= 0) return "No end date";
-  return new Date(timestamp * 1000).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 /** "5mo" / "30d"-style duration between creation and market end. */
 function formatDuration(createdAt: number, endTime: number): string {
@@ -248,7 +240,7 @@ const MarketCard = memo(function MarketCard({
           </span>
           <span className="tabular-nums">
             {market.endTime > 0
-              ? `${open ? 'Ends' : 'Ended'} ${formatEndDate(market.endTime)}`
+              ? `${open ? 'Ends' : 'Ended'} ${formatMarketEndUtc(market.endTime)}`
               : 'No end date'}
           </span>
         </div>

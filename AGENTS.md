@@ -221,3 +221,25 @@ The BAO chat and fund surfaces are ported from `baocommunity/bao_fund_it`
   ("read only property 'process'"); `global` is a `define`, not a global.
 - **cashu-ts.** The ported wallet uses the `cashu-ts3` npm alias
   (`@cashu/cashu-ts@3.x`); the app's own wallet stays on 2.x.
+
+## 13. Market end-time rule (MANDATORY, 2026-12-06)
+
+A prediction market whose close is specified as a **calendar day** is
+**inclusive** and closes at **23:59:59 UTC on that day**:
+
+- “ends 14 December” → `end = 2026-12-14T23:59:59Z`
+- “ends 31 December” → `end = 2026-12-31T23:59:59Z` (last minute of the year)
+
+Rules:
+
+1. Always convert a picked day with `src/lib/marketEnd.ts`
+   (`marketEndOfDayUtc`). Never compute “end of day” inline, and never make it
+   viewer-local: UTC is the anchor so every client closes at the same instant.
+2. The wire stores one exact Unix timestamp (`end` tag on kind 38000 /
+   `end_date` in the API). Do not add an inclusive/exclusive flag.
+3. An explicitly chosen time is an exact instant and is **not** expanded.
+4. Display cards/details with the exact UTC instant
+   (`formatMarketEndUtc`), e.g. `Dec 14, 2026, 23:59:59 UTC`.
+5. No end time → `0`/absent → “No end date”; a past timestamp is “Ended”.
+6. The full spec and examples live in `docs/MARKET-END-TIME.md`; the host repo
+   (`baocommunity/bao.markets`) carries the same rule in its docs/API/GUI.
