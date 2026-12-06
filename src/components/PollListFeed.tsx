@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { NoteCard } from '@/components/NoteCard';
+import { FailedReadState } from '@/components/FailedReadState';
 import { usePollFeed } from '@/hooks/usePollFeed';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -29,7 +30,8 @@ export function PollListFeed({ filter = 'all', searchQuery = '', className }: Po
     return [POLL_KIND, ZAP_POLL_KIND];
   }, [filter]);
 
-  const { data: polls, isLoading } = usePollFeed({ kinds, limit });
+  const { data, isLoading, isFetching, refetch } = usePollFeed({ kinds, limit });
+  const polls = data?.events;
 
   const filteredPolls = useMemo(() => {
     if (!polls) return [];
@@ -54,6 +56,18 @@ export function PollListFeed({ filter = 'all', searchQuery = '', className }: Po
   }
 
   if (filteredPolls.length === 0) {
+    // A timed-out read resolves empty; don't claim there are no polls when no
+    // relay answered.
+    if ((polls?.length ?? 0) === 0 && data?.relayReachable === false) {
+      return (
+        <FailedReadState
+          message="Couldn't reach any relay, so polls didn't load."
+          onRetry={() => { void refetch(); }}
+          isRetrying={isFetching}
+          className={cn('py-20', className)}
+        />
+      );
+    }
     return (
       <div className={cn('flex items-center justify-center py-20 text-sm text-muted-foreground', className)}>
         No polls found. Check back soon!

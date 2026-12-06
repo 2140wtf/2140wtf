@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react';
 import { useBaoTopPredictionMarkets } from '@/hooks/useBaoTopPredictionMarkets';
 import { useBaoSmjOdds, withSmjOdds } from '@/hooks/useBaoSmjOdds';
 import { BaoMarketDetailDialog } from '@/components/BaoMarketDetailDialog';
+import { FailedReadState } from '@/components/FailedReadState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { formatNumber } from '@/lib/formatNumber';
@@ -45,6 +46,7 @@ export function PredictionMarketsWidget() {
     data: markets = [],
     isLoading,
     isFetching,
+    isError,
     refetch,
     dataUpdatedAt,
   } = useBaoTopPredictionMarkets();
@@ -118,6 +120,18 @@ export function PredictionMarketsWidget() {
   }
 
   if (markets.length === 0) {
+    // The API fallback chain can reject outright; don't claim there are no
+    // markets when the read failed.
+    if (isError) {
+      return (
+        <FailedReadState
+          message="Couldn't load prediction markets right now."
+          onRetry={() => { void refetch(); }}
+          isRetrying={isFetching}
+          className="py-4"
+        />
+      );
+    }
     return (
       <div className="p-1 text-xs text-muted-foreground">
         No markets found right now.

@@ -4,9 +4,19 @@ import type { NostrEvent } from '@nostrify/nostrify';
 
 import { useAppContext } from '@/hooks/useAppContext';
 import { BAO_POLL_RELAYS } from '@/hooks/usePollVotes';
+import { queryWithReachability } from '@/lib/relayQuery';
 
 const POLL_KIND = 1068;
 const ZAP_POLL_KIND = 6969;
+
+/** Deadline for the primary poll read; the pool resolves empty on timeout. */
+const POLL_READ_TIMEOUT_MS = 10_000;
+
+export interface PollFeedRead {
+  events: NostrEvent[];
+  /** False when no relay answered the primary read before the deadline. */
+  relayReachable: boolean;
+}
 
 function normalizeUrl(url: string): string {
   return url.toLowerCase().replace(/\/+$/, '');
@@ -61,16 +71,20 @@ export function usePollFeed(options: UsePollFeedOptions = {}) {
     (url) => !normalizedRead.has(normalizeUrl(url)),
   );
 
-  return useQuery<NostrEvent[]>({
+  return useQuery<PollFeedRead>({
     queryKey: ['poll-feed', kinds, lookbackDays, limit, includeExpired],
     queryFn: async ({ signal }) => {
       const since = Math.floor(Date.now() / 1000) - 86400 * lookbackDays;
       const relayFilter = { kinds, limit, since };
 
-      const querySignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
-      const defaultResults = await nostr.query([relayFilter], {
-        signal: querySignal,
-      });
+      // Report whether the primary read was answered instead of letting a
+      // timed-out pool resolution masquerade as "no polls exist".
+      const read = await queryWithReachability(
+        (readSignal) => nostr.query([relayFilter], { signal: readSignal }),
+        signal,
+        POLL_READ_TIMEOUT_MS,
+      );
+      const defaultResults = read.data;
 
       let extraResults: NostrEvent[] = [];
       if (extraRelays.length > 0) {
@@ -88,13 +102,15 @@ export function usePollFeed(options: UsePollFeedOptions = {}) {
       for (const ev of defaultResults) all.set(ev.id, ev);
       for (const ev of extraResults) all.set(ev.id, ev);
 
-      return Array.from(all.values())
+      const events = Array.from(all.values())
         .filter((ev) => {
           if (isBaoMarketPoll(ev)) return false;
           if (!includeExpired && !isActivePoll(ev)) return false;
           return true;
         })
         .sort((a, b) => b.created_at - a.created_at);
+
+      return { events, relayReachable: read.relayReachable };
     },
     staleTime: 2 * 60 * 1000,
   });

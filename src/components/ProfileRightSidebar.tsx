@@ -10,10 +10,12 @@ import { isValidBlurhash } from '@/lib/blurhash';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FailedReadState } from '@/components/FailedReadState';
 import { ExternalFavicon } from '@/components/ExternalFavicon';
 import { EmbeddedNote } from '@/components/EmbeddedNote';
 import { EmbeddedNaddr } from '@/components/EmbeddedNaddr';
 import { useToast } from '@/hooks/useToast';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { nip19 } from 'nostr-tools';
 import type { NostrEvent } from '@nostrify/nostrify';
 import type { AddrCoords } from '@/hooks/useEvent';
@@ -602,42 +604,78 @@ function sidebarJustifiedLayout(items: MediaItem[]): { items: MediaItem[]; heigh
   return rows;
 }
 
+/** Deadline for the sidebar media read; the pool resolves empty on timeout. */
+const SIDEBAR_READ_TIMEOUT_MS = 8_000;
+
+interface SidebarMediaRead {
+  events: NostrEvent[];
+  relayReachable: boolean;
+}
+
 export function ProfileRightSidebar({ fields, pubkey, onMediaClick, className }: ProfileRightSidebarProps) {
   const { config } = useAppContext();
   const { nostr } = useNostr();
 
   // Single query: fetch media-native events, then fill remaining slots with kind 1 media if needed.
-  const { data: sidebarEvents, isPending: mediaLoading } = useQuery({
+  const {
+    data: sidebarRead,
+    isPending: mediaLoading,
+    isFetching: mediaFetching,
+    isError: mediaError,
+    refetch: refetchMedia,
+  } = useQuery<SidebarMediaRead>({
     queryKey: ['sidebar-media', pubkey ?? ''],
     queryFn: async ({ signal }) => {
-      const querySignal = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
       const now = Math.floor(Date.now() / 1000);
 
-      const primaryEvents = await nostr.query(
-        [{ kinds: SIDEBAR_MEDIA_KINDS, authors: [pubkey!], limit: SIDEBAR_MEDIA_LIMIT }],
-        { signal: querySignal },
+      const primaryRead = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{ kinds: SIDEBAR_MEDIA_KINDS, authors: [pubkey!], limit: SIDEBAR_MEDIA_LIMIT }],
+            { signal: readSignal },
+          ),
+        signal,
+        SIDEBAR_READ_TIMEOUT_MS,
       );
-      const primary = primaryEvents.filter((e) => e.created_at <= now).sort((a, b) => b.created_at - a.created_at);
+      const primary = primaryRead.data
+        .filter((e) => e.created_at <= now)
+        .sort((a, b) => b.created_at - a.created_at);
 
       // Only fetch kind 1 fallback if there aren't enough media-native events.
-      if (primary.length >= SIDEBAR_MEDIA_LIMIT) return primary;
+      if (primary.length >= SIDEBAR_MEDIA_LIMIT) {
+        return { events: primary, relayReachable: primaryRead.relayReachable };
+      }
 
-      const fallbackEvents = await nostr.query(
-        [{ kinds: [1], authors: [pubkey!], search: 'media:true', limit: SIDEBAR_MEDIA_LIMIT } as { kinds: number[]; authors: string[]; search: string; limit: number }],
-        { signal: querySignal },
+      const fallbackRead = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{ kinds: [1], authors: [pubkey!], search: 'media:true', limit: SIDEBAR_MEDIA_LIMIT } as { kinds: number[]; authors: string[]; search: string; limit: number }],
+            { signal: readSignal },
+          ),
+        signal,
+        SIDEBAR_READ_TIMEOUT_MS,
       );
-      const fallback = fallbackEvents.filter((e) => e.created_at <= now).sort((a, b) => b.created_at - a.created_at);
+      const fallback = fallbackRead.data
+        .filter((e) => e.created_at <= now)
+        .sort((a, b) => b.created_at - a.created_at);
 
-      return [...primary, ...fallback];
+      return {
+        events: [...primary, ...fallback],
+        // An empty claim needs both reads answered; a timed-out read leaves
+        // media unknown even when the other one came back empty.
+        relayReachable: primaryRead.relayReachable && fallbackRead.relayReachable,
+      };
     },
     enabled: !!pubkey,
     staleTime: 30_000,
   });
 
   const media = useMemo(
-    () => extractMedia(sidebarEvents ?? [], config.contentWarningPolicy),
-    [sidebarEvents, config.contentWarningPolicy],
+    () => extractMedia(sidebarRead?.events ?? [], config.contentWarningPolicy),
+    [sidebarRead, config.contentWarningPolicy],
   );
+
+  const mediaUnavailable = media.length === 0 && (mediaError || sidebarRead?.relayReachable === false);
 
   const sidebarRows = useMemo(() => sidebarJustifiedLayout(media), [media]);
 
@@ -667,6 +705,13 @@ export function ProfileRightSidebar({ fields, pubkey, onMediaClick, className }:
               );
             })}
           </div>
+        ) : mediaUnavailable ? (
+          <FailedReadState
+            message="Couldn't reach any relay, so media didn't load."
+            onRetry={() => { void refetchMedia(); }}
+            isRetrying={mediaFetching}
+            className="py-4"
+          />
         ) : media && media.length > 0 ? (
           <div className="flex flex-col gap-0.5">
             {sidebarRows.map((row, rowIdx) => {

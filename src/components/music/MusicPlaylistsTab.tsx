@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useInView } from 'react-intersection-observer';
 import { useMusicFeed } from '@/hooks/useMusicFeed';
+import { FailedReadState } from '@/components/FailedReadState';
 import { MusicPlaylistCard, MusicPlaylistCardSkeleton } from './MusicPlaylistCard';
 import { MusicSortFilterBar, type MusicSort, type MusicScope } from './MusicSortFilterBar';
 import { parseMusicPlaylist } from '@/lib/musicHelpers';
@@ -29,6 +30,8 @@ export function MusicPlaylistsTab() {
     isPending,
     isLoading,
     isError,
+    isFetching,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -57,12 +60,22 @@ export function MusicPlaylistsTab() {
   const allPlaylists = useMemo(() => {
     if (!rawData?.pages) return [];
     const seen = new Set<string>();
-    return rawData.pages.flat().filter((event) => {
+    return rawData.pages.flatMap((page) => page.events).filter((event) => {
       if (seen.has(event.id)) return false;
       seen.add(event.id);
       return parseMusicPlaylist(event) !== null;
     });
   }, [rawData?.pages]);
+
+  const rawPlaylistCount = useMemo(
+    () => rawData?.pages.reduce((count, page) => count + page.events.length, 0) ?? 0,
+    [rawData?.pages],
+  );
+  // Every loaded page timed out with nothing: the read failed, not the catalogue.
+  const unreachable =
+    rawPlaylistCount === 0 &&
+    !!rawData?.pages.length &&
+    rawData.pages.every((page) => page.relayReachable === false);
 
   // Album/playlist type filter
   const filtered = useMemo(() => {
@@ -114,10 +127,13 @@ export function MusicPlaylistsTab() {
       )}
 
       {/* Playlist grid */}
-      {isError ? (
-        <p className="px-4 py-12 text-sm text-muted-foreground text-center">
-          Failed to load playlists. Check your relay connections and try again.
-        </p>
+      {isError || unreachable ? (
+        <FailedReadState
+          message="Couldn't reach any relay, so playlists didn't load."
+          onRetry={() => { void refetch(); }}
+          isRetrying={isFetching}
+          className="py-12"
+        />
       ) : showSkeleton ? (
         <div className="px-4 pt-2">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">

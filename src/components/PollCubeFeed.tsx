@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { NostrEvent } from '@nostrify/nostrify';
 
 import { type CubeThemeMode } from '@/components/HostedPollCube';
+import { FailedReadState } from '@/components/FailedReadState';
 import { PollCubeCard } from '@/components/PollCubeCard';
 import { usePollFeed } from '@/hooks/usePollFeed';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -42,7 +43,8 @@ export function PollCubeFeed({ filter = 'all', searchQuery = '', className, them
     return [POLL_KIND, ZAP_POLL_KIND];
   }, [filter]);
 
-  const { data: polls, isLoading } = usePollFeed({ kinds, limit });
+  const { data, isLoading, isFetching, refetch } = usePollFeed({ kinds, limit });
+  const polls = data?.events;
 
   const filteredPolls = useMemo(() => {
     if (!polls) return [];
@@ -62,6 +64,18 @@ export function PollCubeFeed({ filter = 'all', searchQuery = '', className, them
   }
 
   if (filteredPolls.length === 0) {
+    // A timed-out read resolves empty; don't claim there are no polls when no
+    // relay answered.
+    if ((polls?.length ?? 0) === 0 && data?.relayReachable === false) {
+      return (
+        <FailedReadState
+          message="Couldn't reach any relay, so polls didn't load."
+          onRetry={() => { void refetch(); }}
+          isRetrying={isFetching}
+          className={cn('py-20', className)}
+        />
+      );
+    }
     return (
       <div className={cn('flex items-center justify-center py-20 text-sm text-muted-foreground', className)}>
         No polls found. Check back soon!

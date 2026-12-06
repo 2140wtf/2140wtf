@@ -6,6 +6,7 @@ import { useCuratedMusicArtists } from '@/hooks/useCuratedMusicArtists';
 import { useMusicData, type MusicArtist } from '@/hooks/useMusicData';
 import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
 import { parseMusicTrack } from '@/lib/musicHelpers';
+import { queryWithReachability } from '@/lib/relayQuery';
 
 /**
  * Artists requested from the search relay. `distinct:author` returns at most
@@ -26,17 +27,27 @@ const ROSTER_LIMIT = 500;
 function useRosterArtists(enabled: boolean) {
   const { nostr } = useNostr();
 
-  return useQuery<string[]>({
+  return useQuery<{ pubkeys: string[]; relayReachable: boolean }>({
     queryKey: ['music-roster-artists', ROSTER_LIMIT],
     queryFn: async ({ signal }) => {
-      const events = await nostr.group(APP_SEARCH_RELAYS).query(
-        [{ kinds: [36787], limit: ROSTER_LIMIT, search: 'distinct:author' }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) },
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.group(APP_SEARCH_RELAYS).query(
+            [{ kinds: [36787], limit: ROSTER_LIMIT, search: 'distinct:author' }],
+            { signal: readSignal },
+          ),
+        signal,
+        12_000,
       );
 
       // Same validity gate as the rest of the music UI: a track without an
       // audio URL does not make its author an artist.
-      return events.filter((ev) => parseMusicTrack(ev) !== null).map((ev) => ev.pubkey);
+      return {
+        pubkeys: read.data
+          .filter((ev) => parseMusicTrack(ev) !== null)
+          .map((ev) => ev.pubkey),
+        relayReachable: read.relayReachable,
+      };
     },
     staleTime: 10 * 60 * 1000, // 10 min
     gcTime: 60 * 60 * 1000, // 1 hr
@@ -68,7 +79,7 @@ export function useMusicArtists(enabled = true) {
     };
 
     for (const pubkey of curatedQuery.data ?? []) push(pubkey);
-    for (const pubkey of rosterQuery.data ?? []) push(pubkey);
+    for (const pubkey of rosterQuery.data?.pubkeys ?? []) push(pubkey);
     // Relays without NIP-50 still contribute anyone the roster query missed.
     for (const artist of musicQuery.artists) push(artist.pubkey);
 
@@ -77,7 +88,11 @@ export function useMusicArtists(enabled = true) {
 
   return {
     artists,
-    isLoading: enabled && artists.length === 0 && (curatedQuery.isLoading || musicQuery.isLoading),
-    isError: enabled && artists.length === 0 && curatedQuery.isError && musicQuery.isError,
+    isLoading: enabled && artists.length === 0 && (curatedQuery.isLoading || musicQuery.isLoading || rosterQuery.isLoading),
+    isError: enabled && artists.length === 0 && (curatedQuery.isError || musicQuery.isError || rosterQuery.isError),
+    /** False when the roster read timed out; curated data may still have answered. */
+    relayReachable: rosterQuery.data?.relayReachable ?? true,
+    isFetching: rosterQuery.isFetching,
+    refetch: rosterQuery.refetch,
   };
 }

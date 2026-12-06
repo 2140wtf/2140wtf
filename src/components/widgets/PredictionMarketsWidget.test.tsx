@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     data: [] as BaoMarket[],
     isLoading: false,
     isFetching: false,
+    isError: false,
     refetch: vi.fn(),
     dataUpdatedAt: 0,
   },
@@ -53,6 +54,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.top.data = [];
+  mocks.top.isError = false;
 });
 
 describe('PredictionMarketsWidget truthfulness', () => {
@@ -80,5 +82,33 @@ describe('PredictionMarketsWidget truthfulness', () => {
     expect(screen.queryByText('1 trades')).not.toBeInTheDocument();
     expect(screen.getByText('Volume unavailable')).toBeInTheDocument();
     expect(screen.queryByText('No volume yet')).not.toBeInTheDocument();
+  });
+
+  it('shows a retry state instead of "No markets found" when the read failed', () => {
+    mocks.top.data = [];
+    mocks.top.isError = true;
+    render(
+      <MemoryRouter>
+        <PredictionMarketsWidget />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText("Couldn't load prediction markets right now."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    expect(screen.queryByText(/No markets found right now/)).not.toBeInTheDocument();
+  });
+
+  it('keeps "No markets found" for a successful empty read', () => {
+    mocks.top.data = [];
+    mocks.top.isError = false;
+    render(
+      <MemoryRouter>
+        <PredictionMarketsWidget />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/No markets found right now/)).toBeInTheDocument();
   });
 });
