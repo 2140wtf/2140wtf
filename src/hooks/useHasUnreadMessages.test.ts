@@ -22,7 +22,7 @@ import { useDmInbox } from './useDmInbox';
 describe('useHasUnreadMessages', () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.mocked(useDmInbox).mockReturnValue({ conversations: [], isLoading: false, loadError: null, retry: vi.fn(), addMessage: vi.fn() });
+    vi.mocked(useDmInbox).mockReturnValue({ conversations: [], isLoading: false, loadError: null, relayReachable: true, retry: vi.fn(), addMessage: vi.fn() });
   });
 
   it('returns no unread when there are no conversations', () => {
@@ -41,6 +41,7 @@ describe('useHasUnreadMessages', () => {
       }],
       isLoading: false,
       loadError: null,
+      relayReachable: true,
       retry: vi.fn(),
       addMessage: vi.fn(),
     });
@@ -68,6 +69,7 @@ describe('useHasUnreadMessages', () => {
       }],
       isLoading: false,
       loadError: null,
+      relayReachable: true,
       retry: vi.fn(),
       addMessage: vi.fn(),
     });
@@ -94,6 +96,7 @@ describe('useHasUnreadMessages', () => {
       }],
       isLoading: false,
       loadError: null,
+      relayReachable: true,
       retry: vi.fn(),
       addMessage: vi.fn(),
     });

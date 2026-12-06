@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     conversations: [] as unknown[],
     isLoading: false,
     loadError: null as string | null,
+    relayReachable: true,
     retry: vi.fn(),
     addMessage: vi.fn(),
   },
@@ -72,6 +73,7 @@ describe('MessagesPage honest empty vs failed states', () => {
     mocks.inbox.conversations = [];
     mocks.inbox.isLoading = false;
     mocks.inbox.loadError = null;
+    mocks.inbox.relayReachable = true;
     mocks.inbox.retry.mockReset();
     mocks.inbox.addMessage.mockReset();
     mocks.groups.groups = [];
@@ -97,6 +99,49 @@ describe('MessagesPage honest empty vs failed states', () => {
 
     expect(await screen.findByText('No messages yet.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows an unreachable relay error, not "No messages yet", when no relay answered', async () => {
+    mocks.inbox.relayReachable = false;
+
+    renderPage();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Couldn't reach any relay, so messages didn't load/,
+    );
+    expect(screen.queryByText('No messages yet.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(mocks.inbox.retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('still renders conversations when an unreachable read returned partial data', async () => {
+    mocks.inbox.relayReachable = false;
+    mocks.inbox.conversations = [
+      {
+        id: 'conversation-1',
+        participants: ['b'.repeat(64)],
+        messages: [
+          {
+            id: 'm1',
+            wrapId: 'w1',
+            kind: 14,
+            sender: 'b'.repeat(64),
+            recipients: ['a'.repeat(64)],
+            content: 'hello',
+            tags: [],
+            createdAt: 1,
+          },
+        ],
+        lastMessageAt: 1,
+      },
+    ] satisfies Nip17Conversation[];
+
+    renderPage();
+
+    expect(await screen.findByText('hello')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't reach any relay/)).not.toBeInTheDocument();
   });
 
   it('shows skeletons, not the empty state, while the inbox is loading', async () => {
