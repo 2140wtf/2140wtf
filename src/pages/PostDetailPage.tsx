@@ -81,8 +81,8 @@ import { ThemeContent } from "@/components/ThemeContent";
 import { ThreadedReplyList, FlatThreadedReplyList, type ReplyNode } from "@/components/ThreadedReplyList";
 import { WotCollapsedReplies } from "@/components/WotCollapsedReplies";
 import { useWotReplyTrust } from "@/hooks/useWotReplyTrust";
-import { partitionFlatByTrust, partitionTreeByTrust } from "@/lib/wotReplies";
-import { buildReplyTree } from "@/lib/replyTree";
+import { partitionFlatByTrust } from "@/lib/wotReplies";
+import { buildReplyTree, pruneReplyTreeByTrust } from "@/lib/replyTree";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarShape } from "@/lib/avatarShape";
 import { Button } from "@/components/ui/button";
@@ -1399,19 +1399,10 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     );
   }, [isKind1, isComment, replies, event.id, commentsData, muteItems]);
 
-  // Collapse reply trees whose authors are outside the Web of Trust, unless a
-  // trusted author answered inside them (partitionTreeByTrust keeps those open).
+  // Collapse untrusted reply branches at every depth. A trusted answer keeps
+  // its own node, but spam replying underneath it is still removed.
   const wotReplyPartition = useMemo(
-    () =>
-      partitionTreeByTrust(
-        replyTree,
-        (node) => node.event.pubkey,
-        (node) =>
-          node.hiddenChildren
-            ? [...node.children, ...node.hiddenChildren]
-            : node.children,
-        wotTrust.isTrusted,
-      ),
+    () => pruneReplyTreeByTrust(replyTree, wotTrust.isTrusted),
     [replyTree, wotTrust.isTrusted],
   );
 

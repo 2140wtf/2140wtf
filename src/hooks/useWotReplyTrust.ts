@@ -16,16 +16,14 @@ interface WotReplyTrustOptions {
  * Trust verdicts for reply authors, reusing the account's Web-of-Trust content
  * filter (the same switch and threshold as the feed).
  *
- * Two independent sources decide:
- *  - global NIP-85 rank cards (cheap, broad, but relay-dependent), and
- *  - the viewer's own follow graph, two hops deep (already fetched for ₿AO
- *    chat and auctions, cached for 10 minutes).
+ * An author passes when they are inside the viewer's two-hop follow graph.
+ * Global NIP-85 rank is only the fallback when the local graph is unavailable
+ * (no follows, or the graph fetch failed) — a bought-follower spam account can
+ * score high globally while being nowhere in the viewer's graph.
  *
- * An author passes if either source says yes, so a dead assertions relay can
- * no longer turn the filter off. Returns `isTrusted(pubkey)` where `false`
- * means "collapse this reply" and `undefined` means "no source can decide" —
- * callers fail open. The viewer, the people they follow, and
- * `options.exempt` always pass.
+ * Returns `isTrusted(pubkey)` where `false` means "collapse this reply" and
+ * `undefined` means "no source can decide" — callers fail open. The viewer,
+ * the people they follow, and `options.exempt` always pass.
  */
 export function useWotReplyTrust(
   authors: readonly string[],

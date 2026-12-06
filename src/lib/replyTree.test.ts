@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { NostrEvent } from '@nostrify/nostrify';
 
-import { buildReplyTree, MAX_REPLY_TREE_DEPTH, type ReplyNode } from './replyTree';
+import { buildReplyTree, MAX_REPLY_TREE_DEPTH, pruneReplyTreeByTrust, type ReplyNode } from './replyTree';
 
-function ev(id: string, createdAt = 1): NostrEvent {
+function ev(id: string, pubkey = 'a'.repeat(64), createdAt = 1): NostrEvent {
   return {
     id,
-    pubkey: 'a'.repeat(64),
+    pubkey,
     kind: 1,
     created_at: createdAt,
     content: '',
@@ -65,5 +65,70 @@ describe('buildReplyTree', () => {
       depth += 1;
     }
     expect(depth).toBe(MAX_REPLY_TREE_DEPTH);
+  });
+});
+
+const TRUSTED = 'a'.repeat(64);
+const SPAM = 'b'.repeat(64);
+const trustOnly = (pk: string) => (pk === TRUSTED ? true : false);
+
+function replyNode(id: string, author: string, children: ReplyNode[] = []): ReplyNode {
+  return { event: ev(id, author), children };
+}
+
+describe('pruneReplyTreeByTrust', () => {
+  it('removes an untrusted reply under a trusted one', () => {
+    const spam = replyNode('s', SPAM);
+    const root = replyNode('r', TRUSTED, [spam]);
+
+    const result = pruneReplyTreeByTrust([root], trustOnly);
+
+    expect(result.visible).toHaveLength(1);
+    expect(result.visible[0].children).toEqual([]);
+    expect(result.hidden.map((n) => n.event.id)).toEqual(['s']);
+    expect(result.hiddenCount).toBe(1);
+  });
+
+  it('removes an untrusted branch and all replies under it', () => {
+    const spam = replyNode('s', SPAM, [replyNode('s2', SPAM)]);
+
+    const result = pruneReplyTreeByTrust([spam], trustOnly);
+
+    expect(result.visible).toEqual([]);
+    expect(result.hidden).toEqual([spam]);
+    expect(result.hiddenCount).toBe(2);
+  });
+
+  it('keeps an untrusted parent when a trusted reply is below it', () => {
+    const parent = replyNode('p', SPAM, [replyNode('t', TRUSTED)]);
+
+    const result = pruneReplyTreeByTrust([parent], trustOnly);
+
+    expect(result.visible).toHaveLength(1);
+    expect(result.visible[0].children[0].event.id).toBe('t');
+    expect(result.hidden).toEqual([]);
+    expect(result.hiddenCount).toBe(0);
+  });
+
+  it('prunes untrusted siblings under a trusted root', () => {
+    const root = replyNode('r', TRUSTED, [
+      replyNode('t', TRUSTED),
+      replyNode('s', SPAM),
+    ]);
+
+    const result = pruneReplyTreeByTrust([root], trustOnly);
+
+    expect(result.visible[0].children.map((n) => n.event.id)).toEqual(['t']);
+    expect(result.hidden.map((n) => n.event.id)).toEqual(['s']);
+  });
+
+  it('fails open when verdicts are unavailable', () => {
+    const root = replyNode('r', SPAM, [replyNode('s', SPAM)]);
+
+    const result = pruneReplyTreeByTrust([root], () => undefined);
+
+    expect(result.visible).toHaveLength(1);
+    expect(result.visible[0].children).toHaveLength(1);
+    expect(result.hidden).toEqual([]);
   });
 });
