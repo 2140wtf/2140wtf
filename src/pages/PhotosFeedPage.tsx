@@ -28,6 +28,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useFeed } from "@/hooks/useFeed";
 import { useFeedTab } from "@/hooks/useFeedTab";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
+import { useIsOnline } from "@/hooks/useIsOnline";
 import { useMuteList } from "@/hooks/useMuteList";
 import { usePageRefresh } from "@/hooks/usePageRefresh";
 import { useInfiniteHotFeed } from "@/hooks/useTrending";
@@ -50,6 +51,7 @@ export function PhotosFeedPage() {
   const { user } = useCurrentUser();
   const { muteItems } = useMuteList();
   const [composeOpen, setComposeOpen] = useState(false);
+  const isOnline = useIsOnline();
 
   const [activeTab, setActiveTab] = useFeedTab<FeedTab>("photos", [
     "follows",
@@ -80,8 +82,10 @@ export function PhotosFeedPage() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetching,
     isError,
     isFetchNextPageError,
+    refetch,
   } = activeQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -149,16 +153,28 @@ export function PhotosFeedPage() {
           {showSkeleton ? (
             <MediaCollageSkeleton count={15} />
           ) : photoEvents.length === 0 ? (
-            <FeedEmptyState
-              message={
-                activeTab === "follows"
-                  ? "No photos yet. Follow some photographers to see their photos here."
-                  : "No photos found. Check your relay connections or come back soon."
-              }
-              onSwitchToGlobal={
-                activeTab === "follows" ? () => setActiveTab("global") : undefined
-              }
-            />
+            isError ? (
+              <FeedEmptyState
+                message="Something went wrong loading photos."
+                onRetry={() => refetch()}
+                isRetrying={isFetching}
+                isOffline={!isOnline}
+                onSwitchToGlobal={
+                  activeTab === "follows" ? () => setActiveTab("global") : undefined
+                }
+              />
+            ) : (
+              <FeedEmptyState
+                message={
+                  activeTab === "follows"
+                    ? "No photos yet. Follow some photographers to see their photos here."
+                    : "No photos found. Check your relay connections or come back soon."
+                }
+                onSwitchToGlobal={
+                  activeTab === "follows" ? () => setActiveTab("global") : undefined
+                }
+              />
+            )
           ) : (
             <>
               <MediaCollage

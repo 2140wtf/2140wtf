@@ -43,7 +43,11 @@ async function searchWikipedia(
     { signal, headers: { Accept: 'application/json' } },
   );
 
-  if (!res.ok) return [];
+  if (!res.ok) {
+    // Surface API failures as query errors: the caller must be able to tell a
+    // failed search apart from a genuine "no results" response.
+    throw new Error(`Wikipedia search failed (HTTP ${res.status})`);
+  }
 
   const data = await res.json();
   const pages: Record<string, PageResult> = data?.query?.pages ?? {};

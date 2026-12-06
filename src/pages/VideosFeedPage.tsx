@@ -40,6 +40,7 @@ import { useAuthor } from "@/hooks/useAuthor";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useFeed } from "@/hooks/useFeed";
 import { useFollowList } from "@/hooks/useFollowActions";
+import { useIsOnline } from "@/hooks/useIsOnline";
 import { useMuteList } from "@/hooks/useMuteList";
 import { useMutedAuthorFilter } from "@/hooks/useMutedAuthorFilter";
 import { useOpenPost } from "@/hooks/useOpenPost";
@@ -736,6 +737,7 @@ export function VideosFeedPage() {
   // Follows is opt-in per visit (user ? "follows" : "global" would remember
   // the last tab via useFeedTab's localStorage; we deliberately bypass it).
   const [feedTab, setFeedTab] = useState<FeedTab>("global");
+  const isOnline = useIsOnline();
 
   useSeoMeta({
     title: `Videos | ${config.appName}`,
@@ -766,7 +768,14 @@ export function VideosFeedPage() {
   );
 
   const activeQuery = feedTab === "follows" ? followsQuery : globalQuery;
-  const { data: rawData, isPending, isLoading } = activeQuery;
+  const { data: rawData, isPending, isLoading, isFetching, isError, refetch } =
+    activeQuery;
+
+  // NOTE: `isFetchNextPageError` is intentionally not consumed here. This page
+  // never calls `fetchNextPage` and does not use `useInfiniteScroll`, so a
+  // next-page fetch cannot be triggered (and therefore cannot fail). If
+  // pagination is added later, thread `isFetchNextPageError`/`isError` into
+  // `useInfiniteScroll` (see src/components/Feed.tsx) before wiring a sentinel.
 
   const videoEvents = useMemo(() => {
     if (!rawData?.pages) return [];
@@ -866,16 +875,32 @@ export function VideosFeedPage() {
             </div>
           </div>
         ) : videoEvents.length === 0 ? (
-          <FeedEmptyState
-            message={
-              feedTab === "follows"
-                ? "No videos yet. Follow some creators to see their videos here."
-                : "No videos found. Check your relay connections or come back soon."
-            }
-            onSwitchToGlobal={
-              feedTab === "follows" ? () => setFeedTab("global") : undefined
-            }
-          />
+          isError ? (
+            <FeedEmptyState
+              message={
+                feedTab === "follows"
+                  ? "Something went wrong loading videos from people you follow."
+                  : "Something went wrong loading videos."
+              }
+              onRetry={() => refetch()}
+              isRetrying={isFetching}
+              isOffline={!isOnline}
+              onSwitchToGlobal={
+                feedTab === "follows" ? () => setFeedTab("global") : undefined
+              }
+            />
+          ) : (
+            <FeedEmptyState
+              message={
+                feedTab === "follows"
+                  ? "No videos yet. Follow some creators to see their videos here."
+                  : "No videos found. Check your relay connections or come back soon."
+              }
+              onSwitchToGlobal={
+                feedTab === "follows" ? () => setFeedTab("global") : undefined
+              }
+            />
+          )
         ) : (
           <div className="pt-3 pb-8">
             {/* Normal videos — 2-column grid */}

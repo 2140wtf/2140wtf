@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Radio, Users, Clock } from 'lucide-react';
+import { Radio, Users, Clock, RefreshCw } from 'lucide-react';
 import { sidebarItemIcon } from '@/lib/sidebarItems';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
@@ -10,6 +10,7 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
 import { KindInfoButton } from '@/components/KindInfoButton';
@@ -57,7 +58,7 @@ export function StreamsFeedPage() {
 
   useLayoutOptions({ showFAB: true, fabKind: 30311 });
 
-  const { events, isLoading } = useStreamKind(30311);
+  const { events, isLoading, error, reload } = useStreamKind(30311);
 
   // Sort: live first, then planned, then ended. Within each group, newest first.
   const sorted = useMemo(() => {
@@ -83,6 +84,23 @@ export function StreamsFeedPage() {
             {Array.from({ length: 4 }).map((_, i) => (
               <StreamCardSkeleton key={i} />
             ))}
+          </div>
+        ) : error && sorted.length === 0 ? (
+          <div className="px-4">
+            <Card className="border-dashed">
+              <CardContent className="py-12 px-8 text-center">
+                <div className="max-w-sm mx-auto space-y-3">
+                  <Radio className="size-8 text-muted-foreground/40 mx-auto" />
+                  <p className="text-muted-foreground">
+                    Couldn&rsquo;t load streams. Your relay connections may be unavailable.
+                  </p>
+                  <Button variant="outline" className="rounded-full" onClick={reload}>
+                    <RefreshCw className="size-4" />
+                    Try again
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         ) : sorted.length === 0 ? (
           <div className="px-4">

@@ -71,6 +71,7 @@ import { useBadgeFeed } from "@/hooks/useBadgeFeed";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useFeedTab } from "@/hooks/useFeedTab";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
+import { useIsOnline } from "@/hooks/useIsOnline";
 import { useNostrPublish } from "@/hooks/useNostrPublish";
 import { type PendingBadge, usePendingBadges } from "@/hooks/usePendingBadges";
 import { useProfileBadges } from "@/hooks/useProfileBadges";
@@ -1081,6 +1082,7 @@ function EditBadgeForm({
 
 function FollowsFeedTab({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const { user } = useCurrentUser();
+  const isOnline = useIsOnline();
   const feedQuery = useBadgeFeed("follows");
 
   const {
@@ -1090,8 +1092,10 @@ function FollowsFeedTab({ onRefresh }: { onRefresh: () => Promise<void> }) {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetching,
     isError,
     isFetchNextPageError,
+    refetch,
   } = feedQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -1130,6 +1134,13 @@ function FollowsFeedTab({ onRefresh }: { onRefresh: () => Promise<void> }) {
             </div>
           )}
         </div>
+      ) : isError ? (
+        <FeedEmptyState
+          message="Something went wrong loading badge activity."
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+          isOffline={!isOnline}
+        />
       ) : (
         <FeedEmptyState message={user ? "No badge activity from people you follow yet." : "No badge activity found yet."} />
       )}

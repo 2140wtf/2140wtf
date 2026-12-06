@@ -20,6 +20,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useFeed } from "@/hooks/useFeed";
 import { useFeedTab } from "@/hooks/useFeedTab";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
+import { useIsOnline } from "@/hooks/useIsOnline";
 import { useMuteList } from "@/hooks/useMuteList";
 import { usePageRefresh } from "@/hooks/usePageRefresh";
 import { isUpcoming } from "@/hooks/useCalendarEvents";
@@ -75,6 +76,7 @@ export function EventsFeedPage() {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
   const { muteItems } = useMuteList();
+  const isOnline = useIsOnline();
 
   const [activeTab, setActiveTab] = useFeedTab<FeedTab>("events", ["follows", "global"], "global");
   const [createOpen, setCreateOpen] = useState(false);
@@ -102,8 +104,10 @@ export function EventsFeedPage() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetching,
     isError,
     isFetchNextPageError,
+    refetch,
   } = feedQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -350,6 +354,16 @@ export function EventsFeedPage() {
               </div>
             )}
           </div>
+        ) : isError && feedItems.length === 0 ? (
+          <FeedEmptyState
+            message="Something went wrong loading events."
+            onRetry={() => refetch()}
+            isRetrying={isFetching}
+            isOffline={!isOnline}
+            onSwitchToGlobal={
+              activeTab === "follows" ? () => setActiveTab("global") : undefined
+            }
+          />
         ) : (
           <FeedEmptyState
             message={
