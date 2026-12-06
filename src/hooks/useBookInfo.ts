@@ -27,65 +27,65 @@ const _OpenLibraryBookSchema = z.object({
 export type BookInfo = z.infer<typeof _OpenLibraryBookSchema>;
 
 async function fetchBookInfo(isbn: string, signal?: AbortSignal): Promise<BookInfo | null> {
-  try {
-    const response = await fetch(
-      `https://openlibrary.org/isbn/${isbn}.json`,
-      { signal, headers: { Accept: 'application/json' } },
-    );
-    if (!response.ok) return null;
+  const response = await fetch(
+    `https://openlibrary.org/isbn/${isbn}.json`,
+    { signal, headers: { Accept: 'application/json' } },
+  );
+  // OpenLibrary returns 404 for an ISBN it has no record of — genuinely unknown.
+  if (response.status === 404) return null;
+  // Any other failure must surface as an error: rendering "Unknown Book" after
+  // a network/5xx failure would claim the book does not exist.
+  if (!response.ok) throw new Error(`OpenLibrary lookup failed (${response.status})`);
 
-    const raw = await response.json();
+  const raw = await response.json();
 
-    // OpenLibrary sometimes returns author keys instead of embedded objects.
-    // Fetch author names if needed.
-    let authors: { name: string }[] | undefined;
-    if (raw.authors && Array.isArray(raw.authors)) {
-      const authorEntries = raw.authors as Array<{ key?: string; name?: string }>;
-      const hasKeys = authorEntries.some((a) => a.key && !a.name);
-      if (hasKeys) {
-        const authorNames = await Promise.all(
-          authorEntries.map(async (a) => {
-            if (a.name) return { name: a.name };
-            if (a.key) {
-              try {
-                const res = await fetch(`https://openlibrary.org${a.key}.json`, { signal });
-                if (res.ok) {
-                  const data = await res.json();
-                  return { name: data.name ?? 'Unknown Author' };
-                }
-              } catch { /* ignore */ }
-            }
-            return { name: 'Unknown Author' };
-          }),
-        );
-        authors = authorNames;
-      }
+  // OpenLibrary sometimes returns author keys instead of embedded objects.
+  // Fetch author names if needed.
+  let authors: { name: string }[] | undefined;
+  if (raw.authors && Array.isArray(raw.authors)) {
+    const authorEntries = raw.authors as Array<{ key?: string; name?: string }>;
+    const hasKeys = authorEntries.some((a) => a.key && !a.name);
+    if (hasKeys) {
+      const authorNames = await Promise.all(
+        authorEntries.map(async (a) => {
+          if (a.name) return { name: a.name };
+          if (a.key) {
+            try {
+              const res = await fetch(`https://openlibrary.org${a.key}.json`, { signal });
+              if (res.ok) {
+                const data = await res.json();
+                return { name: data.name ?? 'Unknown Author' };
+              }
+            } catch { /* ignore */ }
+          }
+          return { name: 'Unknown Author' };
+        }),
+      );
+      authors = authorNames;
     }
-
-    // Build cover URLs from cover ID if present
-    let cover: BookInfo['cover'];
-    if (raw.covers && Array.isArray(raw.covers) && raw.covers.length > 0) {
-      const coverId = raw.covers[0];
-      cover = {
-        small: `https://covers.openlibrary.org/b/id/${coverId}-S.jpg`,
-        medium: `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`,
-        large: `https://covers.openlibrary.org/b/id/${coverId}-L.jpg`,
-      };
-    }
-
-    return {
-      title: raw.title ?? 'Unknown Title',
-      authors: authors ?? raw.authors,
-      number_of_pages: raw.number_of_pages,
-      publish_date: raw.publish_date,
-      publishers: raw.publishers,
-      subjects: raw.subjects?.slice(0, 5),
-      cover: cover ?? raw.cover,
-      excerpts: raw.excerpts,
-    };
-  } catch {
-    return null;
   }
+
+  // Build cover URLs from cover ID if present
+  let cover: BookInfo['cover'];
+  if (raw.covers && Array.isArray(raw.covers) && raw.covers.length > 0) {
+    const coverId = raw.covers[0];
+    cover = {
+      small: `https://covers.openlibrary.org/b/id/${coverId}-S.jpg`,
+      medium: `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`,
+      large: `https://covers.openlibrary.org/b/id/${coverId}-L.jpg`,
+    };
+  }
+
+  return {
+    title: raw.title ?? 'Unknown Title',
+    authors: authors ?? raw.authors,
+    number_of_pages: raw.number_of_pages,
+    publish_date: raw.publish_date,
+    publishers: raw.publishers,
+    subjects: raw.subjects?.slice(0, 5),
+    cover: cover ?? raw.cover,
+    excerpts: raw.excerpts,
+  };
 }
 
 /** Hook to fetch book information from OpenLibrary by ISBN. */

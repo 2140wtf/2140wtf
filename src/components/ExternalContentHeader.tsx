@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { BookOpen, Bird, Droplets, ExternalLink, FileText, Globe, MapPin, Package, Play, Stars, User, Users, Wind } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ExternalFavicon } from '@/components/ExternalFavicon';
@@ -253,7 +254,7 @@ function WikipediaArticleHeader({ title, url }: { title: string; url: string }) 
 
 export function BookContentHeader({ isbn }: { isbn: string }) {
   const rawIsbn = isbn.replace('isbn:', '');
-  const { data: book, isLoading } = useBookInfo(rawIsbn);
+  const { data: book, isLoading, isError, isFetching, refetch } = useBookInfo(rawIsbn);
   const displayIsbn = formatIsbn(rawIsbn);
 
   if (isLoading) {
@@ -309,38 +310,54 @@ export function BookContentHeader({ isbn }: { isbn: string }) {
             </div>
 
             <h2 className="text-xl font-bold leading-snug line-clamp-3">
-              {book?.title || 'Unknown Book'}
+              {isError ? 'Book details unavailable' : (book?.title || 'Unknown Book')}
             </h2>
 
-            {authors && (
-              <p className="text-sm text-muted-foreground">
-                by {authors}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
-              {book?.publish_date && (
-                <span>{book.publish_date}</span>
-              )}
-              {publishers && (
-                <span>{publishers}</span>
-              )}
-              {book?.number_of_pages && (
-                <span>{book.number_of_pages} pages</span>
-              )}
-            </div>
-
-            {book?.subjects && book.subjects.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-2">
-                {book.subjects.map((s) => (
-                  <span
-                    key={s.name}
-                    className="text-xs px-2.5 py-0.5 rounded-full bg-secondary text-muted-foreground"
-                  >
-                    {s.name}
-                  </span>
-                ))}
+            {isError ? (
+              <div role="alert" className="space-y-2 text-sm text-muted-foreground">
+                <p>Couldn&apos;t load book details.</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void refetch()}
+                  disabled={isFetching}
+                >
+                  Retry
+                </Button>
               </div>
+            ) : (
+              <>
+                {authors && (
+                  <p className="text-sm text-muted-foreground">
+                    by {authors}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+                  {book?.publish_date && (
+                    <span>{book.publish_date}</span>
+                  )}
+                  {publishers && (
+                    <span>{publishers}</span>
+                  )}
+                  {book?.number_of_pages && (
+                    <span>{book.number_of_pages} pages</span>
+                  )}
+                </div>
+
+                {book?.subjects && book.subjects.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-2">
+                    {book.subjects.map((s) => (
+                      <span
+                        key={s.name}
+                        className="text-xs px-2.5 py-0.5 rounded-full bg-secondary text-muted-foreground"
+                      >
+                        {s.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

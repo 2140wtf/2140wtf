@@ -16,6 +16,8 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { usePublishReview, useUserBookReview } from '@/hooks/useBookReviews';
 import { useToast } from '@/hooks/useToast';
+import { FailedReadState } from '@/components/FailedReadState';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import type { BookReview } from '@/lib/bookstr';
 
@@ -27,7 +29,24 @@ interface BookReviewFormDialogProps {
 /** Dialog wrapper that opens a review form. */
 export function BookReviewFormDialog({ isbn, children }: BookReviewFormDialogProps) {
   const [open, setOpen] = useState(false);
-  const { data: existingReview } = useUserBookReview(isbn);
+  const {
+    data: existingReview,
+    isLoading: existingReviewLoading,
+    isError: existingReviewError,
+    relayReachable: existingReviewReachable,
+    refetch: refetchExistingReview,
+  } = useUserBookReview(isbn);
+
+  // "Write a Review" is only honest when we know the user has no review yet.
+  // Until the read resolves, fails, or times out unreachable, we do not know —
+  // keep the title neutral and never present an empty form as if it were new
+  // (publishing would overwrite the addressable review).
+  const existingReviewUnknown = existingReviewError || existingReviewReachable === false;
+  const title = existingReview
+    ? 'Edit Review'
+    : existingReviewUnknown || existingReviewLoading
+      ? 'Review'
+      : 'Write a Review';
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -36,15 +55,26 @@ export function BookReviewFormDialog({ isbn, children }: BookReviewFormDialogPro
       </DialogTrigger>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>
-            {existingReview ? 'Edit Review' : 'Write a Review'}
-          </DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <BookReviewForm
-          isbn={isbn}
-          existingReview={existingReview?.review}
-          onClose={() => setOpen(false)}
-        />
+        {existingReviewLoading ? (
+          <div className="space-y-3 py-4" aria-busy="true">
+            <Skeleton className="h-8 w-40" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-4 w-32" />
+          </div>
+        ) : existingReviewUnknown ? (
+          <FailedReadState
+            message="Couldn't load your existing review."
+            onRetry={() => void refetchExistingReview()}
+          />
+        ) : (
+          <BookReviewForm
+            isbn={isbn}
+            existingReview={existingReview?.review}
+            onClose={() => setOpen(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
