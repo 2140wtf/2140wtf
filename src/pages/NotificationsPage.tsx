@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useInView } from 'react-intersection-observer';
 import { useSeoMeta } from '@unhead/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Zap, AtSign, MessageCircle, Quote, Loader2, Award, MessageSquare, Users } from 'lucide-react';
+import { Zap, AtSign, MessageCircle, Quote, Loader2, Award, MessageSquare, Users, ShieldOff } from 'lucide-react';
 import { RepostIcon } from '@/components/icons/RepostIcon';
 import { Link, useNavigate } from 'react-router-dom';
 import { PullToRefresh } from '@/components/PullToRefresh';
@@ -16,6 +16,7 @@ import { TabButton } from '@/components/TabButton';
 import { WotCollapsedReplies } from '@/components/WotCollapsedReplies';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useWotReplyTrust } from '@/hooks/useWotReplyTrust';
+import { useWotFilterSetting } from '@/hooks/useWotFilterSetting';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useEvent } from '@/hooks/useEvent';
 import type { NostrEvent } from '@nostrify/nostrify';
@@ -231,6 +232,11 @@ export function NotificationsPage() {
   );
   const wotTrust = useWotReplyTrust(wotAuthors);
   const isTrustedAuthor = wotTrust.isTrusted;
+  const wotFilter = useWotFilterSetting();
+  const wotInactive =
+    !!user &&
+    (!wotFilter.enabled || !wotFilter.replies || wotFilter.threshold <= 0);
+  const wotUnresolved = !!user && !wotInactive && wotTrust.isError;
   const [showWotNotifications, setShowWotNotifications] = useState(false);
   const wotGroups = useMemo(() => {
     const visible: GroupedNotificationItem[] = [];
@@ -275,6 +281,41 @@ export function NotificationsPage() {
         )}
       </SubHeaderBar>
       <div style={{ height: ARC_OVERHANG_PX }} />
+
+      {user && (wotInactive || wotUnresolved) && (
+        <div className="mx-4 mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <ShieldOff className="size-3.5" />
+            {wotInactive ? 'Reply spam is not being filtered' : 'Trust scores unavailable'}
+          </p>
+          <p className="mt-1 text-muted-foreground">
+            {wotInactive
+              ? 'Your content filter is off for replies and notifications, so strangers are shown.'
+              : 'The rank provider is unreachable, so strangers cannot be scored right now.'}
+          </p>
+          {wotInactive ? (
+            <button
+              type="button"
+              onClick={() => {
+                wotFilter.setEnabled(true);
+                wotFilter.setReplies(true);
+                if (wotFilter.threshold <= 0) wotFilter.setThreshold(40);
+              }}
+              className="mt-2 rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground"
+            >
+              Turn on filtering
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void wotTrust.refetch()}
+              className="mt-2 rounded-full border border-border px-3 py-1 text-[11px] font-semibold"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Content */}
       <PullToRefresh onRefresh={handleRefresh}>
