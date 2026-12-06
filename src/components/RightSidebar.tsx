@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { LinkFooter } from '@/components/LinkFooter';
+import { FailedReadState } from '@/components/FailedReadState';
 import { useOpenPost } from '@/hooks/useOpenPost';
 import { X } from 'lucide-react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -42,8 +43,20 @@ export { TrendSparkline };
 export function RightSidebar() {
   const isXl = useIsXl();
 
-  const { data: trendingTagsResult, isLoading: tagsLoading } = useTrendingTags(isXl);
-  const { data: rawHotPosts, isLoading: hotLoading } = useSortedPosts('hot', 5, isXl);
+  const {
+    data: trendingTagsResult,
+    isLoading: tagsLoading,
+    isFetching: tagsFetching,
+    relayReachable: tagsReachable,
+    refetch: refetchTags,
+  } = useTrendingTags(isXl);
+  const {
+    data: rawHotPosts,
+    isLoading: hotLoading,
+    isFetching: hotFetching,
+    relayReachable: hotReachable,
+    refetch: refetchHotPosts,
+  } = useSortedPosts('hot', 5, isXl);
   const { data: latestAccounts, isLoading: accountsLoading } = useLatestAccounts(isXl);
   const { muteItems } = useMuteList();
   const [dismissedAccounts, setDismissedAccounts] = useLocalStorage<string[]>('dismissed-new-accounts', []);
@@ -114,6 +127,13 @@ export function RightSidebar() {
               </Link>
             ))}
           </div>
+        ) : tagsReachable === false ? (
+          <FailedReadState
+            message="Couldn't reach any relay, so trends didn't load."
+            onRetry={() => { void refetchTags(); }}
+            isRetrying={tagsFetching}
+            className="py-4"
+          />
         ) : (
           <p className="text-sm text-muted-foreground">No trends available.</p>
         )}
@@ -145,6 +165,13 @@ export function RightSidebar() {
               <HotPostCard key={event.id} event={event} />
             ))}
           </div>
+        ) : hotReachable === false ? (
+          <FailedReadState
+            message="Couldn't reach any relay, so hot posts didn't load."
+            onRetry={() => { void refetchHotPosts(); }}
+            isRetrying={hotFetching}
+            className="py-4"
+          />
         ) : (
           <p className="text-sm text-muted-foreground">No hot posts right now.</p>
         )}

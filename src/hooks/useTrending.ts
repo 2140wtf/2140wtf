@@ -6,7 +6,7 @@ import { useNip85EventStats, useNip85AddrStats, getNip85Addr } from '@/hooks/use
 import { type ResolvedEmoji } from '@/lib/customEmoji';
 import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
 import { isMastodonBridgeEvent, shouldHideFeedEvent } from '@/lib/feedUtils';
-import { queryWithReachability } from '@/lib/relayQuery';
+import { queryWithReachability, type RelayReadResult } from '@/lib/relayQuery';
 import { useAppContext } from '@/hooks/useAppContext';
 
 export interface TrendingTag {
@@ -21,6 +21,8 @@ export interface TrendingTagsResult {
   tags: TrendingTag[];
   /** created_at of the label event, used to align sparkline day boundaries. */
   labelCreatedAt: number;
+  /** False when the label read timed out before any relay answered. */
+  relayReachable: boolean;
 }
 
 /** Promotional altcoin tags that are not useful trends for this Bitcoin client. */
@@ -62,24 +64,31 @@ export function useTrendingTags(enabled = true) {
   const { config } = useAppContext();
   const statsPubkey = config.nip85StatsPubkey;
 
-  return useQuery<TrendingTagsResult>({
+  const query = useQuery<TrendingTagsResult>({
     queryKey: ['trending-tags', statsPubkey],
     queryFn: async ({ signal }) => {
-      if (!statsPubkey) return { tags: [], labelCreatedAt: 0 };
+      if (!statsPubkey) return { tags: [], labelCreatedAt: 0, relayReachable: true };
 
       const appRelays = nostr.group(APP_SEARCH_RELAYS);
-      const events = await appRelays.query(
-        [{
-          kinds: [1985],
-          authors: [statsPubkey],
-          '#L': ['pub.ditto.trends'],
-          '#l': ['#t'],
-          limit: 1,
-        }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
+      const read = await queryWithReachability(
+        (readSignal) => appRelays.query(
+          [{
+            kinds: [1985],
+            authors: [statsPubkey],
+            '#L': ['pub.ditto.trends'],
+            '#l': ['#t'],
+            limit: 1,
+          }],
+          { signal: readSignal },
+        ),
+        signal,
+        10_000,
       );
+      const events = read.data;
 
-      if (events.length === 0) return { tags: [], labelCreatedAt: 0 };
+      if (events.length === 0) {
+        return { tags: [], labelCreatedAt: 0, relayReachable: read.relayReachable };
+      }
 
       // The label event contains `t` tags for each trending hashtag.
       // Tag format: ['t', hashtag, '', accounts, uses]
@@ -93,11 +102,18 @@ export function useTrendingTags(enabled = true) {
           uses: parseInt(rawUses || '0', 10),
         }))),
         labelCreatedAt: events[0].created_at,
+        relayReachable: read.relayReachable,
       };
     },
     enabled: enabled && !!statsPubkey,
     staleTime: 5 * 60 * 1000,
   });
+
+  return {
+    ...query,
+    /** False when the label read timed out before any relay answered. */
+    relayReachable: query.data?.relayReachable ?? true,
+  };
 }
 
 /**
@@ -162,22 +178,43 @@ export type SortMode = 'hot' | 'rising' | 'controversial';
 export function useSortedPosts(sort: SortMode, limit = 5, enabled = true) {
   const { nostr } = useNostr();
 
-  return useQuery<NostrEvent[]>({
+  const query = useQuery<RelayReadResult<NostrEvent>>({
     queryKey: ['sorted-posts', sort, limit],
     queryFn: async ({ signal }) => {
       const appRelays = nostr.group(APP_SEARCH_RELAYS);
-      const events = await appRelays.query(
-        [{ kinds: [1], search: `sort:${sort} protocol:nostr`, limit }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
+      const read = await queryWithReachability(
+        (readSignal) => appRelays.query(
+          [{ kinds: [1], search: `sort:${sort} protocol:nostr`, limit }],
+          { signal: readSignal },
+        ),
+        signal,
+        10_000,
       );
-      return uniqueTrendEvents(events).filter((event) => !isMastodonBridgeEvent(event) && !shouldHideFeedEvent(event) && !isBlockedTrendEvent(event));
+      return {
+        data: uniqueTrendEvents(read.data).filter((event) => !isMastodonBridgeEvent(event) && !shouldHideFeedEvent(event) && !isBlockedTrendEvent(event)),
+        relayReachable: read.relayReachable,
+      };
     },
     enabled,
     staleTime: 5 * 60 * 1000,
   });
+
+  return {
+    ...query,
+    data: query.data?.data,
+    /** False when the read timed out before any relay answered. */
+    relayReachable: query.data?.relayReachable ?? true,
+  };
 }
 
 const SORTED_PAGE_SIZE = 20;
+
+/** One page of the sorted trends feed, with its reachability flag. */
+export interface SortedFeedPage {
+  events: NostrEvent[];
+  /** False when the page's read timed out before any relay answered. */
+  relayReachable: boolean;
+}
 
 /**
  * Fetches sorted posts with infinite scroll pagination.
@@ -187,7 +224,7 @@ const SORTED_PAGE_SIZE = 20;
 export function useInfiniteSortedPosts(sort: SortMode, enabled = true) {
   const { nostr } = useNostr();
 
-  return useInfiniteQuery<NostrEvent[], Error>({
+  return useInfiniteQuery<SortedFeedPage, Error>({
     queryKey: ['infinite-sorted-posts', sort],
     queryFn: async ({ pageParam, signal }) => {
       const appRelays = nostr.group(APP_SEARCH_RELAYS);
@@ -200,15 +237,22 @@ export function useInfiniteSortedPosts(sort: SortMode, enabled = true) {
         filter.until = pageParam;
       }
 
-      const events = await appRelays.query(
-        [filter as { kinds: number[]; search: string; limit: number; until?: number }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
+      const read = await queryWithReachability(
+        (readSignal) => appRelays.query(
+          [filter as { kinds: number[]; search: string; limit: number; until?: number }],
+          { signal: readSignal },
+        ),
+        signal,
+        10_000,
       );
-      return events.filter((event) => !isMastodonBridgeEvent(event) && !shouldHideFeedEvent(event) && !isBlockedTrendEvent(event));
+      return {
+        events: read.data.filter((event) => !isMastodonBridgeEvent(event) && !shouldHideFeedEvent(event) && !isBlockedTrendEvent(event)),
+        relayReachable: read.relayReachable,
+      };
     },
     getNextPageParam: (lastPage) => {
-      if (lastPage.length === 0) return undefined;
-      const oldest = lastPage[lastPage.length - 1].created_at;
+      if (lastPage.events.length === 0) return undefined;
+      const oldest = lastPage.events[lastPage.events.length - 1].created_at;
       return oldest - 1;
     },
     initialPageParam: undefined as number | undefined,
