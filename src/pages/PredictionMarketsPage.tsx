@@ -339,7 +339,7 @@ export function PredictionMarketsPage(): React.JSX.Element {
     () => visibleMarkets.filter((m) => m.poolModel === 'smj').map((m) => m.marketId),
     [visibleMarkets],
   );
-  const smjOdds = useBaoSmjOdds(smjIds);
+  const smjOdds = useBaoSmjOdds(smjIds, { refetchInterval: 30_000 });
   const marketsWithOdds = useMemo(
     () => mergedMarkets.map((m) => {
       // SMJ markets without a funded parimutuel pool must not show the API's

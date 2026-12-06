@@ -82,6 +82,7 @@ import { ThreadedReplyList, FlatThreadedReplyList, type ReplyNode } from "@/comp
 import { WotCollapsedReplies } from "@/components/WotCollapsedReplies";
 import { useWotReplyTrust } from "@/hooks/useWotReplyTrust";
 import { partitionFlatByTrust, partitionTreeByTrust } from "@/lib/wotReplies";
+import { buildReplyTree } from "@/lib/replyTree";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarShape } from "@/lib/avatarShape";
 import { Button } from "@/components/ui/button";
@@ -1341,47 +1342,18 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
         }
       }
 
-      const buildNode = (ev: NostrEvent): ReplyNode => {
-        const allChildren = childrenMap.get(ev.id) ?? [];
-        if (allChildren.length <= 1) {
-          return {
-            event: ev,
-            children: allChildren.map((c) => buildNode(c)),
-          };
-        }
-        const [first, ...rest] = allChildren;
-        return {
-          event: ev,
-          children: [buildNode(first)],
-          hiddenChildren: rest.map((c) => buildNode(c)),
-        };
-      };
-      return directReplies.map((r) => buildNode(r));
+      return buildReplyTree(directReplies, (id) => childrenMap.get(id) ?? []);
     }
 
     // Kind 1111 or non-kind-1 root: use NIP-22 comment structure
-    const buildNode = (ev: NostrEvent): ReplyNode => {
-      const allChildren = commentsData?.getDirectReplies(ev.id) ?? [];
-      if (allChildren.length <= 1) {
-        return {
-          event: ev,
-          children: allChildren.map((c) => buildNode(c)),
-        };
-      }
-      const [first, ...rest] = allChildren;
-      return {
-        event: ev,
-        children: [buildNode(first)],
-        hiddenChildren: rest.map((c) => buildNode(c)),
-      };
-    };
+    const getCommentChildren = (id: string) => commentsData?.getDirectReplies(id) ?? [];
 
     if (isComment) {
       const directReplies = commentsData?.getDirectReplies(event.id) ?? [];
       const filtered = muteItems.length > 0
         ? directReplies.filter((r) => !isEventMuted(r, muteItems))
         : directReplies;
-      return filtered.map((r) => buildNode(r));
+      return buildReplyTree(filtered, getCommentChildren);
     }
 
     // Non-kind-1 root
@@ -1389,7 +1361,10 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     const filtered = muteItems.length > 0
       ? topLevel.filter((r) => !isEventMuted(r, muteItems))
       : topLevel;
-    return [...filtered].sort((a, b) => a.created_at - b.created_at).map((r) => buildNode(r));
+    return buildReplyTree(
+      [...filtered].sort((a, b) => a.created_at - b.created_at),
+      getCommentChildren,
+    );
   }, [isKind1, isComment, replies, event.id, commentsData, muteItems]);
 
   // Collapse reply trees whose authors are outside the Web of Trust, unless a

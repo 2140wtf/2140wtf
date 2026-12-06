@@ -173,13 +173,13 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
         clearTimeout(timeoutId);
       }
     },
-    staleTime: 2 * 60 * 1000,
+    staleTime: 30 * 1000,
     gcTime: 5 * 60 * 1000,
     refetchOnMount: "always",
-    // While the markets API is unreachable we keep polling so odds and
-    // volume reappear as soon as it recovers, without hammering it once
-    // it is healthy (the interval switches off when data comes back).
-    refetchInterval: (query) => (query.state.data?.apiUnavailable ? 30_000 : false),
+    // Odds and volume move; refresh the visible page like the sidebar widget.
+    // Background tabs stay quiet.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   // Live subscription: keep a persistent REQ open so new/updated markets flow in.
@@ -202,7 +202,6 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
     if (category !== "all") {
       filter["#category"] = [category];
     }
-    const now = Math.floor(Date.now() / 1000);
 
     const pending: NostrEvent[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -211,6 +210,9 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
       flushTimer = null;
       if (pending.length === 0 || controller.signal.aborted) return;
 
+      // Read the clock per flush: a long-lived subscription used to compare
+      // against the mount time and kept ended markets in the active list.
+      const now = Math.floor(Date.now() / 1000);
       const events = pending.splice(0, pending.length);
       const queryKey = getQueryKey(category, status, source);
 

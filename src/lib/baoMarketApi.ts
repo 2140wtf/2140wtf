@@ -228,6 +228,19 @@ export function resetBaoApiCircuit(): void {
 }
 
 /**
+ * Per-request ceiling for the markets API. A stalled socket used to leave the
+ * query pending forever (react-query cannot re-run an in-flight request), so
+ * the widget/page showed one frozen frame. Combined with the caller's signal
+ * so navigation still cancels immediately.
+ */
+const API_REQUEST_TIMEOUT_MS = 15_000;
+
+function withRequestTimeout(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(API_REQUEST_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+/**
  * Fetch a URL from the proxied API first, falling back to the public host
  * when the proxy is missing or returns a non-JSON response (dev server
  * without the proxy configured, etc).
@@ -237,6 +250,7 @@ export async function baoApiFetch(path: string, signal?: AbortSignal): Promise<R
     throw new Error('BAO markets API is temporarily unavailable');
   }
 
+  const requestSignal = withRequestTimeout(signal);
   const proxiedPath = `${baoPrimaryApiBase()}${path}`;
   const publicPath = `${baoPublicApiBase()}${path}`;
   // In deployed builds both resolve to the public host; retrying the identical
@@ -245,10 +259,10 @@ export async function baoApiFetch(path: string, signal?: AbortSignal): Promise<R
 
   let res: Response;
   try {
-    res = await fetch(proxiedPath, { signal });
+    res = await fetch(proxiedPath, { signal: requestSignal });
     const contentType = res.headers.get('content-type') ?? '';
     if (canFallback && (!res.ok || !contentType.includes('application/json'))) {
-      res = await fetch(publicPath, { signal });
+      res = await fetch(publicPath, { signal: requestSignal });
     }
   } catch {
     if (!canFallback) {
@@ -256,7 +270,7 @@ export async function baoApiFetch(path: string, signal?: AbortSignal): Promise<R
       throw new Error('BAO markets API unreachable');
     }
     try {
-      res = await fetch(publicPath, { signal });
+      res = await fetch(publicPath, { signal: requestSignal });
     } catch {
       recordFailure();
       throw new Error('BAO markets API unreachable');
@@ -288,12 +302,13 @@ export async function baoApiFetch(path: string, signal?: AbortSignal): Promise<R
 export async function baoApiFetchAll(path: string, signal?: AbortSignal): Promise<Response[]> {
   if (isCircuitOpen()) return [];
 
+  const requestSignal = withRequestTimeout(signal);
   const primary = `${baoPrimaryApiBase()}${path}`;
   const publicUrl = `${baoPublicApiBase()}${path}`;
 
   const tryFetch = async (url: string): Promise<{ res: Response | null; networkError: boolean }> => {
     try {
-      const res = await fetch(url, { signal });
+      const res = await fetch(url, { signal: requestSignal });
       const contentType = res.headers.get('content-type') ?? '';
       return { res: res.ok && contentType.includes('application/json') ? res : null, networkError: false };
     } catch {

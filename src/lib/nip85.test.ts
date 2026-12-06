@@ -3,9 +3,12 @@ import type { NostrEvent } from '@nostrify/nostrify';
 
 import {
   chunkPubkeys,
+  HOUSE_TRUST_PROVIDER,
   median,
   NIP85_KIND,
   parseRankAssertions,
+  parseTrustProvider,
+  TRUST_PROVIDER_LIST_KIND,
   WOT_CHUNK_SIZE,
 } from '@/lib/nip85';
 
@@ -94,5 +97,55 @@ describe('chunkPubkeys', () => {
 
   it('returns no chunks for an empty list', () => {
     expect(chunkPubkeys([])).toEqual([]);
+  });
+});
+
+describe('parseTrustProvider', () => {
+  const PROVIDER = 'f'.repeat(64);
+
+  function listEvent(tags: string[][], kind = TRUST_PROVIDER_LIST_KIND): NostrEvent {
+    return {
+      id: 'x'.repeat(64),
+      pubkey: 'c'.repeat(64),
+      kind,
+      created_at: 1_700_000_000,
+      content: '',
+      sig: 'y'.repeat(128),
+      tags,
+    };
+  }
+
+  it('reads the rank provider and its relay from a kind 10040', () => {
+    expect(
+      parseTrustProvider(
+        listEvent([
+          ['30382:followers', PROVIDER, 'wss://scores.example'],
+          ['30382:rank', PROVIDER, 'wss://scores.example'],
+        ]),
+      ),
+    ).toEqual({ pubkey: PROVIDER, relay: 'wss://scores.example' });
+  });
+
+  it('ignores provider tags that are not ranks', () => {
+    expect(
+      parseTrustProvider(listEvent([['30382:followers', PROVIDER, 'wss://scores.example']])),
+    ).toBeNull();
+  });
+
+  it('rejects a malformed provider pubkey or relay', () => {
+    expect(parseTrustProvider(listEvent([['30382:rank', 'not-hex', 'wss://scores.example']]))).toBeNull();
+    expect(parseTrustProvider(listEvent([['30382:rank', PROVIDER, 'https://scores.example']]))).toBeNull();
+    expect(parseTrustProvider(listEvent([['30382:rank', PROVIDER]]))).toBeNull();
+  });
+
+  it('returns null for other kinds and empty events', () => {
+    expect(parseTrustProvider(listEvent([['30382:rank', PROVIDER, 'wss://scores.example']], 10002))).toBeNull();
+    expect(parseTrustProvider(null)).toBeNull();
+    expect(parseTrustProvider(undefined)).toBeNull();
+  });
+
+  it('ships a valid house provider', () => {
+    expect(HOUSE_TRUST_PROVIDER.pubkey).toMatch(/^[0-9a-f]{64}$/);
+    expect(HOUSE_TRUST_PROVIDER.relay).toMatch(/^wss:\/\//);
   });
 });

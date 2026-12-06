@@ -1,43 +1,72 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 
 // ============================================================================
-// NIP-85 Trusted Assertions — global Web-of-Trust ranks for the feed filter.
+// NIP-85 Trusted Assertions — Web-of-Trust ranks for the feed filter.
 //
-// Independent assertion providers (the GrapeRank/Brainstorm family — the same
-// scoring lineage Vertex Lab popularized) publish kind-30382 addressable
-// events whose `d` tag is the scored pubkey and whose `rank` tag is an
-// integer 0..100 global trust rank. A dedicated assertions relay aggregates
-// them, so a client can batch-score every author on a feed page with a few
-// plain Nostr queries — no API keys, no credits, works for logged-out
-// guests.
+// GrapeRank/Brainstorm providers publish kind-30382 addressable events whose
+// `d` tag is the scored pubkey and whose `rank` tag is an integer 0..100.
 //
-// Multiple providers assert a rank for the same pubkey (they disagree
-// slightly), so the score exposed here is the MEDIAN across providers,
-// which is robust against a single outlier provider.
+// NIP-85 scores are PERSONALIZED: each observer has a provider pubkey that
+// signs cards from that observer's perspective. The client must therefore
+// query ONE provider — the viewer's own (kind 10040) or the house provider
+// for guests — never median every provider on the relay, which blends
+// unrelated perspectives into a rank nobody assigned.
 //
 // Pubkeys with no assertion have no entry in the returned map; callers
 // treat them as rank 0 ("unknown") when filtering.
 // ============================================================================
 
 /**
- * Primary relay that aggregates NIP-85 trusted assertions from many
- * providers. Brainstorm publishes GrapeRank rank cards here.
+ * Brainstorm's "house" trust provider: the perspective used for logged-out
+ * visitors and for users who have not adopted a NIP-85 provider yet.
  *
- * `wss://nip85.nostr1.com` used to be the aggregator but now answers 410
- * Gone, and `wss://nos.lol` carries almost no 30382 events, so both were
- * removed: a dead relay made every author look like rank 0.
+ * NIP-85 scores are *personalized*: each observer has a provider pubkey that
+ * signs the kind-30382 cards for that observer. Querying every provider and
+ * taking a median invents a rank no one assigned, so the app asks for one
+ * provider's cards instead. `scores.brainstorm.world` is Brainstorm's own
+ * scores relay; `nip85.brainstorm.world` replicates a subset.
  */
-export const NIP85_RELAY = 'wss://nip85.brainstorm.world';
+export const HOUSE_TRUST_PROVIDER: WotTrustProvider = {
+  pubkey: '78ed0837eba0ba244384195ce41d2a21575476a8e99e43f02d6e9729860e29e6',
+  relay: 'wss://scores.brainstorm.world',
+};
 
-/**
- * Relays queried for assertions, most-specific first. Brainstorm is
- * authoritative; Primal replicates many of the same cards and covers us when
- * Brainstorm is unreachable.
- */
-export const NIP85_RELAYS = [NIP85_RELAY, 'wss://relay.primal.net'] as const;
+/** Relays that carry the house provider's cards, most-specific first. */
+export const HOUSE_TRUST_RELAYS = [
+  'wss://scores.brainstorm.world',
+  'wss://nip85.brainstorm.world',
+] as const;
 
 /** NIP-85 Trusted Assertion kind. */
 export const NIP85_KIND = 30382;
+
+/** Kind 10040: the viewer's list of trusted assertion providers. */
+export const TRUST_PROVIDER_LIST_KIND = 10040;
+
+/** A provider of personalized NIP-85 ranks: who signs the cards, and where. */
+export interface WotTrustProvider {
+  pubkey: string;
+  relay: string;
+}
+
+/**
+ * Read the viewer's `30382:rank` provider from their kind 10040.
+ *
+ * NIP-85 tag shape: `["30382:rank", "<provider pubkey>", "<relay url>"]`.
+ * Returns null when the event has no usable rank provider.
+ */
+export function parseTrustProvider(
+  event: Pick<NostrEvent, 'kind' | 'tags'> | null | undefined,
+): WotTrustProvider | null {
+  if (!event || event.kind !== TRUST_PROVIDER_LIST_KIND) return null;
+  for (const [tag, pubkey, relay] of event.tags) {
+    if (tag !== '30382:rank') continue;
+    if (!pubkey || !HEX_64.test(pubkey)) continue;
+    if (!relay || !/^wss:\/\//i.test(relay)) continue;
+    return { pubkey, relay };
+  }
+  return null;
+}
 
 /** Maximum authors scored per feed render — bounds relay filter sizes. */
 export const WOT_MAX_AUTHORS = 500;
