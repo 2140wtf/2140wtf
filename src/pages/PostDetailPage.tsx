@@ -537,6 +537,7 @@ function ProfileBadgesDetailView({ event }: { event: NostrEvent }) {
     data: commentsData,
     isLoading: commentsLoading,
     isError: commentsError,
+    relayReachable: commentsRelayReachable,
     refetch: refetchComments,
   } = useComments(event, 500);
 
@@ -600,7 +601,7 @@ function ProfileBadgesDetailView({ event }: { event: NostrEvent }) {
               )
             )}
           </>
-        ) : commentsError ? (
+        ) : commentsError || commentsRelayReachable === false ? (
           <CommentsReadError noun="replies" onRetry={() => void refetchComments()} />
         ) : (
           <div className="py-12 text-center text-muted-foreground text-sm">
@@ -1303,17 +1304,20 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     data: rawReplies,
     isLoading: kind1RepliesLoading,
     isError: kind1RepliesError,
+    relayReachable: kind1RepliesRelayReachable,
     refetch: refetchKind1Replies,
   } = useReplies(isKind1 ? event.id : undefined);
   const {
     data: commentsData,
     isLoading: commentsLoading,
     isError: commentsError,
+    relayReachable: commentsRelayReachable,
     refetch: refetchComments,
   } = useComments(commentRoot, 500);
 
   const repliesLoading = isKind1 ? kind1RepliesLoading : commentsLoading;
   const repliesError = isKind1 ? kind1RepliesError : commentsError;
+  const repliesRelayReachable = isKind1 ? kind1RepliesRelayReachable : commentsRelayReachable;
   const refetchReplies = isKind1 ? refetchKind1Replies : refetchComments;
 
   const replies = useMemo(() => {
@@ -2516,7 +2520,7 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
               )
             )}
           </>
-        ) : repliesError ? (
+        ) : repliesError || repliesRelayReachable === false ? (
           <CommentsReadError noun="replies" onRetry={() => void refetchReplies()} />
         ) : !parentEventId ? (
           <div className="py-12 text-center text-muted-foreground text-sm">

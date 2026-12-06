@@ -12,6 +12,26 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn<(...args: unknown[]) => Promise<NostrEvent[]>>(),
 }));
 
+// Simulate a pool read that resolves but no relay answered before the
+// deadline. Data still flows through the real helper; only the verdict is
+// overridden.
+const reachability = vi.hoisted(() => ({ relayReachable: true }));
+
+vi.mock('@/lib/relayQuery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/relayQuery')>();
+  return {
+    ...actual,
+    queryWithReachability: async (
+      run: Parameters<typeof actual.queryWithReachability>[0],
+      parentSignal: AbortSignal | undefined,
+      timeoutMs: number,
+    ) => {
+      const result = await actual.queryWithReachability(run, parentSignal, timeoutMs);
+      return { ...result, relayReachable: reachability.relayReachable };
+    },
+  };
+});
+
 vi.mock('@nostrify/react', () => ({
   useNostr: () => ({ nostr: { query: mocks.query } }),
 }));
@@ -82,6 +102,7 @@ function mockReads(handlers: {
 describe('useBookmarks', () => {
   beforeEach(() => {
     mocks.query.mockReset();
+    reachability.relayReachable = true;
   });
 
   it('exposes a failed list read so the page does not claim "no bookmarks"', async () => {
@@ -127,6 +148,49 @@ describe('useBookmarks', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.events).toEqual([]);
     expect(result.current.isError).toBe(false);
+    expect(result.current.relayReachable).toBe(true);
+  });
+
+  it('marks a timed-out bookmark list read as unreachable', async () => {
+    reachability.relayReachable = false;
+    mockReads({ list: async () => [] });
+
+    const { result } = renderHook(() => useBookmarks(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.events).toEqual([]);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.relayReachable).toBe(false);
+  });
+
+  it('marks a timed-out bookmarked-events read as unreachable', async () => {
+    reachability.relayReachable = false;
+    mockReads({
+      list: async () => [BOOKMARK_LIST],
+      events: async () => [],
+    });
+
+    const { result } = renderHook(() => useBookmarks(), { wrapper });
+
+    await waitFor(() => expect(result.current.bookmarkedIds).toEqual(['2'.repeat(64)]));
+    await waitFor(() => expect(result.current.isLoadingEvents).toBe(false));
+    expect(result.current.events).toEqual([]);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.relayReachable).toBe(false);
+  });
+
+  it('keeps partial bookmarked events when the read timed out', async () => {
+    reachability.relayReachable = false;
+    mockReads({
+      list: async () => [BOOKMARK_LIST],
+      events: async () => [BOOKMARKED_EVENT],
+    });
+
+    const { result } = renderHook(() => useBookmarks(), { wrapper });
+
+    await waitFor(() => expect(result.current.events).toHaveLength(1));
+    expect(result.current.relayReachable).toBe(false);
+    expect(result.current.events[0].id).toBe(BOOKMARKED_EVENT.id);
   });
 
   it('clears the error after a successful retry', async () => {

@@ -21,6 +21,7 @@ import {
 } from '@/lib/cashu/nip87';
 import { createMintFetch } from '@/lib/cashu/cashuFetch';
 import { fetchFreshEvent } from '@/lib/fetchFreshEvent';
+import { queryWithReachability } from '@/lib/relayQuery';
 
 export interface MintDiscoveryOptions {
   /** When true, search all relays without filtering by follows. Default false. */
@@ -43,6 +44,9 @@ export interface SmartMintOption {
 }
 
 const DEFAULT_LIMIT = 5000;
+
+/** Deadline for the NIP-87 discovery read; the pool resolves partial/empty on timeout. */
+const DISCOVERY_TIMEOUT_MS = 10_000;
 
 type NostrQuery = (filters: NostrFilter[], opts?: { signal?: AbortSignal }) => Promise<NostrEvent[]>;
 
@@ -90,7 +94,12 @@ export function useMintDiscovery(options: MintDiscoveryOptions = {}) {
     queryKey: ['cashu-mint-discovery', global ? 'global' : 'follows', authors],
     queryFn: async ({ signal }) => {
       const filters = buildDiscoveryFilters(authors, limit);
-      const events = await (nostr.query as NostrQuery)(filters, { signal });
+      const read = await queryWithReachability(
+        (readSignal) => (nostr.query as NostrQuery)(filters, { signal: readSignal }),
+        signal,
+        DISCOVERY_TIMEOUT_MS,
+      );
+      const events = read.data;
 
       const announcements: CashuMintAnnouncement[] = [];
       const recommendations: CashuMintRecommendation[] = [];
@@ -115,7 +124,7 @@ export function useMintDiscovery(options: MintDiscoveryOptions = {}) {
         }
       }
 
-      return { announcements, recommendations };
+      return { announcements, recommendations, relayReachable: read.relayReachable };
     },
     enabled: !authorsLoading,
     staleTime: 2 * 60 * 1000,

@@ -9,6 +9,7 @@ import { isReplyEvent } from '@/lib/nostrEvents';
 import { isEventMuted } from '@/lib/muteHelpers';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { IMAGE_URL_REGEX, VIDEO_URL_REGEX } from '@/lib/mediaUrls';
 import { nip19 } from 'nostr-tools';
 import { isNostrId } from '@/lib/nostrId';
@@ -152,6 +153,9 @@ function filterEvent(
 /** Number of events to fetch per page. */
 const PAGE_SIZE = 40;
 
+/** Deadline for the initial search read; the pool resolves partial/empty on timeout. */
+const INITIAL_READ_TIMEOUT_MS = 10_000;
+
 /**
  * Stream posts using a direct relay connection.
  * Includes extra kinds the user has enabled in feed settings.
@@ -168,6 +172,9 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
   // transient and leave the already-loaded posts in place, so they are not
   // surfaced here (the sentinel simply retries later).
   const [error, setError] = useState<Error | null>(null);
+  // Whether the initial read completed before its deadline. `null` until it
+  // settles; `false` with zero posts means the relays did not answer.
+  const [relayReachable, setRelayReachable] = useState<boolean | null>(null);
   // Bumping this restarts the initial read + live subscription.
   const [reloadToken, setReloadToken] = useState(0);
   const reload = useCallback(() => setReloadToken((t) => t + 1), []);
@@ -394,6 +401,7 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
     setAllEvents([]);
     setIsLoading(true);
     setError(null);
+    setRelayReachable(null);
     setHasNextPage(true);
     isFetchingRef.current = false;
     oldestTimestampRef.current = null;
@@ -408,10 +416,16 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
     // 1. Fetch initial batch with search filters (uses pool, reuses existing connections)
     (async () => {
       try {
-        const events = await nostr.query(
-          [{ ...searchFilter, limit: PAGE_SIZE }],
-          { signal: ac.signal },
+        const read = await queryWithReachability(
+          (readSignal) =>
+            nostr.query(
+              [{ ...searchFilter, limit: PAGE_SIZE }],
+              { signal: readSignal },
+            ),
+          ac.signal,
+          INITIAL_READ_TIMEOUT_MS,
         );
+        const events = read.data;
         for (const event of events) {
           ingestEvent(event, false);
         }
@@ -429,6 +443,9 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
         // is not a reliable signal that we've reached the end.
         if (events.length === 0) {
           setHasNextPage(false);
+        }
+        if (alive) {
+          setRelayReachable(read.relayReachable);
         }
       } catch (err) {
         // Abort means the effect was torn down; anything else is a real read
@@ -546,6 +563,11 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
     posts,
     isLoading,
     error,
+    /**
+     * False when the initial read hit its deadline before any relay answered.
+     * The page shows a retry state only when this is false AND no posts exist.
+     */
+    relayReachable,
     reload,
     newPostCount: filteredNewPostCount,
     flushStreamBuffer,

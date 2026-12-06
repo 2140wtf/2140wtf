@@ -9,6 +9,28 @@ import { RelayPage } from './RelayPage';
 
 const mocks = vi.hoisted(() => ({
   relayQuery: vi.fn<(...args: unknown[]) => Promise<NostrEvent[]>>(),
+  relayReachable: true,
+}));
+
+vi.mock('@/lib/relayQuery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/relayQuery')>();
+  return {
+    ...actual,
+    queryWithReachability: async (
+      run: Parameters<typeof actual.queryWithReachability>[0],
+      parentSignal: AbortSignal | undefined,
+      timeoutMs: number,
+    ) => {
+      const result = await actual.queryWithReachability(run, parentSignal, timeoutMs);
+      return { ...result, relayReachable: mocks.relayReachable };
+    },
+  };
+});
+
+vi.mock('@/components/NoteCard', () => ({
+  NoteCard: ({ event }: { event: { id: string } }) => (
+    <div data-testid="note-card">{event.id}</div>
+  ),
 }));
 
 vi.mock('@nostrify/react', async (importOriginal) => {
@@ -54,6 +76,7 @@ function renderPage() {
 
 beforeEach(() => {
   mocks.relayQuery.mockReset();
+  mocks.relayReachable = true;
 });
 
 describe('RelayPage — failed reads are not reported as empty', () => {
@@ -87,5 +110,36 @@ describe('RelayPage — failed reads are not reported as empty', () => {
 
     expect(await screen.findByText('No events found on this relay.')).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load events from this relay.")).not.toBeInTheDocument();
+  });
+
+  it('shows a retry state instead of "No events found" when the relay times out empty', async () => {
+    mocks.relayReachable = false;
+    mocks.relayQuery.mockResolvedValue([]);
+
+    renderPage();
+
+    expect(await screen.findByText("Couldn't reach this relay.")).toBeInTheDocument();
+    expect(screen.queryByText('No events found on this relay.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(mocks.relayQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps partial events visible when the relay timed out', async () => {
+    mocks.relayReachable = false;
+    mocks.relayQuery.mockResolvedValue([{
+      id: 'a'.repeat(64),
+      pubkey: 'b'.repeat(64),
+      kind: 1,
+      created_at: 1_700_000_000,
+      content: 'partial',
+      tags: [],
+      sig: 'c'.repeat(128),
+    }]);
+
+    renderPage();
+
+    expect(await screen.findByTestId('note-card')).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't reach this relay.")).not.toBeInTheDocument();
   });
 });

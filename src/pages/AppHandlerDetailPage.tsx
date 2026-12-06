@@ -150,12 +150,14 @@ export function AppHandlerFeedTab({ addr }: { addr: string }) {
       });
   }, [data?.pages, muteItems, addr]);
 
+  const relayReachable = data?.pages.some((page) => page.relayReachable);
+
   if (isLoading && feedItems.length === 0) {
     return <FeedSkeleton />;
   }
 
   if (feedItems.length === 0) {
-    if (isError) {
+    if (isError || relayReachable === false) {
       return (
         <FailedReadState
           message="Couldn't load posts from this app."

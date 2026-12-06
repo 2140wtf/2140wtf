@@ -6,6 +6,10 @@ import { usePublishPreferences } from './usePublishPreferences';
 import { useNostrStorage } from './useNostrStorage';
 import { toast } from './useToast';
 import { fetchFreshEvent } from '@/lib/fetchFreshEvent';
+import { queryWithReachability } from '@/lib/relayQuery';
+
+/** Deadline for each bookmark read; the pool resolves partial/empty on timeout. */
+const BOOKMARKS_TIMEOUT_MS = 8_000;
 
 /** Hook to manage the user's NIP-51 bookmark list (kind 10003). */
 export function useBookmarks() {
@@ -20,39 +24,56 @@ export function useBookmarks() {
   // Query the user's bookmark list (kind 10003 — replaceable event)
   const bookmarkListQuery = useQuery({
     queryKey: ['bookmarks', user?.pubkey],
-    queryFn: async () => {
-      if (!user) return null;
-      const events = await nostr.query([{
-        kinds: [10003],
-        authors: [user.pubkey],
-        limit: 1,
-      }]);
-      return events[0] ?? null;
+    queryFn: async ({ signal }) => {
+      if (!user) return { event: null, relayReachable: true };
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{
+              kinds: [10003],
+              authors: [user.pubkey],
+              limit: 1,
+            }],
+            { signal: readSignal },
+          ),
+        signal,
+        BOOKMARKS_TIMEOUT_MS,
+      );
+      return { event: read.data[0] ?? null, relayReachable: read.relayReachable };
     },
     enabled: !!user,
   });
 
   // Extract bookmarked event IDs from e tags
-  const bookmarkedIds: string[] = (bookmarkListQuery.data?.tags ?? [])
+  const bookmarkedIds: string[] = (bookmarkListQuery.data?.event?.tags ?? [])
     .filter(([name]) => name === 'e')
     .map(([, id]) => id);
 
   // Query the actual bookmarked events
   const bookmarkedEventsQuery = useQuery({
     queryKey: ['bookmarked-events', bookmarkedIds],
-    queryFn: async () => {
-      if (bookmarkedIds.length === 0) return [];
-      const events = await nostr.query([{
-        ids: bookmarkedIds,
-        limit: bookmarkedIds.length,
-      }]);
+    queryFn: async ({ signal }) => {
+      if (bookmarkedIds.length === 0) return { events: [], relayReachable: true };
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{
+              ids: bookmarkedIds,
+              limit: bookmarkedIds.length,
+            }],
+            { signal: readSignal },
+          ),
+        signal,
+        BOOKMARKS_TIMEOUT_MS,
+      );
       // Sort to match bookmark order (most recently bookmarked first — last in tags = most recent)
       const idOrder = [...bookmarkedIds].reverse();
-      return events.sort((a, b) => {
+      const events = read.data.sort((a, b) => {
         const aIdx = idOrder.indexOf(a.id);
         const bIdx = idOrder.indexOf(b.id);
         return aIdx - bIdx;
       });
+      return { events, relayReachable: read.relayReachable };
     },
     enabled: bookmarkedIds.length > 0,
   });
@@ -67,6 +88,16 @@ export function useBookmarks() {
    * events are cached, so a failed background refetch keeps the list visible.
    */
   const isError = bookmarkListQuery.isError || bookmarkedEventsQuery.isError;
+
+  /**
+   * Whether the bookmark reads completed before their deadlines. A timed-out
+   * read resolves partial/empty, so `false` with zero events means "relays
+   * unreachable", not "no bookmarks".
+   */
+  const relayReachable = bookmarkListQuery.data
+    ? bookmarkListQuery.data.relayReachable
+      && (bookmarkedIds.length === 0 || (bookmarkedEventsQuery.data?.relayReachable ?? true))
+    : undefined;
 
   /** Re-run both bookmark reads (the events read is a no-op when disabled). */
   async function refetch() {
@@ -130,17 +161,22 @@ export function useBookmarks() {
 
   return {
     /** The bookmark list event itself. */
-    bookmarkList: bookmarkListQuery.data,
+    bookmarkList: bookmarkListQuery.data?.event,
     /** Array of bookmarked event IDs. */
     bookmarkedIds,
     /** The actual bookmarked NostrEvents, ordered most-recently-bookmarked first. */
-    events: bookmarkedEventsQuery.data ?? [],
+    events: bookmarkedEventsQuery.data?.events ?? [],
     /** Whether the bookmark list is loading. */
     isLoading: bookmarkListQuery.isLoading,
     /** Whether the bookmarked events are loading. */
     isLoadingEvents: bookmarkedEventsQuery.isLoading,
     /** True when either bookmark read failed — an empty list may not be real. */
     isError,
+    /**
+     * Whether the bookmark reads completed before their deadlines. False with
+     * zero events means the relays did not answer in time.
+     */
+    relayReachable,
     /** Re-run the bookmark list and events reads. */
     refetch,
     /** Check if a specific event ID is bookmarked. */

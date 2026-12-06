@@ -5,6 +5,10 @@ import { NSchema as n } from '@nostrify/nostrify';
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { useDebounce } from '@/hooks/useDebounce';
+import { queryWithReachability } from '@/lib/relayQuery';
+
+/** Deadline for account search; the pool resolves partial/empty on timeout. */
+const SEARCH_PROFILES_TIMEOUT_MS = 5_000;
 
 export interface SearchProfile {
   pubkey: string;
@@ -85,20 +89,26 @@ export function useSearchProfiles(query: string) {
   // Debounce the query so we don't hammer the relay on every keystroke
   const debouncedQuery = useDebounce(query, 300);
 
-  const relayResults = useQuery<SearchProfile[]>({
+  const relayResults = useQuery<{ profiles: SearchProfile[]; relayReachable: boolean }>({
     queryKey: ['search-profiles', debouncedQuery],
     queryFn: async ({ signal }) => {
-      if (!debouncedQuery.trim()) return [];
+      if (!debouncedQuery.trim()) return { profiles: [], relayReachable: true };
 
       // NIP-50 profile search (uses pool, reuses existing connections).
       // `autocomplete:true` asks relays to match the query as a prefix against
       // short, name-shaped fields (name/display_name/nip05) instead of full-text
       // content — exactly what a typeahead dropdown wants. Relays that don't
       // support the extension simply ignore the token.
-      const events = await nostr.query(
-        [{ kinds: [0], search: `${debouncedQuery.trim()} autocomplete:true sort:top`, limit: 20 }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) },
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{ kinds: [0], search: `${debouncedQuery.trim()} autocomplete:true sort:top`, limit: 20 }],
+            { signal: readSignal },
+          ),
+        signal,
+        SEARCH_PROFILES_TIMEOUT_MS,
       );
+      const events = read.data;
 
       const profiles: SearchProfile[] = [];
 
@@ -120,7 +130,7 @@ export function useSearchProfiles(query: string) {
         }
       }
 
-      return Array.from(seen.values());
+      return { profiles: Array.from(seen.values()), relayReachable: read.relayReachable };
     },
     enabled: debouncedQuery.trim().length >= 1,
     staleTime: 30 * 1000,
@@ -132,7 +142,7 @@ export function useSearchProfiles(query: string) {
   // accounts the app has already loaded still surface. Results are deduped
   // by pubkey and ranked by follow status + match quality.
   const data = useMemo(() => {
-    const relayData = relayResults.data ?? [];
+    const relayData = relayResults.data?.profiles ?? [];
     const query = debouncedQuery.trim().toLowerCase();
 
     const cachedData = query.length >= 1
@@ -168,6 +178,12 @@ export function useSearchProfiles(query: string) {
   return {
     ...relayResults,
     data,
+    /**
+     * Whether the account-search read completed before its deadline. False
+     * with no relay results means no relay answered — the cached author
+     * results (if any) still render.
+     */
+    relayReachable: relayResults.data?.relayReachable,
     followedPubkeys,
   };
 }

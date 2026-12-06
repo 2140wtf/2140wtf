@@ -7,7 +7,15 @@ import { AppHandlerFeedTab } from '@/pages/AppHandlerDetailPage';
 
 const state = vi.hoisted(() => ({
   isError: false,
+  relayReachable: true,
+  items: [] as Array<{ event: { id: string } & Record<string, unknown> }>,
   refetch: vi.fn(),
+}));
+
+vi.mock('@/components/NoteCard', () => ({
+  NoteCard: ({ event }: { event: { id: string } }) => (
+    <div data-testid="note-card">{event.id}</div>
+  ),
 }));
 
 vi.mock('@/hooks/useMuteList', () => ({
@@ -19,7 +27,15 @@ vi.mock('@/hooks/useProfileFeed', async (importOriginal) => {
   return {
     ...actual,
     useTabFeed: () => ({
-      data: undefined,
+      data: {
+        pages: [{
+          relayReachable: state.relayReachable,
+          items: state.items,
+          oldestQueryTimestamp: 0,
+          rawCount: state.items.length,
+          fetchLimit: 15,
+        }],
+      },
       isLoading: false,
       isError: state.isError,
       refetch: state.refetch,
@@ -32,6 +48,8 @@ vi.mock('@/hooks/useProfileFeed', async (importOriginal) => {
 
 beforeEach(() => {
   state.isError = false;
+  state.relayReachable = true;
+  state.items = [];
   state.refetch.mockReset();
 });
 
@@ -62,6 +80,43 @@ describe('PeopleListFeedTab — failed tab reads are not reported as empty', () 
     expect(await screen.findByText('No posts from list members yet.')).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load posts from list members.")).not.toBeInTheDocument();
   });
+
+  it('shows a retry state when the read times out empty', async () => {
+    state.relayReachable = false;
+
+    render(
+      <TestApp>
+        <PeopleListFeedTab pubkeys={['b'.repeat(64)]} tabKey="list-1" />
+      </TestApp>,
+    );
+
+    expect(await screen.findByText("Couldn't load posts from list members.")).toBeInTheDocument();
+    expect(screen.queryByText('No posts from list members yet.')).not.toBeInTheDocument();
+  });
+
+  it('keeps partial items visible when the read timed out', async () => {
+    state.relayReachable = false;
+    state.items = [{
+      event: {
+        id: 'd'.repeat(64),
+        pubkey: 'b'.repeat(64),
+        kind: 1,
+        created_at: 1_700_000_000,
+        content: 'partial',
+        tags: [],
+        sig: 'e'.repeat(128),
+      },
+    }];
+
+    render(
+      <TestApp>
+        <PeopleListFeedTab pubkeys={['b'.repeat(64)]} tabKey="list-1" />
+      </TestApp>,
+    );
+
+    expect(await screen.findByTestId('note-card')).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load posts from list members.")).not.toBeInTheDocument();
+  });
 });
 
 describe('AppHandlerFeedTab — failed tab reads are not reported as empty', () => {
@@ -90,5 +145,18 @@ describe('AppHandlerFeedTab — failed tab reads are not reported as empty', () 
 
     expect(await screen.findByText(/No posts from this app yet/)).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load posts from this app.")).not.toBeInTheDocument();
+  });
+
+  it('shows a retry state when the read times out empty', async () => {
+    state.relayReachable = false;
+
+    render(
+      <TestApp>
+        <AppHandlerFeedTab addr={`31990:${'c'.repeat(64)}:app`} />
+      </TestApp>,
+    );
+
+    expect(await screen.findByText("Couldn't load posts from this app.")).toBeInTheDocument();
+    expect(screen.queryByText(/No posts from this app yet/)).not.toBeInTheDocument();
   });
 });

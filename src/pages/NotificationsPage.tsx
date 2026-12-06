@@ -161,6 +161,7 @@ export function NotificationsPage() {
     isLoading,
     hasFetched,
     isError,
+    relayReachable,
     refetch,
     markAsRead,
     markIdsRead,
@@ -311,6 +312,20 @@ export function NotificationsPage() {
         ) : isError ? (
           <div role="alert" className="py-16 text-center text-muted-foreground">
             <p className="font-medium text-foreground">Could not load notifications.</p>
+            <p className="mt-1 text-sm">Check your connection and try again.</p>
+            <button
+              type="button"
+              onClick={refetch}
+              className="mt-4 rounded-full border border-border px-4 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              Try again
+            </button>
+          </div>
+        ) : relayReachable === false && groupedItems.length === 0 ? (
+          <div role="alert" className="py-16 text-center text-muted-foreground">
+            <p className="font-medium text-foreground">
+              Couldn't reach any relay, so notifications didn't load.
+            </p>
             <p className="mt-1 text-sm">Check your connection and try again.</p>
             <button
               type="button"

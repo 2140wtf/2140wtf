@@ -70,7 +70,7 @@ function EpisodeDetail({ event }: { event: NostrEvent }) {
   const [interactionsTab, setInteractionsTab] = useState<InteractionTab | null>(null);
 
   // Comments (NIP-22)
-  const { data: commentsData, isLoading: commentsLoading, isError: commentsError, refetch: refetchComments } = useComments(event, 500);
+  const { data: commentsData, isLoading: commentsLoading, isError: commentsError, relayReachable: commentsRelayReachable, refetch: refetchComments } = useComments(event, 500);
   const comments = useMemo(() => {
     const top = commentsData?.topLevelComments ?? [];
     if (muteItems.length === 0) return top;
@@ -260,7 +260,7 @@ function EpisodeDetail({ event }: { event: NostrEvent }) {
       )}
 
       {comments.length === 0 && !commentsLoading && (
-        commentsError ? (
+        commentsError || commentsRelayReachable === false ? (
           <CommentsReadError onRetry={() => void refetchComments()} />
         ) : (
           <div className="py-10 text-center text-sm text-muted-foreground">

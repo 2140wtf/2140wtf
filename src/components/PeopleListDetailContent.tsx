@@ -108,6 +108,7 @@ export function PeopleListFeedTab({ pubkeys, tabKey }: { pubkeys: string[]; tabK
   }, [inView, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Flatten pages, dedupe, and apply mute / content-warning / reply filters.
+  const relayReachable = data?.pages.some((page) => page.relayReachable);
   const feedItems = useMemo(() => {
     if (!data?.pages) return [];
     const seen = new Set<string>();
@@ -157,7 +158,7 @@ export function PeopleListFeedTab({ pubkeys, tabKey }: { pubkeys: string[]; tabK
   }
 
   if (feedItems.length === 0) {
-    if (isError) {
+    if (isError || relayReachable === false) {
       return (
         <FailedReadState
           message="Couldn't load posts from list members."

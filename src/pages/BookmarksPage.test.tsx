@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   isLoadingEvents: false,
   bookmarkedIds: [] as string[],
   isError: false,
+  relayReachable: true as boolean | undefined,
   refetch: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ vi.mock('@/hooks/useBookmarks', () => ({
     isLoadingEvents: state.isLoadingEvents,
     bookmarkedIds: state.bookmarkedIds,
     isError: state.isError,
+    relayReachable: state.relayReachable,
     refetch: state.refetch,
   }),
 }));
@@ -48,6 +50,7 @@ beforeEach(() => {
   state.isLoadingEvents = false;
   state.bookmarkedIds = [];
   state.isError = false;
+  state.relayReachable = true;
   state.refetch.mockReset();
 });
 
@@ -73,6 +76,29 @@ describe('BookmarksPage — failed reads are not reported as empty', () => {
 
   it('keeps cached bookmarks visible when a background read failed', async () => {
     state.isError = true;
+    state.bookmarkedIds = ['b'.repeat(64)];
+    state.events = [{ id: 'b'.repeat(64) }];
+
+    renderPage();
+
+    expect(await screen.findByTestId('note-card')).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load your bookmarks.")).not.toBeInTheDocument();
+  });
+
+  it('shows a retry state instead of "No bookmarks yet" when the read times out empty', async () => {
+    state.relayReachable = false;
+
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load your bookmarks.")).toBeInTheDocument();
+    expect(screen.queryByText('No bookmarks yet')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(state.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps cached bookmarks visible when the read timed out', async () => {
+    state.relayReachable = false;
     state.bookmarkedIds = ['b'.repeat(64)];
     state.events = [{ id: 'b'.repeat(64) }];
 

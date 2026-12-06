@@ -18,6 +18,26 @@ const h = vi.hoisted(() => ({
   pubkey: 'a'.repeat(64),
 }));
 
+// Simulate a pool read that resolves but no relay answered before the
+// deadline. Data still flows through the real helper; only the verdict is
+// overridden.
+const reachability = vi.hoisted(() => ({ relayReachable: true }));
+
+vi.mock('@/lib/relayQuery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/relayQuery')>();
+  return {
+    ...actual,
+    queryWithReachability: async (
+      run: Parameters<typeof actual.queryWithReachability>[0],
+      parentSignal: AbortSignal | undefined,
+      timeoutMs: number,
+    ) => {
+      const result = await actual.queryWithReachability(run, parentSignal, timeoutMs);
+      return { ...result, relayReachable: reachability.relayReachable };
+    },
+  };
+});
+
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => false },
 }));
@@ -66,9 +86,7 @@ function reaction(id: string, createdAt = 2000): NostrEvent {
     tags: [['e', 'referenced-note']],
     sig: 'c'.repeat(128),
   };
-}
-
-function createWrapper() {
+}function createWrapper() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -83,6 +101,7 @@ beforeEach(() => {
   h.clearReadIds.mockReset();
   h.setLocalCursor.mockReset();
   vi.mocked(toast).mockReset();
+  reachability.relayReachable = true;
   h.req.mockImplementation(() => (async function* () {})());
 });
 
@@ -95,6 +114,39 @@ describe('useNotifications failure states', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.hasFetched).toBe(true);
     expect(result.current.error?.message).toBe('relay down');
+  });
+
+  it('reports a reachable empty inbox as genuinely empty', async () => {
+    h.query.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useNotifications(), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.hasFetched).toBe(true));
+    expect(result.current.items).toEqual([]);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.relayReachable).toBe(true);
+  });
+
+  it('marks a timed-out empty inbox as unreachable', async () => {
+    reachability.relayReachable = false;
+    h.query.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useNotifications(), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.hasFetched).toBe(true));
+    expect(result.current.items).toEqual([]);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.relayReachable).toBe(false);
+  });
+
+  it('keeps partial notifications when the read timed out', async () => {
+    reachability.relayReachable = false;
+    h.query.mockResolvedValue([reaction('reaction-1')]);
+
+    const { result } = renderHook(() => useNotifications(), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    expect(result.current.relayReachable).toBe(false);
   });
 
   it('surfaces a failed mark-all-as-read sync and can retry it', async () => {

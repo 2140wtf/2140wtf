@@ -8,6 +8,23 @@ import type { NostrEvent } from '@nostrify/nostrify';
 
 const queryFn = vi.fn();
 
+const reachability = vi.hoisted(() => ({ relayReachable: true }));
+
+vi.mock('@/lib/relayQuery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/relayQuery')>();
+  return {
+    ...actual,
+    queryWithReachability: async (
+      run: Parameters<typeof actual.queryWithReachability>[0],
+      parentSignal: AbortSignal | undefined,
+      timeoutMs: number,
+    ) => {
+      const result = await actual.queryWithReachability(run, parentSignal, timeoutMs);
+      return { ...result, relayReachable: reachability.relayReachable };
+    },
+  };
+});
+
 vi.mock('@nostrify/react', () => ({
   useNostr: () => ({ nostr: { query: queryFn } }),
 }));
@@ -50,6 +67,7 @@ function wrapper({ children }: { children: React.ReactNode }) {
 describe('useMintDiscovery', () => {
   beforeEach(() => {
     queryFn.mockReset();
+    reachability.relayReachable = true;
   });
 
   it('filters by follows when global is false', async () => {
@@ -99,6 +117,46 @@ describe('useMintDiscovery', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.announcements).toHaveLength(0);
     expect(result.current.data?.recommendations).toHaveLength(0);
+  });
+
+  it('marks a timed-out empty read as unreachable', async () => {
+    reachability.relayReachable = false;
+    queryFn.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useMintDiscovery(), { wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.announcements).toEqual([]);
+    expect(result.current.data?.relayReachable).toBe(false);
+  });
+
+  it('reports a reachable empty read as genuinely empty', async () => {
+    queryFn.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useMintDiscovery(), { wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.relayReachable).toBe(true);
+  });
+
+  it('keeps partial discovery results when the read timed out', async () => {
+    reachability.relayReachable = false;
+    queryFn.mockResolvedValue([
+      makeEvent({
+        kind: CASHU_MINT_ANNOUNCEMENT_KIND,
+        tags: [
+          ['d', 'mintpubkey'],
+          ['u', 'https://mint.example.com'],
+          ['nuts', '4'],
+        ],
+        content: '',
+      }),
+    ]);
+
+    const { result } = renderHook(() => useMintDiscovery(), { wrapper });
+
+    await waitFor(() => expect(result.current.data?.announcements).toHaveLength(1));
+    expect(result.current.data?.relayReachable).toBe(false);
   });
 });
 

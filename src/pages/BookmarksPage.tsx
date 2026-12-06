@@ -20,7 +20,7 @@ export function BookmarksPage() {
   });
 
   const { user } = useCurrentUser();
-  const { events, isLoading, isLoadingEvents, bookmarkedIds, isError, refetch } = useBookmarks();
+  const { events, isLoading, isLoadingEvents, bookmarkedIds, isError, relayReachable, refetch } = useBookmarks();
 
   const handleRefresh = usePageRefresh(['bookmarks']);
 
@@ -49,7 +49,7 @@ export function BookmarksPage() {
                 <BookmarkSkeleton key={i} />
               ))}
             </div>
-          ) : isError && events.length === 0 ? (
+          ) : (isError || relayReachable === false) && events.length === 0 ? (
             <FailedReadState
               message="Couldn't load your bookmarks."
               onRetry={() => { void refetch(); }}

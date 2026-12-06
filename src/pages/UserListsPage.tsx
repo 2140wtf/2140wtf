@@ -165,7 +165,7 @@ function ListRow({ list, onDelete }: { list: UserList; onDelete: (list: UserList
 export function UserListsPage() {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
-  const { lists, isLoading, isError, refetch, createList, deleteList } = useUserLists();
+  const { lists, isLoading, isError, relayReachable, refetch, createList, deleteList } = useUserLists();
 
   useSeoMeta({
     title: `Lists | Settings | ${config.appName}`,
@@ -294,7 +294,7 @@ export function UserListsPage() {
                   </div>
                 ))}
               </div>
-            ) : isError && lists.length === 0 ? (
+            ) : (isError || relayReachable === false) && lists.length === 0 ? (
               <FailedReadState
                 message="Couldn't load your lists."
                 onRetry={() => { void refetch(); }}
