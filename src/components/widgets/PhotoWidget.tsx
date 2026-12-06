@@ -7,14 +7,24 @@ import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FailedReadState } from '@/components/FailedReadState';
 import { EmojifiedText } from '@/components/CustomEmoji';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { useCuratorFollowList } from '@/hooks/useCuratorFollowList';
 import { getAvatarShape } from '@/lib/avatarShape';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { timeAgo, useNow } from '@/lib/timeAgo';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
+
+/** Deadline for the widget's relay read; the pool resolves empty on timeout. */
+const WIDGET_READ_TIMEOUT_MS = 8_000;
+
+interface PhotoWidgetRead {
+  event: NostrEvent | null;
+  relayReachable: boolean;
+}
 
 /** Parse the first imeta image URL from a kind 20 photo event. Sanitizes the URL at the parse layer. */
 function parseFirstPhoto(tags: string[][]): { url: string; alt?: string } | undefined {
@@ -43,11 +53,19 @@ export function PhotoWidget() {
   const authors = user && followPubkeys?.length ? followPubkeys : curatorFollows;
   const authorsKey = user ? 'follows' : 'curator';
 
-  const { data: event, isLoading } = useQuery<NostrEvent | null>({
+  const { data: read, isLoading, isFetching, refetch } = useQuery<PhotoWidgetRead>({
     queryKey: ['widget-photo', authorsKey],
-    queryFn: async () => {
-      const events = await nostr.query([{ kinds: [20], limit: 1, ...(authors ? { authors } : {}) }]);
-      return events[0] ?? null;
+    queryFn: async ({ signal }) => {
+      const result = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{ kinds: [20], limit: 1, ...(authors ? { authors } : {}) }],
+            { signal: readSignal },
+          ),
+        signal,
+        WIDGET_READ_TIMEOUT_MS,
+      );
+      return { event: result.data[0] ?? null, relayReachable: result.relayReachable };
     },
     staleTime: 5 * 60_000,
     enabled: user ? followPubkeys !== undefined : curatorFollows !== undefined,
@@ -65,11 +83,23 @@ export function PhotoWidget() {
     );
   }
 
-  if (!event) {
+  if (!read?.event) {
+    // A timed-out read resolves null; don't claim there are no photos when no
+    // relay answered.
+    if (read?.relayReachable === false) {
+      return (
+        <FailedReadState
+          message="Couldn't reach any relay, so photos didn't load."
+          onRetry={() => { void refetch(); }}
+          isRetrying={isFetching}
+          className="py-4"
+        />
+      );
+    }
     return <p className="text-sm text-muted-foreground p-1">No photos yet.</p>;
   }
 
-  return <PhotoCard event={event} />;
+  return <PhotoCard event={read.event} />;
 }
 
 function PhotoCard({ event }: { event: NostrEvent }) {

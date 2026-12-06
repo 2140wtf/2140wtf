@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { BotPill } from "@/components/BotPill";
 import { EmojifiedText } from "@/components/chat/CustomEmoji";
+import { FailedReadState } from "@/components/FailedReadState";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { useAuthor } from "@/hooks/useAuthor";
@@ -45,7 +46,14 @@ export function ProfileSearchSelect({
   autoFocus?: boolean;
 }) {
   const [query, setQuery] = useState("");
-  const { data: profiles, isFetching, followedPubkeys } = useSearchProfiles(query);
+  const {
+    data: profiles,
+    isFetching,
+    isError,
+    refetch,
+    followedPubkeys,
+    relayReachable,
+  } = useSearchProfiles(query);
 
   const trimmed = query.trim();
   // A pasted npub/nprofile/hex names the person directly — the NIP-50 search
@@ -83,6 +91,14 @@ export function ProfileSearchSelect({
               isFollowed={followedPubkeys.has(pastedPubkey)}
               isBusy={busyPubkey === pastedPubkey}
               onSelect={onSelect}
+            />
+          ) : results.length === 0 && !isFetching && (isError || relayReachable === false) ? (
+            // A timed-out or rejected search read is not "no one found".
+            <FailedReadState
+              message="Couldn't reach any relay, so the search didn't run."
+              onRetry={() => { void refetch(); }}
+              isRetrying={isFetching}
+              className="py-4"
             />
           ) : results.length === 0 ? (
             <div className="px-3 py-6 text-center text-xs text-muted-foreground">

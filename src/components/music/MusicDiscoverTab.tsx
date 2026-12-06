@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { parseMusicTrack } from '@/lib/musicHelpers';
 import { getExtraKindDef } from '@/lib/extraKinds';
 import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { useCuratedMusicArtists } from '@/hooks/useCuratedMusicArtists';
 import { useFeaturedMusicTracks } from '@/hooks/useFeaturedMusicTracks';
 import { useMusicCuratorFollows } from '@/hooks/useMusicCuratorFollows';
@@ -23,8 +24,18 @@ import { MusicTrackCard, MusicTrackCardSkeleton } from './MusicTrackCard';
 import { MusicTrackRow, MusicTrackRowSkeleton } from './MusicTrackRow';
 import { MusicPlaylistCard, MusicPlaylistCardSkeleton } from './MusicPlaylistCard';
 import { MusicTrackComposeDialog } from './MusicTrackComposeDialog';
+import { FailedReadState } from '@/components/FailedReadState';
 
 const musicDef = getExtraKindDef('music')!;
+
+/** Deadline for the discover "New Tracks" read; the pool resolves empty on timeout. */
+const DISCOVER_READ_TIMEOUT_MS = 10_000;
+
+interface NewTracksRead {
+  events: NostrEvent[];
+  /** False when any attempted read timed out, so an empty result is not a real empty. */
+  relayReachable: boolean;
+}
 
 interface MusicDiscoverTabProps {
   /** Switch to the Tracks tab. */
@@ -86,10 +97,17 @@ export function MusicDiscoverTab({ onSwitchToTracks, onSwitchToPlaylists, onSwit
   } = useMusicData({ authors: curatedPubkeys });
 
   // New Tracks: sorted query for hot/top via 2140.wtf relay, or chronological for new
-  const { data: sortedNewTracks, isLoading: isSortedLoading, isError: isSortedError } = useQuery<NostrEvent[]>({
+  const {
+    data: sortedNewTracks,
+    isLoading: isSortedLoading,
+    isError: isSortedError,
+    isFetching: isSortedFetching,
+    refetch: refetchSorted,
+  } = useQuery<NewTracksRead>({
     queryKey: ['discover-new-tracks', newTracksSort, newTracksScope, newTracksAuthors?.slice().sort().join(',') ?? '', selectedGenre ?? ''],
     queryFn: async ({ signal }) => {
-      const timeout = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+      const deadline = Date.now() + DISCOVER_READ_TIMEOUT_MS;
+      let allReachable = true;
       const authors = newTracksAuthors ?? [];
 
       const run = async (withSearch: boolean, restrictAuthors: boolean): Promise<NostrEvent[]> => {
@@ -98,10 +116,17 @@ export function MusicDiscoverTab({ onSwitchToTracks, onSwitchToPlaylists, onSwit
         if (restrictAuthors && authors.length > 0) filter.authors = authors;
         if (withSearch) filter.search = `sort:${newTracksSort}`;
         const target = withSearch ? nostr.group(APP_SEARCH_RELAYS) : nostr;
-        return target.query(
-          [filter as { kinds: number[]; authors?: string[]; search?: string; limit: number; '#t'?: string[] }],
-          { signal: timeout },
+        const read = await queryWithReachability(
+          (readSignal) =>
+            target.query(
+              [filter as { kinds: number[]; authors?: string[]; search?: string; limit: number; '#t'?: string[] }],
+              { signal: readSignal },
+            ),
+          signal,
+          Math.max(1_000, deadline - Date.now()),
         );
+        allReachable = allReachable && read.relayReachable;
+        return read.data;
       };
 
       const valid = (events: NostrEvent[]) => events.filter((ev) => parseMusicTrack(ev) !== null).slice(0, 8);
@@ -112,14 +137,15 @@ export function MusicDiscoverTab({ onSwitchToTracks, onSwitchToPlaylists, onSwit
       let result = valid(await run(withSearch, true));
       if (result.length === 0) result = valid(await run(withSearch, false)); // drop the author gate
       if (result.length === 0) result = valid(await run(false, false));      // chronological, global
-      return result;
+      return { events: result, relayReachable: allReachable };
     },
     staleTime: 5 * 60 * 1000,
     placeholderData: (prev) => prev,
   });
 
-  const newTracks = sortedNewTracks ?? [];
+  const newTracks = sortedNewTracks?.events ?? [];
   const isNewTracksLoading = isSortedLoading && !sortedNewTracks;
+  const newTracksUnavailable = newTracks.length === 0 && sortedNewTracks?.relayReachable === false;
 
   // Curator's follow list (Heather's kind 3) — used to filter playlists
   const { data: curatorFollows } = useMusicCuratorFollows();
@@ -246,10 +272,13 @@ export function MusicDiscoverTab({ onSwitchToTracks, onSwitchToPlaylists, onSwit
           onSelect={setSelectedGenre}
         />
       )}
-      {isSortedError ? (
-        <p className="px-4 py-6 text-sm text-muted-foreground text-center">
-          Failed to load tracks. Check your relay connections and try again.
-        </p>
+      {isSortedError || newTracksUnavailable ? (
+        <FailedReadState
+          message="Couldn't reach any relay, so new tracks didn't load."
+          onRetry={() => { void refetchSorted(); }}
+          isRetrying={isSortedFetching}
+          className="py-6"
+        />
       ) : isNewTracksLoading ? (
         <div>
           {Array.from({ length: 5 }).map((_, i) => (

@@ -70,7 +70,10 @@ export function PlayMusicModal({
     enabled: open && tab === 'nostr',
   });
 
-  const nostrEvents = useMemo(() => nostrFeed?.pages.flat() ?? [], [nostrFeed]);
+  const nostrEvents = useMemo(
+    () => nostrFeed?.pages.flatMap((page) => page.events) ?? [],
+    [nostrFeed],
+  );
   
   // Cleanup audio on unmount
   useEffect(() => {

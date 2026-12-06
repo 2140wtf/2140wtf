@@ -1,5 +1,6 @@
 import { useMusicArtists } from '@/hooks/useMusicArtists';
 import { ProfileCard, ProfileCardSkeleton } from '@/components/discovery/ProfileCard';
+import { FailedReadState } from '@/components/FailedReadState';
 
 /**
  * The "Artists" tab — grid of artist profile cards.
@@ -13,7 +14,7 @@ import { ProfileCard, ProfileCardSkeleton } from '@/components/discovery/Profile
  * - Loaded: Grid of profile cards with track counts
  */
 export function MusicArtistsTab() {
-  const { artists, isLoading, isError } = useMusicArtists();
+  const { artists, isLoading, isError, relayReachable, isFetching, refetch } = useMusicArtists();
 
   if (isLoading) {
     return (
@@ -25,11 +26,14 @@ export function MusicArtistsTab() {
     );
   }
 
-  if (isError) {
+  if (isError || (artists.length === 0 && relayReachable === false)) {
     return (
-      <p className="px-4 py-12 text-sm text-muted-foreground text-center">
-        Failed to load artists. Check your relay connections and try again.
-      </p>
+      <FailedReadState
+        message="Couldn't reach any relay, so music artists didn't load."
+        onRetry={() => { void refetch(); }}
+        isRetrying={isFetching}
+        className="py-12"
+      />
     );
   }
 

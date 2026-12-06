@@ -8,6 +8,7 @@ import { useMuteList } from '@/hooks/useMuteList';
 import { parseMusicTrack } from '@/lib/musicHelpers';
 import { isEventMuted } from '@/lib/muteHelpers';
 import { TagChips } from '@/components/discovery/TagChips';
+import { FailedReadState } from '@/components/FailedReadState';
 import { MusicSortFilterBar, type MusicSort, type MusicScope } from './MusicSortFilterBar';
 import { MusicTrackRow, MusicTrackRowSkeleton } from './MusicTrackRow';
 
@@ -36,6 +37,8 @@ export function MusicTracksTab() {
     isPending,
     isLoading,
     isError,
+    isFetching,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -66,7 +69,7 @@ export function MusicTracksTab() {
     const seen = new Set<string>();
 
     return rawData.pages
-      .flat()
+      .flatMap((page) => page.events)
       .filter((event: NostrEvent) => {
         if (seen.has(event.id)) return false;
         seen.add(event.id);
@@ -76,6 +79,16 @@ export function MusicTracksTab() {
         return true;
       });
   }, [rawData?.pages, muteItems]);
+
+  const rawTrackCount = useMemo(
+    () => rawData?.pages.reduce((count, page) => count + page.events.length, 0) ?? 0,
+    [rawData?.pages],
+  );
+  // Every loaded page timed out with nothing: the feed may exist, the read did not.
+  const unreachable =
+    rawTrackCount === 0 &&
+    !!rawData?.pages.length &&
+    rawData.pages.every((page) => page.relayReachable === false);
 
   const showSkeleton = isPending || (isLoading && !rawData);
 
@@ -99,10 +112,13 @@ export function MusicTracksTab() {
       )}
 
       {/* Track list */}
-      {isError ? (
-        <p className="px-4 py-12 text-sm text-muted-foreground text-center">
-          Failed to load tracks. Check your relay connections and try again.
-        </p>
+      {isError || unreachable ? (
+        <FailedReadState
+          message="Couldn't reach any relay, so music tracks didn't load."
+          onRetry={() => { void refetch(); }}
+          isRetrying={isFetching}
+          className="py-12"
+        />
       ) : showSkeleton ? (
         <div>
           {Array.from({ length: 10 }).map((_, i) => (

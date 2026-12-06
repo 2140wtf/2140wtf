@@ -25,6 +25,7 @@ import { usePublishPreferences } from '@/hooks/usePublishPreferences';
 import { toast } from '@/hooks/useToast';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FailedReadState } from '@/components/FailedReadState';
 import { cn } from '@/lib/utils';
 
 import type { PetsCompanion } from '@/pets/core/lib/pets';
@@ -64,7 +65,15 @@ function getSelectedPetsKey(pubkey: string): string {
 /** Mini Pets widget with live stats and quick actions. */
 export function PetsWidget() {
   const { user } = useCurrentUser();
-  const { companions, isLoading, updateCompanionEvent } = usePetssCollection();
+  const {
+    companions,
+    isLoading,
+    isFetching,
+    remoteResolved,
+    remoteError,
+    retryRemote,
+    updateCompanionEvent,
+  } = usePetssCollection();
   const { profile, updateProfileEvent, invalidate: invalidateProfile } = useNostrPetProfile();
   const { ensureCanonicalPetsBeforeAction } = usePetsMigration();
   const { mutateAsync: publishEvent } = useNostrPublish();
@@ -226,7 +235,9 @@ export function PetsWidget() {
     );
   }
 
-  if (isLoading) {
+  // The relay lookup is detached from the local-store query: an empty
+  // companion list only becomes "you have no pet" after it has settled.
+  if (isLoading || !remoteResolved) {
     return (
       <div className="flex flex-col items-center gap-3 py-4">
         <Skeleton className="size-24 rounded-full" />
@@ -240,6 +251,17 @@ export function PetsWidget() {
   }
 
   if (!companion) {
+    // A failed relay read is not "you have no pet"; don't prompt adoption.
+    if (remoteError) {
+      return (
+        <FailedReadState
+          message="Couldn't reach any relay, so your pet didn't load."
+          onRetry={() => { void retryRemote(); }}
+          isRetrying={isFetching}
+          className="py-4"
+        />
+      );
+    }
     return (
       <Link to="/pets" className="flex flex-col items-center gap-2 py-4 hover:bg-secondary/40 rounded-lg transition-colors">
         <div className="size-16 rounded-2xl bg-primary/10 flex items-center justify-center">

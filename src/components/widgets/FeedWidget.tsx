@@ -12,12 +12,22 @@ import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FailedReadState } from '@/components/FailedReadState';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { useCuratorFollowList } from '@/hooks/useCuratorFollowList';
 import { getAvatarShape } from '@/lib/avatarShape';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { timeAgo, useNow } from '@/lib/timeAgo';
+
+/** Deadline for the widget's relay read; the pool resolves empty on timeout. */
+const WIDGET_READ_TIMEOUT_MS = 8_000;
+
+interface WidgetFeedRead {
+  events: NostrEvent[];
+  relayReachable: boolean;
+}
 
 interface FeedWidgetProps {
   /** Event kind(s) to fetch. */
@@ -46,16 +56,26 @@ export function FeedWidget({ kinds, feedPath, feedLabel, limit = 5, emptyMessage
   const authors = user && followPubkeys?.length ? followPubkeys : curatorFollows;
   const authorsKey = user ? 'follows' : 'curator';
 
-  const { data: events, isLoading } = useQuery({
+  const { data: read, isLoading, isFetching, refetch } = useQuery<WidgetFeedRead>({
     queryKey: ['widget-feed', kindsKey, authorsKey, limit],
-    queryFn: async () => {
-      return nostr.query([{ kinds, limit, ...(authors ? { authors } : {}) }]);
+    queryFn: async ({ signal }) => {
+      const result = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{ kinds, limit, ...(authors ? { authors } : {}) }],
+            { signal: readSignal },
+          ),
+        signal,
+        WIDGET_READ_TIMEOUT_MS,
+      );
+      return { events: result.data, relayReachable: result.relayReachable };
     },
     staleTime: 5 * 60_000,
     // Don't run until the appropriate follow list is resolved
     enabled: user ? followPubkeys !== undefined : curatorFollows !== undefined,
   });
 
+  const events = read?.events;
   const filtered = useMemo(() => (events ?? []).slice(0, limit), [events, limit]);
 
   if (isLoading) {
@@ -75,6 +95,18 @@ export function FeedWidget({ kinds, feedPath, feedLabel, limit = 5, emptyMessage
   }
 
   if (filtered.length === 0) {
+    // A timed-out read resolves empty; don't claim the feed is empty when no
+    // relay answered.
+    if (read?.relayReachable === false) {
+      return (
+        <FailedReadState
+          message="Couldn't reach any relay, so this feed didn't load."
+          onRetry={() => { void refetch(); }}
+          isRetrying={isFetching}
+          className="py-4"
+        />
+      );
+    }
     return <p className="text-sm text-muted-foreground p-1">{emptyMessage}</p>;
   }
 

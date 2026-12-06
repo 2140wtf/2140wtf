@@ -1,13 +1,23 @@
 import { useNostr } from '@nostrify/react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import type { NostrFilter } from '@nostrify/nostrify';
+import type { NostrFilter, NostrEvent } from '@nostrify/nostrify';
 import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { useMutedAuthorFilter } from '@/hooks/useMutedAuthorFilter';
+import { queryWithReachability } from '@/lib/relayQuery';
 import type { MusicSort, MusicScope } from '@/components/music/MusicSortFilterBar';
 
 const PAGE_SIZE = 20;
+
+/** Deadline for one music-feed page; the pool resolves empty on timeout. */
+const MUSIC_PAGE_TIMEOUT_MS = 10_000;
+
+export interface MusicFeedPage {
+  events: NostrEvent[];
+  /** False when neither the sorted read nor its chronological fallback answered. */
+  relayReachable: boolean;
+}
 
 interface UseMusicFeedOptions {
   /** The event kind to query. */
@@ -88,22 +98,36 @@ export function useMusicFeed({ kind, sort, scope, genre, enabled = true }: UseMu
 
       // Hot/top need the 2140.wtf relay for NIP-50; new uses default pool
       const target = sort === 'new' ? nostr : nostr.group(APP_SEARCH_RELAYS);
-      const timeout = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
 
-      const events = await target.query([filter], { signal: timeout });
+      const read = await queryWithReachability(
+        (readSignal) => target.query([filter], { signal: readSignal }),
+        signal,
+        MUSIC_PAGE_TIMEOUT_MS,
+      );
 
       // Fallback: if hot/top returned nothing (relay may lack engagement data
       // for these kinds), retry chronologically from the default pool.
-      if (events.length === 0 && sort !== 'new') {
+      if (read.data.length === 0 && sort !== 'new') {
         const { search: _, ...fallbackFilter } = filter;
-        return nostr.query([fallbackFilter as NostrFilter], { signal: timeout });
+        const fallback = await queryWithReachability(
+          (readSignal) => nostr.query([fallbackFilter as NostrFilter], { signal: readSignal }),
+          signal,
+          MUSIC_PAGE_TIMEOUT_MS,
+        );
+        return {
+          events: fallback.data,
+          // Both reads must have answered for an empty fallback to be a real
+          // empty: the sorted read found nothing and the chronological one
+          // timed out still leaves the catalogue unknown.
+          relayReachable: read.relayReachable && fallback.relayReachable,
+        };
       }
 
-      return events;
+      return { events: read.data, relayReachable: read.relayReachable };
     },
     getNextPageParam: (lastPage) => {
-      if (lastPage.length < PAGE_SIZE) return undefined;
-      return lastPage[lastPage.length - 1].created_at - 1;
+      if (lastPage.events.length < PAGE_SIZE) return undefined;
+      return lastPage.events[lastPage.events.length - 1].created_at - 1;
     },
     initialPageParam: undefined as number | undefined,
     enabled: enabled && !!isFollowsReady,
