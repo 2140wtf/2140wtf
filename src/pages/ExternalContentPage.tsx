@@ -32,6 +32,7 @@ import { formatNumber } from '@/lib/formatNumber';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useWeather, getPrecipitation } from '@/hooks/useWeather';
 import { CommentsReadError } from '@/components/CommentsReadError';
+import { FailedReadState } from '@/components/FailedReadState';
 import { useComments } from '@/hooks/useComments';
 import { useBookReviews } from '@/hooks/useBookReviews';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -454,10 +455,22 @@ interface BookContentTabsProps {
 
 type BookTab = 'comments' | 'reviews';
 
-function BookContentTabs({ isbn, commentRoot, orderedReplies, commentsLoading, commentsError, onRetry, focusedEventId }: BookContentTabsProps) {
+/** Reviews/Comments tabs for ISBN pages. Exported for read-state tests. */
+export function BookContentTabs({ isbn, commentRoot, orderedReplies, commentsLoading, commentsError, onRetry, focusedEventId }: BookContentTabsProps) {
   const { user } = useCurrentUser();
-  const { data: reviews = [], isLoading: reviewsLoading } = useBookReviews(isbn);
+  const {
+    data: reviews = [],
+    isLoading: reviewsLoading,
+    isFetching: reviewsFetching,
+    isError: reviewsError,
+    relayReachable: reviewsRelayReachable,
+    refetch: refetchReviews,
+  } = useBookReviews(isbn);
   const [activeTab, setActiveTab] = useState<BookTab>('comments');
+
+  // A thrown read or a read that never reached a relay must not be presented
+  // as "No reviews yet": the reviews may exist, the fetch failed.
+  const reviewsReadFailed = reviewsError || reviewsRelayReachable === false;
 
   const commentCount = orderedReplies.length;
   const reviewCount = reviews.length;
@@ -510,6 +523,12 @@ function BookContentTabs({ isbn, commentRoot, orderedReplies, commentsLoading, c
                 <BookReviewCard key={event.id} event={event} review={review} />
               ))}
             </div>
+          ) : reviewsReadFailed ? (
+            <FailedReadState
+              message="Couldn't load reviews."
+              onRetry={() => void refetchReviews()}
+              isRetrying={reviewsFetching}
+            />
           ) : (
             <div className="py-12 text-center text-muted-foreground text-sm">
               <Star className="size-12 mx-auto mb-4 opacity-30" />

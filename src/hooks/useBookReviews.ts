@@ -3,6 +3,7 @@ import { useNostr } from '@nostrify/react';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePublishPreferences } from '@/hooks/usePublishPreferences';
+import { queryWithReachability } from '@/lib/relayQuery';
 import type { NostrEvent } from '@nostrify/nostrify';
 import {
   BOOKSTR_KINDS,
@@ -11,22 +12,39 @@ import {
   type BookReview,
 } from '@/lib/bookstr';
 
-/** Fetch all reviews for a book by ISBN. */
+/** One parsed review event. */
+export type BookReviewItem = { event: NostrEvent; review: BookReview };
+
+/** Deadline for the reviews read; the pool resolves partial/empty on timeout. */
+const REVIEWS_TIMEOUT_MS = 5_000;
+
+/**
+ * Fetch all reviews for a book by ISBN.
+ *
+ * Uses `queryWithReachability` so a relay timeout/throw is not mistaken for
+ * "no reviews yet": `isError` reports a thrown read and `relayReachable` false
+ * means no relay answered within the deadline (the data may be partial).
+ */
 export function useBookReviews(isbn: string) {
   const { nostr } = useNostr();
 
-  return useQuery({
+  const query = useQuery<{ reviews: BookReviewItem[]; relayReachable: boolean }>({
     queryKey: ['book-reviews', isbn],
     queryFn: async ({ signal }) => {
-      const events = await nostr.query([{
-        kinds: [BOOKSTR_KINDS.BOOK_REVIEW],
-        '#d': [`isbn:${isbn}`],
-        limit: 100,
-      }], { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query([{
+            kinds: [BOOKSTR_KINDS.BOOK_REVIEW],
+            '#d': [`isbn:${isbn}`],
+            limit: 100,
+          }], { signal: readSignal }),
+        signal,
+        REVIEWS_TIMEOUT_MS,
+      );
 
       // Filter and parse valid reviews
-      const reviews: Array<{ event: NostrEvent; review: BookReview }> = [];
-      for (const event of events) {
+      const reviews: BookReviewItem[] = [];
+      for (const event of read.data) {
         if (!validateBookReview(event)) continue;
         const review = parseBookReview(event);
         if (review) {
@@ -34,38 +52,76 @@ export function useBookReviews(isbn: string) {
         }
       }
 
-      return reviews.sort((a, b) => b.event.created_at - a.event.created_at);
+      return {
+        reviews: reviews.sort((a, b) => b.event.created_at - a.event.created_at),
+        relayReachable: read.relayReachable,
+      };
     },
     enabled: !!isbn,
     staleTime: 2 * 60 * 1000, // 2 minutes
   });
+
+  return {
+    ...query,
+    /** The parsed reviews (unchanged shape for existing callers). */
+    data: query.data?.reviews,
+    /**
+     * Whether the reviews read completed before its deadline. False with no
+     * reviews means the relays did not answer — not "no reviews".
+     */
+    relayReachable: query.data?.relayReachable,
+  };
 }
+
+/** Deadline for the current user's review read. */
+const USER_REVIEW_TIMEOUT_MS = 3_000;
 
 /** Fetch the current user's review for a specific book. */
 export function useUserBookReview(isbn: string) {
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
 
-  return useQuery({
+  const query = useQuery<{ existing: BookReviewItem | null; relayReachable: boolean }>({
     queryKey: ['user-book-review', isbn, user?.pubkey],
     queryFn: async ({ signal }) => {
-      if (!user) return null;
+      if (!user) return { existing: null, relayReachable: true };
 
-      const events = await nostr.query([{
-        kinds: [BOOKSTR_KINDS.BOOK_REVIEW],
-        authors: [user.pubkey],
-        '#d': [`isbn:${isbn}`],
-        limit: 1,
-      }], { signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]) });
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query([{
+            kinds: [BOOKSTR_KINDS.BOOK_REVIEW],
+            authors: [user.pubkey],
+            '#d': [`isbn:${isbn}`],
+            limit: 1,
+          }], { signal: readSignal }),
+        signal,
+        USER_REVIEW_TIMEOUT_MS,
+      );
 
-      const validEvents = events.filter(validateBookReview);
-      if (validEvents.length === 0) return null;
+      const validEvents = read.data.filter(validateBookReview);
+      if (validEvents.length === 0) {
+        return { existing: null, relayReachable: read.relayReachable };
+      }
 
       const review = parseBookReview(validEvents[0]);
-      return review ? { event: validEvents[0], review } : null;
+      return {
+        existing: review ? { event: validEvents[0], review } : null,
+        relayReachable: read.relayReachable,
+      };
     },
     enabled: !!user && !!isbn,
   });
+
+  return {
+    ...query,
+    /** The user's review, or null after a successful read that found none. */
+    data: query.data?.existing,
+    /**
+     * False with no review means the relay read timed out, so "no existing
+     * review" cannot be assumed — the review may exist.
+     */
+    relayReachable: query.data?.relayReachable,
+  };
 }
 
 /** Publish or update a book review. */
