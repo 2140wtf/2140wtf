@@ -109,7 +109,9 @@ export function PhotosFeedPage() {
         ? (rawData.pages as unknown as { items: FeedItem[] }[])
             .flatMap((p) => p.items)
             .map((item) => item.event)
-        : (rawData.pages as unknown as NostrEvent[][]).flat();
+        : (rawData.pages as unknown as { events: NostrEvent[] }[]).flatMap(
+            (p) => p.events,
+          );
 
     return events.filter((event) => {
       if (seen.has(event.id)) return false;
@@ -121,6 +123,14 @@ export function PhotosFeedPage() {
   }, [rawData?.pages, muteItems, activeTab]);
 
   const showSkeleton = isPending || (isLoading && !rawData);
+
+  // Every loaded page of the active query timed out before any relay answered:
+  // an empty grid means "the read failed", not "no photos exist".
+  const relayUnreachable =
+    !!rawData?.pages?.length &&
+    (rawData.pages as { relayReachable?: boolean }[]).every(
+      (page) => page.relayReachable === false,
+    );
 
   return (
     <>
@@ -156,6 +166,20 @@ export function PhotosFeedPage() {
             isError ? (
               <FeedEmptyState
                 message="Something went wrong loading photos."
+                onRetry={() => refetch()}
+                isRetrying={isFetching}
+                isOffline={!isOnline}
+                onSwitchToGlobal={
+                  activeTab === "follows" ? () => setActiveTab("global") : undefined
+                }
+              />
+            ) : relayUnreachable ? (
+              <FeedEmptyState
+                message={
+                  activeTab === "follows"
+                    ? "Couldn't reach any relay, so photos from people you follow didn't load. This may not mean there are none."
+                    : "Couldn't reach any relay, so photos didn't load. This may not mean there are none."
+                }
                 onRetry={() => refetch()}
                 isRetrying={isFetching}
                 isOffline={!isOnline}

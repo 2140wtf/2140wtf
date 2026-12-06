@@ -218,6 +218,15 @@ export function EventsFeedPage() {
 
   const showSkeleton = isPending || (isLoading && !rawData);
 
+  // Every loaded page timed out before any relay answered: zero events is a
+  // connection failure, not an empty calendar. Partial (or fully loaded) data
+  // is rendered as-is by the branches below.
+  const relayUnreachable =
+    !!rawData?.pages?.length &&
+    (rawData.pages as { relayReachable?: boolean }[]).every(
+      (page) => page.relayReachable === false,
+    );
+
   return (
     <main className="max-w-2xl mx-auto">
       <PageHeader title="Events" icon={<CalendarDays className="size-5" />}>
@@ -357,6 +366,20 @@ export function EventsFeedPage() {
         ) : isError && feedItems.length === 0 ? (
           <FeedEmptyState
             message="Something went wrong loading events."
+            onRetry={() => refetch()}
+            isRetrying={isFetching}
+            isOffline={!isOnline}
+            onSwitchToGlobal={
+              activeTab === "follows" ? () => setActiveTab("global") : undefined
+            }
+          />
+        ) : relayUnreachable && feedItems.length === 0 ? (
+          <FeedEmptyState
+            message={
+              activeTab === "follows"
+                ? "Couldn't reach any relay, so events from people you follow didn't load. This may not mean there are none."
+                : "Couldn't reach any relay, so calendar events didn't load. This may not mean there are none."
+            }
             onRetry={() => refetch()}
             isRetrying={isFetching}
             isOffline={!isOnline}

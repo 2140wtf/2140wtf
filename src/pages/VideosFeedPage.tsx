@@ -787,7 +787,9 @@ export function VideosFeedPage() {
         ? (rawData.pages as unknown as { items: FeedItem[] }[])
             .flatMap((p) => p.items)
             .map((item) => item.event)
-        : (rawData.pages as unknown as NostrEvent[][]).flat();
+        : (rawData.pages as unknown as { events: NostrEvent[] }[]).flatMap(
+            (p) => p.events,
+          );
 
     const hideCW = config.contentWarningPolicy === "hide";
 
@@ -820,6 +822,15 @@ export function VideosFeedPage() {
     : normalVideos.slice(0, initialVideoCount);
 
   const showSkeleton = isPending || (isLoading && !rawData);
+
+  // Every loaded page of the active query timed out before any relay answered:
+  // an empty list means "the read failed", not "no videos exist". A single
+  // reachable page (or any loaded video) keeps the genuine empty state.
+  const relayUnreachable =
+    !!rawData?.pages?.length &&
+    (rawData.pages as { relayReachable?: boolean }[]).every(
+      (page) => page.relayReachable === false,
+    );
 
   const handleRefresh = usePageRefresh(['feed']);
 
@@ -882,6 +893,20 @@ export function VideosFeedPage() {
                 feedTab === "follows"
                   ? "Something went wrong loading videos from people you follow."
                   : "Something went wrong loading videos."
+              }
+              onRetry={() => refetch()}
+              isRetrying={isFetching}
+              isOffline={!isOnline}
+              onSwitchToGlobal={
+                feedTab === "follows" ? () => setFeedTab("global") : undefined
+              }
+            />
+          ) : relayUnreachable ? (
+            <FeedEmptyState
+              message={
+                feedTab === "follows"
+                  ? "Couldn't reach any relay, so videos from people you follow didn't load. This may not mean there are none."
+                  : "Couldn't reach any relay, so videos didn't load. This may not mean there are none."
               }
               onRetry={() => refetch()}
               isRetrying={isFetching}

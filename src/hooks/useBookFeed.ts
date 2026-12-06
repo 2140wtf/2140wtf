@@ -4,9 +4,18 @@ import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useCurrentUser } from './useCurrentUser';
 import { useFollowList } from './useFollowActions';
 import { useMutedAuthorFilter } from './useMutedAuthorFilter';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { BOOKSTR_KINDS, isBookEvent } from '@/lib/bookstr';
 
 const PAGE_SIZE = 20;
+const READ_TIMEOUT_MS = 5000;
+
+/** One page of the book feed, flagged with whether a relay actually answered. */
+export interface BookFeedPage {
+  events: NostrEvent[];
+  /** False when the page's read hit its deadline before any relay answered. */
+  relayReachable: boolean;
+}
 
 /** Hook to fetch a feed of book-related Nostr events with infinite scroll and follows/global tabs. */
 export function useBookFeed(tab: 'follows' | 'global' = 'global') {
@@ -19,10 +28,9 @@ export function useBookFeed(tab: 'follows' | 'global' = 'global') {
   // For follows tab, wait until follow list is loaded
   const followsReady = tab !== 'follows' || (!!user && followList !== undefined);
 
-  return useInfiniteQuery({
+  return useInfiniteQuery<BookFeedPage, Error>({
     queryKey: ['book-feed', tab, user?.pubkey ?? '', followList?.length ?? 0, mutedKey],
-    queryFn: async ({ pageParam }) => {
-      const signal = AbortSignal.timeout(5000);
+    queryFn: async ({ pageParam, signal }) => {
       const baseUntil = pageParam as number | undefined;
 
       // For follows tab, build the authors list (excluding muted pubkeys)
@@ -49,11 +57,15 @@ export function useBookFeed(tab: 'follows' | 'global' = 'global') {
       // 4. Kind 1111 comments on books (#K: isbn)
       filters.push({ kinds: [1111], '#K': ['isbn'], ...shared });
 
-      const events = await nostr.query(filters, { signal });
+      const read = await queryWithReachability(
+        (readSignal) => nostr.query(filters, { signal: readSignal }),
+        signal,
+        READ_TIMEOUT_MS,
+      );
 
       // Filter for book-related events, deduplicate, and sort
       const seen = new Set<string>();
-      const bookEvents = events
+      const bookEvents = read.data
         .filter(isBookEvent)
         .filter((event) => {
           if (seen.has(event.id)) return false;
@@ -63,11 +75,11 @@ export function useBookFeed(tab: 'follows' | 'global' = 'global') {
         .sort((a, b) => b.created_at - a.created_at)
         .slice(0, PAGE_SIZE);
 
-      return bookEvents;
+      return { events: bookEvents, relayReachable: read.relayReachable };
     },
-    getNextPageParam: (lastPage: NostrEvent[]) => {
-      if (lastPage.length === 0) return undefined;
-      return lastPage[lastPage.length - 1].created_at - 1;
+    getNextPageParam: (lastPage) => {
+      if (lastPage.events.length === 0) return undefined;
+      return lastPage.events[lastPage.events.length - 1].created_at - 1;
     },
     initialPageParam: undefined as number | undefined,
     enabled: followsReady,
