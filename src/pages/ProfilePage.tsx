@@ -1189,7 +1189,13 @@ export function ProfilePage() {
   // React Query render where fetchStatus is still 'idle' before the first fetch
   // fires — isLoading (= isPending && isFetching) would be false in that window,
   // incorrectly triggering the "User not found" branch on a hard refresh.
-  const { data: nip05Pubkey, isPending: nip05Loading } = useNip05Resolve(isNip05Param ? npub : undefined);
+  const {
+    data: nip05Pubkey,
+    isPending: nip05Loading,
+    isError: nip05Error,
+    isFetching: nip05Fetching,
+    refetch: refetchNip05,
+  } = useNip05Resolve(isNip05Param ? npub : undefined);
 
   // Determine pubkey: from NIP-05 resolution, NIP-19 decoding, raw hex, or logged-in user
   const pubkey = useMemo(() => {
@@ -1957,7 +1963,20 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
         </main>
       );
     }
-    // If NIP-05 resolved to null (not found), show error
+    // A failed resolution is not "user not found": the identifier may be
+    // valid and the domain merely unreachable. Say which happened.
+    if (isNip05Param && nip05Error) {
+      return (
+        <main className="flex-1 min-w-0">
+          <FailedReadState
+            message="Couldn't resolve this NIP-05 identifier."
+            onRetry={() => void refetchNip05()}
+            isRetrying={nip05Fetching}
+          />
+        </main>
+      );
+    }
+    // The domain answered and does not map this name to a pubkey.
     if (isNip05Param && !nip05Loading) {
       return (
         <main className="flex-1 min-w-0">

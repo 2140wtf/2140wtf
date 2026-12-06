@@ -29,50 +29,54 @@ async function fetchWikipediaSummary(
   title: string,
   signal?: AbortSignal,
 ): Promise<WikipediaSummary | null> {
-  try {
-    const encoded = encodeURIComponent(title.replace(/ /g, '_'));
-    const response = await fetch(
-      `https://en.wikipedia.org/api/rest_v1/page/summary/${encoded}`,
-      {
-        signal,
-        headers: { Accept: 'application/json' },
-      },
-    );
+  const encoded = encodeURIComponent(title.replace(/ /g, '_'));
+  const response = await fetch(
+    `https://en.wikipedia.org/api/rest_v1/page/summary/${encoded}`,
+    {
+      // A hung request must surface as a failed read, not hang the header
+      // forever. The caller's abort (unmount / query cancel) still wins.
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+      headers: { Accept: 'application/json' },
+    },
+  );
 
-    if (!response.ok) return null;
+  // 404 means the article genuinely does not exist (show the generic link
+  // preview). Any other non-OK status is an outage and must not be reported
+  // as "no article" — callers render an error + Retry instead.
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`Wikipedia summary request failed with HTTP ${response.status}`);
+  }
 
-    const data = await response.json();
+  const data = await response.json();
 
-    // The API returns a "type" field — "standard" for normal articles,
-    // "disambiguation" for disambiguation pages, "no-extract" when missing.
-    if (data.type === 'disambiguation' || data.type === 'no-extract') {
-      return null;
-    }
-
-    return {
-      title: data.title ?? title,
-      extract: data.extract ?? '',
-      extractHtml: data.extract_html ?? '',
-      description: data.description,
-      thumbnail: data.thumbnail
-        ? {
-            source: data.thumbnail.source,
-            width: data.thumbnail.width,
-            height: data.thumbnail.height,
-          }
-        : undefined,
-      originalImage: data.originalimage
-        ? {
-            source: data.originalimage.source,
-            width: data.originalimage.width,
-            height: data.originalimage.height,
-          }
-        : undefined,
-      articleUrl: data.content_urls?.desktop?.page ?? `https://en.wikipedia.org/wiki/${encoded}`,
-    };
-  } catch {
+  // The API returns a "type" field — "standard" for normal articles,
+  // "disambiguation" for disambiguation pages, "no-extract" when missing.
+  if (data.type === 'disambiguation' || data.type === 'no-extract') {
     return null;
   }
+
+  return {
+    title: data.title ?? title,
+    extract: data.extract ?? '',
+    extractHtml: data.extract_html ?? '',
+    description: data.description,
+    thumbnail: data.thumbnail
+      ? {
+          source: data.thumbnail.source,
+          width: data.thumbnail.width,
+          height: data.thumbnail.height,
+        }
+      : undefined,
+    originalImage: data.originalimage
+      ? {
+          source: data.originalimage.source,
+          width: data.originalimage.width,
+          height: data.originalimage.height,
+        }
+      : undefined,
+    articleUrl: data.content_urls?.desktop?.page ?? `https://en.wikipedia.org/wiki/${encoded}`,
+  };
 }
 
 /**
