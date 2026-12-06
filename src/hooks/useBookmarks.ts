@@ -62,6 +62,20 @@ export function useBookmarks() {
     return bookmarkedIds.includes(eventId);
   }
 
+  /**
+   * True when either read failed. The page only shows the failure when no
+   * events are cached, so a failed background refetch keeps the list visible.
+   */
+  const isError = bookmarkListQuery.isError || bookmarkedEventsQuery.isError;
+
+  /** Re-run both bookmark reads (the events read is a no-op when disabled). */
+  async function refetch() {
+    await Promise.all([
+      bookmarkListQuery.refetch(),
+      bookmarkedEventsQuery.refetch(),
+    ]);
+  }
+
   /** Toggle bookmark for a given event. */
   const toggleBookmark = useMutation({
     mutationFn: async (eventId: string) => {
@@ -125,6 +139,10 @@ export function useBookmarks() {
     isLoading: bookmarkListQuery.isLoading,
     /** Whether the bookmarked events are loading. */
     isLoadingEvents: bookmarkedEventsQuery.isLoading,
+    /** True when either bookmark read failed — an empty list may not be real. */
+    isError,
+    /** Re-run the bookmark list and events reads. */
+    refetch,
     /** Check if a specific event ID is bookmarked. */
     isBookmarked,
     /** Toggle a bookmark on/off. Returns a mutation object. */
