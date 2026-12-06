@@ -7,12 +7,18 @@ import type { Nip17Message } from '@/lib/nip17';
 interface DmInboxContextValue {
   conversations: Nip17Conversation[];
   isLoading: boolean;
+  /** Non-null when the inbox read failed, so an empty list is not "no messages". */
+  loadError: string | null;
+  /** Restart the inbox backfill + live subscription (e.g. after a failed read). */
+  retry: () => void;
   addMessage: (message: Nip17Message) => void;
 }
 
 const DmInboxContext = createContext<DmInboxContextValue>({
   conversations: [],
   isLoading: false,
+  loadError: null,
+  retry: () => {},
   addMessage: () => {},
 });
 
@@ -24,11 +30,11 @@ const DmInboxContext = createContext<DmInboxContextValue>({
  * all consumers to read the same live state.
  */
 export function DmInboxProvider({ children }: { children: React.ReactNode }) {
-  const { conversations, isLoading, addMessage } = useNip17Inbox();
+  const { conversations, isLoading, loadError, retry, addMessage } = useNip17Inbox();
   useDmReadCursorsSync();
 
   return (
-    <DmInboxContext.Provider value={{ conversations, isLoading, addMessage }}>
+    <DmInboxContext.Provider value={{ conversations, isLoading, loadError, retry, addMessage }}>
       {children}
     </DmInboxContext.Provider>
   );

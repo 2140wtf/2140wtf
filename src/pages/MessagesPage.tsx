@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSeoMeta } from '@unhead/react';
-import { Info, Lock, Mail, Users } from 'lucide-react';
+import { AlertCircle, Info, Lock, Mail, Users } from 'lucide-react';
 import type { NostrEvent } from '@nostrify/nostrify';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -34,11 +34,12 @@ export function MessagesPage() {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
   const navigate = useNavigate();
-  const { conversations, isLoading } = useDmInbox();
+  const { conversations, isLoading, loadError, retry } = useDmInbox();
   const { getCursor } = useDmReadCursors();
   const {
     groups,
     isLoading: isGroupsLoading,
+    error: groupsError,
     requiresNsec,
     createGroup,
     defaultGroupRelays,
@@ -120,10 +121,23 @@ export function MessagesPage() {
 
         <TabsContent value="inbox" className="mt-0">
           {isLoading && conversations.length === 0 ? (
-            <div className="divide-y divide-border">
+            <div
+              className="divide-y divide-border"
+              aria-busy="true"
+              aria-label="Loading messages"
+            >
               {Array.from({ length: 4 }).map((_, i) => (
                 <ConversationSkeleton key={i} />
               ))}
+            </div>
+          ) : loadError && conversations.length === 0 ? (
+            <div className="py-16 px-4 text-center text-muted-foreground" role="alert">
+              <AlertCircle className="mx-auto size-10 mb-3 opacity-60" />
+              <p className="text-foreground">Couldn&apos;t load messages.</p>
+              <p className="text-sm mt-1 max-w-sm mx-auto">{loadError}</p>
+              <Button variant="outline" size="sm" className="mt-4" onClick={retry}>
+                Retry
+              </Button>
             </div>
           ) : conversations.length === 0 ? (
             <div className="py-16 text-center text-muted-foreground">
@@ -204,6 +218,14 @@ export function MessagesPage() {
               </div>
               {isGroupsLoading && groups.length === 0 ? (
                 <div className="py-12 text-center text-muted-foreground">Loading groups…</div>
+              ) : groupsError && groups.length === 0 ? (
+                // `error` is the group-chat service's operation/read error. With
+                // no groups loaded it must not fall through to the empty list,
+                // which would claim "no groups" after a failure.
+                <div className="py-12 px-4 text-center text-muted-foreground" role="alert">
+                  <p className="text-foreground">Couldn&apos;t load groups.</p>
+                  <p className="text-sm mt-1 max-w-sm mx-auto">{groupsError}</p>
+                </div>
               ) : (
                 <GroupList
                   groups={groups}
