@@ -40,6 +40,15 @@ function isValidRelayUrl(url: string): boolean {
   return /^wss?:\/\//.test(url);
 }
 
+/**
+ * Human-readable reason for a failed inbox read. Aborts are filtered out by
+ * the caller before this runs, so any error here is a genuine failure.
+ */
+function describeReadError(error: unknown): string {
+  if (error instanceof Error && error.message.trim()) return error.message;
+  return 'The relay network could not be reached';
+}
+
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();
@@ -78,6 +87,13 @@ export function useNip17Inbox() {
   const { config } = useAppContext();
   const [conversations, setConversations] = useState<Map<string, Nip17Conversation>>(new Map());
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Bumping this token restarts the effect (backfill + live subscription).
+  const [reloadToken, setReloadToken] = useState(0);
+
+  const retry = useCallback(() => {
+    setReloadToken((token) => token + 1);
+  }, []);
 
   const defaultRelays = useMemo(() => {
     const configured =
@@ -139,6 +155,7 @@ export function useNip17Inbox() {
     if (!user || !user.signer.nip44) {
       setConversations(new Map());
       setIsLoading(false);
+      setLoadError(null);
       return;
     }
 
@@ -186,7 +203,9 @@ export function useNip17Inbox() {
 
     (async () => {
       setIsLoading(true);
+      setLoadError(null);
       const pool = readRelays ? nostr.group(readRelays) : nostr;
+      let readCompleted = false;
 
       try {
         // Complete backwards-paginated backfill (not a single racy page).
@@ -197,11 +216,17 @@ export function useNip17Inbox() {
           if (!alive) return;
           await processWrap(wrap);
         }
-      } catch {
-        // Abort expected on unmount.
+        readCompleted = true;
+      } catch (error) {
+        // Aborts are expected on unmount or when the effect restarts.
+        if (!alive || ac.signal.aborted) return;
+        // A thrown read means no relay completed the query — an empty inbox
+        // cannot be claimed. Partial conversations are still kept and shown.
+        setLoadError(describeReadError(error));
       }
 
-      if (alive) setIsLoading(false);
+      if (!alive) return;
+      setIsLoading(false);
 
       // Live subscription. Back-dating cover: a wrap published at time T
       // carries created_at ≥ T − 2d, so `since = backfillStart − 2d` sees
@@ -224,8 +249,13 @@ export function useNip17Inbox() {
               break;
             }
           }
-        } catch {
-          // Abort expected on unmount; otherwise fall through and retry.
+        } catch (error) {
+          // Abort expected on unmount; otherwise keep retrying below. A live
+          // socket failure after a completed backfill is NOT a failed read:
+          // the inbox snapshot was reachable, so it must not be relabelled as
+          // an error (that would turn a genuinely empty inbox into a failure).
+          if (!alive || ac.signal.aborted) break;
+          if (!readCompleted) setLoadError(describeReadError(error));
         }
         if (!alive || ac.signal.aborted) break;
         await sleep(LIVE_RESUBSCRIBE_DELAY_MS, ac.signal);
@@ -236,7 +266,7 @@ export function useNip17Inbox() {
       alive = false;
       ac.abort();
     };
-  }, [nostr, user, readRelays]);
+  }, [nostr, user, readRelays, reloadToken]);
 
   const addMessage = useCallback((message: Nip17Message) => {
     if (!user) return;
@@ -272,5 +302,5 @@ export function useNip17Inbox() {
     [conversations],
   );
 
-  return { conversations: conversationList, isLoading, addMessage };
+  return { conversations: conversationList, isLoading, loadError, retry, addMessage };
 }
