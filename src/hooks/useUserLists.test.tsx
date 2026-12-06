@@ -13,6 +13,26 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
 }));
 
+// Simulate a pool read that resolves but no relay answered before the
+// deadline. Existing behaviour (data/value) still flows through the real
+// helper, only the reachability verdict is overridden.
+const reachability = vi.hoisted(() => ({ relayReachable: true }));
+
+vi.mock('@/lib/relayQuery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/relayQuery')>();
+  return {
+    ...actual,
+    queryWithReachability: async (
+      run: Parameters<typeof actual.queryWithReachability>[0],
+      parentSignal: AbortSignal | undefined,
+      timeoutMs: number,
+    ) => {
+      const result = await actual.queryWithReachability(run, parentSignal, timeoutMs);
+      return { ...result, relayReachable: reachability.relayReachable };
+    },
+  };
+});
+
 vi.mock('@nostrify/react', () => ({
   useNostr: () => ({ nostr: { query: mocks.query } }),
 }));
@@ -58,6 +78,7 @@ describe('useUserLists', () => {
   beforeEach(() => {
     mocks.query.mockReset();
     mocks.publish.mockReset();
+    reachability.relayReachable = true;
   });
 
   it('exposes a relay failure so the page does not claim "no lists"', async () => {
@@ -103,5 +124,29 @@ describe('useUserLists', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.lists).toEqual([]);
     expect(result.current.isError).toBe(false);
+    expect(result.current.relayReachable).toBe(true);
+  });
+
+  it('marks a timed-out empty read as unreachable, not as "no lists"', async () => {
+    reachability.relayReachable = false;
+    mocks.query.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useUserLists(), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.lists).toEqual([]);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.relayReachable).toBe(false);
+  });
+
+  it('keeps partial lists visible when the read timed out', async () => {
+    reachability.relayReachable = false;
+    mocks.query.mockResolvedValue([LIST_EVENT]);
+
+    const { result } = renderHook(() => useUserLists(), { wrapper });
+
+    await waitFor(() => expect(result.current.lists).toHaveLength(1));
+    expect(result.current.relayReachable).toBe(false);
+    expect(result.current.lists[0].title).toBe('Friends');
   });
 });

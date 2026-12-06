@@ -3047,6 +3047,7 @@ export function ProfileSavedFeedContent({ feed, vars, ownerPubkey }: {
     return deduped;
   }, [data]);
 
+  const relayReachable = data?.pages.some((page) => page.relayReachable);
   const isLoading = isResolving || isPending;
 
   if (isLoading && items.length === 0) {
@@ -3069,7 +3070,7 @@ export function ProfileSavedFeedContent({ feed, vars, ownerPubkey }: {
   }
 
   if (items.length === 0) {
-    if (feedError) {
+    if (feedError || relayReachable === false) {
       return (
         <FailedReadState
           message={`Couldn't load posts for "${feed.label}".`}

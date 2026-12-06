@@ -388,6 +388,7 @@ export function SearchPage() {
     posts,
     isLoading: postsLoading,
     error: postsError,
+    relayReachable: postsRelayReachable,
     reload: reloadPosts,
     newPostCount,
     flushStreamBuffer,
@@ -820,7 +821,7 @@ export function SearchPage() {
                   <PostSkeleton key={i} />
                 ))}
               </div>
-            ) : postsError && debouncedSearchQuery.trim() ? (
+            ) : (postsError && debouncedSearchQuery.trim()) || postsRelayReachable === false ? (
               <ErrorState
                 message="Couldn't load search results."
                 onRetry={reloadPosts}

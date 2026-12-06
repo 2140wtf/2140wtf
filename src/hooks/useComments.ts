@@ -1,14 +1,18 @@
 import { NKinds, NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
+import { queryWithReachability } from '@/lib/relayQuery';
 
 /** Max rounds of recursive fetching to avoid runaway loops. */
 const MAX_FETCH_DEPTH = 5;
 
+/** Deadline per comment read; the pool resolves partial/empty on timeout. */
+const COMMENTS_TIMEOUT_MS = 5_000;
+
 export function useComments(root: NostrEvent | URL | `#${string}` | undefined, limit?: number) {
   const { nostr } = useNostr();
 
-  return useQuery({
+  const query = useQuery({
     queryKey: ['nostr', 'comments', root instanceof URL ? root.toString() : typeof root === 'string' ? root : root?.id, limit],
     queryFn: async ({ signal }) => {
       if (!root) throw new Error('root is required');
@@ -42,11 +46,10 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
         filters.push({ kinds: [1], '#e': [root.id], ...limitFilter });
       }
 
-      const querySignal = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
-
       // Query for comments that reference the root directly.
       const allEvents: NostrEvent[] = [];
       const seen = new Set<string>();
+      let relayReachable = true;
       const addEvents = (incoming: NostrEvent[]) => {
         for (const e of incoming) {
           if (!seen.has(e.id)) {
@@ -56,8 +59,13 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
         }
       };
 
-      const initial = await nostr.query(filters, { signal: querySignal });
-      addEvents(initial);
+      const initialRead = await queryWithReachability(
+        (readSignal) => nostr.query(filters, { signal: readSignal }),
+        signal,
+        COMMENTS_TIMEOUT_MS,
+      );
+      relayReachable = relayReachable && initialRead.relayReachable;
+      addEvents(initialRead.data);
 
       // For regular event roots, kind 1 NIP-10 replies only tag their immediate
       // parent, not the thread root. Recursively chase newly discovered kind 1
@@ -65,10 +73,17 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
       if (isRegularEventRoot) {
         let idsToQuery = [root.id];
         for (let depth = 0; depth < MAX_FETCH_DEPTH && idsToQuery.length > 0; depth++) {
-          const replies = await nostr.query(
-            [{ kinds: [1], '#e': idsToQuery, ...limitFilter }],
-            { signal: querySignal },
+          const read = await queryWithReachability(
+            (readSignal) =>
+              nostr.query(
+                [{ kinds: [1], '#e': idsToQuery, ...limitFilter }],
+                { signal: readSignal },
+              ),
+            signal,
+            COMMENTS_TIMEOUT_MS,
           );
+          relayReachable = relayReachable && read.relayReachable;
+          const replies = read.data;
           const newIds: string[] = [];
           for (const e of replies) {
             if (!seen.has(e.id)) {
@@ -149,14 +164,28 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
       const sortedTopLevel = topLevelComments.sort((a, b) => b.created_at - a.created_at);
 
       return {
-        allComments: allEvents,
-        topLevelComments: sortedTopLevel,
-        getDescendants: collectDescendants,
-        getDirectReplies: (commentId: string) => [
-          ...(childrenByParent.get(commentId) ?? []),
-        ],
+        result: {
+          allComments: allEvents,
+          topLevelComments: sortedTopLevel,
+          getDescendants: collectDescendants,
+          getDirectReplies: (commentId: string) => [
+            ...(childrenByParent.get(commentId) ?? []),
+          ],
+        },
+        relayReachable,
       };
     },
     enabled: !!root,
   });
+
+  return {
+    ...query,
+    /** The parsed comment tree (unchanged shape for existing callers). */
+    data: query.data?.result,
+    /**
+     * Whether every comment read completed before its deadline. False with no
+     * comments means the relays did not answer — not "no comments".
+     */
+    relayReachable: query.data?.relayReachable,
+  };
 }

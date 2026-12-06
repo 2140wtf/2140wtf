@@ -11,6 +11,23 @@ const mocks = vi.hoisted(() => {
   return { query, req, nostr: { query, group: () => ({ req }) } };
 });
 
+const reachability = vi.hoisted(() => ({ relayReachable: true }));
+
+vi.mock('@/lib/relayQuery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/relayQuery')>();
+  return {
+    ...actual,
+    queryWithReachability: async (
+      run: Parameters<typeof actual.queryWithReachability>[0],
+      parentSignal: AbortSignal | undefined,
+      timeoutMs: number,
+    ) => {
+      const result = await actual.queryWithReachability(run, parentSignal, timeoutMs);
+      return { ...result, relayReachable: reachability.relayReachable };
+    },
+  };
+});
+
 vi.mock('@nostrify/react', () => ({
   useNostr: () => ({ nostr: mocks.nostr }),
 }));
@@ -50,6 +67,7 @@ describe('useStreamPosts', () => {
     mocks.query.mockReset();
     mocks.req.mockReset();
     mocks.req.mockImplementation(() => emptyStream());
+    reachability.relayReachable = true;
   });
 
   it('exposes a non-abort initial read failure so the page does not claim "no posts"', async () => {
@@ -84,6 +102,38 @@ describe('useStreamPosts', () => {
 
     await waitFor(() => expect(result.current.posts).toHaveLength(1));
     expect(result.current.error).toBeNull();
+    expect(result.current.posts[0].id).toBe(POST.id);
+  });
+
+  it('marks a timed-out empty initial read as unreachable', async () => {
+    reachability.relayReachable = false;
+    mocks.query.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useStreamPosts('bitcoin', OPTIONS));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.posts).toEqual([]);
+    expect(result.current.relayReachable).toBe(false);
+  });
+
+  it('reports a reachable empty initial read as genuinely empty', async () => {
+    mocks.query.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useStreamPosts('bitcoin', OPTIONS));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.posts).toEqual([]);
+    expect(result.current.relayReachable).toBe(true);
+  });
+
+  it('keeps partial posts when the initial read timed out', async () => {
+    reachability.relayReachable = false;
+    mocks.query.mockResolvedValue([POST]);
+
+    const { result } = renderHook(() => useStreamPosts('bitcoin', OPTIONS));
+
+    await waitFor(() => expect(result.current.posts).toHaveLength(1));
+    expect(result.current.relayReachable).toBe(false);
     expect(result.current.posts[0].id).toBe(POST.id);
   });
 });

@@ -509,11 +509,11 @@ export function MintDiscoveryPage() {
           </div>
         )}
 
-        {!discovery.isLoading && discovery.isError && searchResults.length === 0 && (
+        {!discovery.isLoading && (discovery.isError || discovery.data?.relayReachable === false) && searchResults.length === 0 && (
           <Card className="border-dashed">
             <CardContent className="px-8">
               <FailedReadState
-                message="Couldn't load mint discovery."
+                message={discovery.isError ? "Couldn't load mint discovery." : "Couldn't reach relays for mint discovery."}
                 onRetry={() => { void discovery.refetch(); }}
                 isRetrying={discovery.isFetching}
               />
@@ -521,7 +521,7 @@ export function MintDiscoveryPage() {
           </Card>
         )}
 
-        {!discovery.isLoading && !discovery.isError && searchResults.length === 0 && (
+        {!discovery.isLoading && !discovery.isError && discovery.data?.relayReachable !== false && searchResults.length === 0 && (
           <Card className="border-dashed">
             <CardContent className="py-12 px-8 text-center">
               <p className="text-muted-foreground max-w-sm mx-auto">

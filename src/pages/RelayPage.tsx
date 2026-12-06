@@ -19,6 +19,7 @@ import { useRelayInfo, type RelayInfoDocument } from '@/hooks/useRelayInfo';
 import { getEnabledFeedKinds } from '@/lib/extraKinds';
 import { isRepostKind } from '@/lib/feedUtils';
 import { isEventMuted } from '@/lib/muteHelpers';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
 import type { NostrEvent } from '@nostrify/nostrify';
 import NotFound from './NotFound';
@@ -28,15 +29,17 @@ function useRelayFeed(relayUrl: string | undefined, kinds: number[]) {
   const { nostr } = useNostr();
   const kindsKey = [...kinds].sort().join(',');
 
-  return useQuery<NostrEvent[]>({
+  return useQuery<{ events: NostrEvent[]; relayReachable: boolean }>({
     queryKey: ['relay-feed', relayUrl, kindsKey],
     queryFn: async ({ signal }) => {
-      if (!relayUrl) return [];
+      if (!relayUrl) return { events: [], relayReachable: true };
       const relay = nostr.relay(relayUrl);
-      return relay.query(
-        [{ kinds, limit: 15 }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
+      const read = await queryWithReachability(
+        (readSignal) => relay.query([{ kinds, limit: 15 }], { signal: readSignal }),
+        signal,
+        10_000,
       );
+      return { events: read.data, relayReachable: read.relayReachable };
     },
     enabled: !!relayUrl && kinds.length > 0,
   });
@@ -76,11 +79,13 @@ export function RelayPage() {
 
   const { data: info, isLoading: infoLoading, isError: infoError } = useRelayInfo(relayUrl);
   const {
-    data: events,
+    data: feed,
     isLoading: eventsLoading,
     isError: eventsError,
     refetch: refetchEvents,
   } = useRelayFeed(relayUrl, kinds);
+  const events = feed?.events;
+  const relayReachable = feed?.relayReachable;
 
   const filteredEvents = useMemo(() => {
     if (!events || muteItems.length === 0) return events;
@@ -141,6 +146,11 @@ export function RelayPage() {
         ) : eventsError ? (
           <FailedReadState
             message="Couldn't load events from this relay."
+            onRetry={() => { void refetchEvents(); }}
+          />
+        ) : relayReachable === false ? (
+          <FailedReadState
+            message="Couldn't reach this relay."
             onRetry={() => { void refetchEvents(); }}
           />
         ) : (

@@ -11,6 +11,7 @@ import {
 } from '@/lib/feedUtils';
 import { isReplyEvent } from '@/lib/nostrEvents';
 import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
+import { queryWithReachability } from '@/lib/relayQuery';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 
 /** Extended FeedItem with pagination metadata. */
@@ -31,6 +32,9 @@ const PAGE_SIZE = 15;
  * large time gaps in the visible feed.
  */
 const OVER_FETCH_MULTIPLIER = 3;
+
+/** Deadline for a custom tab-feed page; the pool resolves partial/empty on timeout. */
+const TAB_FEED_TIMEOUT_MS = 10_000;
 
 export type ProfileTab = 'posts' | 'replies' | 'media' | 'likes' | 'wall' | 'badges';
 
@@ -257,6 +261,8 @@ interface TabFeedPage {
   rawCount: number;
   /** The limit used for the relay query — compared against rawCount to detect exhaustion. */
   fetchLimit: number;
+  /** False when the page read timed out before any relay answered. */
+  relayReachable: boolean;
 }
 
 /**
@@ -290,11 +296,10 @@ export function useTabFeed(
   return useInfiniteQuery<TabFeedPage, Error>({
     queryKey: ['tab-feed', tabKey, kindsKey, authorsKey, searchKey],
     queryFn: async ({ pageParam, signal }) => {
-      if (!filter) return { items: [], oldestQueryTimestamp: Math.floor(Date.now() / 1000), rawCount: 0, fetchLimit: PAGE_SIZE };
+      if (!filter) return { items: [], oldestQueryTimestamp: Math.floor(Date.now() / 1000), rawCount: 0, fetchLimit: PAGE_SIZE, relayReachable: true };
 
       // Tight timeout: relays that answer fast define the page. A 30s
       // ceiling meant a single slow relay held the whole query hostage.
-      const querySignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
       const now = Math.floor(Date.now() / 1000);
 
       const kinds = (filter.kinds && filter.kinds.length > 0) ? filter.kinds : defaultKinds;
@@ -317,25 +322,37 @@ export function useTabFeed(
         queryFilter.limit = PAGE_SIZE;
       }
 
-      const allEvents = filter.search
-        ? await nostr.group(APP_SEARCH_RELAYS).query(
-            [queryFilter as NostrFilter],
-            { signal: querySignal },
-          )
-        : await nostr.query(
-            [queryFilter as NostrFilter],
-            { signal: querySignal },
-          );
-
+      const read = await queryWithReachability(
+        (readSignal) => filter.search
+          ? nostr.group(APP_SEARCH_RELAYS).query(
+              [queryFilter as NostrFilter],
+              { signal: readSignal },
+            )
+          : nostr.query(
+              [queryFilter as NostrFilter],
+              { signal: readSignal },
+            ),
+        signal,
+        TAB_FEED_TIMEOUT_MS,
+      );
+      const allEvents = read.data;
       const validEvents = allEvents.filter((ev) => ev.created_at <= now);
       const oldestQueryTimestamp = getPaginationCursor(validEvents);
 
       // Unwrap reposts / reactions / zaps the same way the home and profile
       // feeds do, so kind 7 / 9735 events render as overlay headers on the
-      // target post rather than as standalone activity cards.
-      const items = await buildFeedItems(validEvents, nostr, querySignal);
+      // target post rather than as standalone activity cards. Bounded by the
+      // same deadline as the page read so a slow wrapper lookup cannot hang.
+      const postSignal = AbortSignal.any([signal, AbortSignal.timeout(TAB_FEED_TIMEOUT_MS)]);
+      const items = await buildFeedItems(validEvents, nostr, postSignal);
       const sorted = dedupeFeedItems(items);
-      return { items: sorted, oldestQueryTimestamp, rawCount: validEvents.length, fetchLimit: PAGE_SIZE };
+      return {
+        items: sorted,
+        oldestQueryTimestamp,
+        rawCount: validEvents.length,
+        fetchLimit: PAGE_SIZE,
+        relayReachable: read.relayReachable,
+      };
     },
     getNextPageParam: (lastPage) => {
       // Relay exhausted: returned fewer events than requested.

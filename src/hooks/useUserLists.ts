@@ -17,6 +17,7 @@ import { useNostrPublish } from './useNostrPublish';
 import { useNostrStorage } from './useNostrStorage';
 import { useFollowPacks } from './useFollowPacks';
 import { fetchFreshEvent } from '@/lib/fetchFreshEvent';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { usePublishPreferences } from '@/hooks/usePublishPreferences';
 import { isNostrId } from '@/lib/nostrId';
 import type { NostrEvent, NostrSigner } from '@nostrify/nostrify';
@@ -40,6 +41,9 @@ export interface UserList {
 
 /** d-tags reserved by NIP-51 for other purposes — filter these out. */
 const DEPRECATED_DTAGS = new Set(['mute', 'pin', 'bookmark', 'communities']);
+
+/** Deadline for the follow-sets read; the pool resolves partial/empty on timeout. */
+const LISTS_TIMEOUT_MS = 8_000;
 
 /**
  * Detect whether encrypted content uses NIP-04 (legacy) or NIP-44 encoding.
@@ -173,13 +177,18 @@ export function useUserLists() {
   const listsQuery = useQuery({
     queryKey: ['user-lists', user?.pubkey],
     queryFn: async ({ signal }) => {
-      if (!user) return [];
-      const abortSignal = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
+      if (!user) return { lists: [] as UserList[], relayReachable: true };
 
-      const listEvents = await nostr.query(
-        [{ kinds: [30000], authors: [user.pubkey], limit: 100 }],
-        { signal: abortSignal },
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{ kinds: [30000], authors: [user.pubkey], limit: 100 }],
+            { signal: readSignal },
+          ),
+        signal,
+        LISTS_TIMEOUT_MS,
       );
+      const listEvents = read.data;
 
       const filtered = listEvents
         .filter((e) => {
@@ -199,13 +208,13 @@ export function useUserLists() {
         filtered.map((e) => parseListEventWithDecryption(e, user.signer, user.pubkey)),
       );
 
-      return parsed;
+      return { lists: parsed, relayReachable: read.relayReachable };
     },
     enabled: !!user,
     staleTime: 60 * 1000,
   });
 
-  const lists: UserList[] = listsQuery.data ?? [];
+  const lists: UserList[] = listsQuery.data?.lists ?? [];
 
   /** Create a new list. Returns the created UserList. */
   const createList = useMutation({
@@ -395,6 +404,11 @@ export function useUserLists() {
     isLoading: listsQuery.isLoading,
     /** True when the lists read failed — an empty list is not "no lists". */
     isError: listsQuery.isError,
+    /**
+     * Whether the read completed before its deadline. False means no relay
+     * answered: zero lists is not a genuine empty state.
+     */
+    relayReachable: listsQuery.data?.relayReachable,
     refetch: listsQuery.refetch,
     createList,
     addToList,
