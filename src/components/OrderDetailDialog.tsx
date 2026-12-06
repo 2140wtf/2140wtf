@@ -12,7 +12,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { formatSats } from '@/lib/bitcoin';
 import { parseListingAddress, type GammaOrder } from '@/lib/gammaMarkets';
-import { timeAgo, timeUntil } from '@/lib/timeAgo';
+import { timeAgo, timeUntil, useNow } from '@/lib/timeAgo';
 
 interface OrderDetailDialogProps {
   order: GammaOrder;
@@ -32,6 +32,7 @@ function formatListingLabel(address: string): string {
  * items, amounts, status, shipping info, payment request options, and receipt.
  */
 export function OrderDetailDialog({ order, open, onOpenChange }: OrderDetailDialogProps) {
+  const now = useNow();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
@@ -41,7 +42,7 @@ export function OrderDetailDialog({ order, open, onOpenChange }: OrderDetailDial
             Order {order.orderId}
           </DialogTitle>
           <DialogDescription>
-            Created {timeAgo(order.createdAt)} · Updated {timeAgo(order.updatedAt)}
+            Created {timeAgo(order.createdAt, now)} · Updated {timeAgo(order.updatedAt, now)}
           </DialogDescription>
         </DialogHeader>
 
@@ -109,7 +110,7 @@ export function OrderDetailDialog({ order, open, onOpenChange }: OrderDetailDial
               <p className="font-medium">Shipping</p>
               {order.carrier && <p>Carrier: {order.carrier}</p>}
               {order.tracking && <p>Tracking: {order.tracking}</p>}
-              {order.eta && <p>ETA: {timeUntil(order.eta)}</p>}
+              {order.eta && <p>ETA: {timeUntil(order.eta, now)}</p>}
             </div>
           )}
 

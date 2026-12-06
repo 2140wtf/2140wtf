@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useAppContext } from '@/hooks/useAppContext';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useWeatherStation } from '@/hooks/useWeatherStation';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { getStorageKey } from '@/lib/storageKey';
 import { formatWeatherSensorValue, parseWeatherStationRef, type WeatherUnitSystem } from '@/lib/weatherStation';
 
@@ -36,6 +36,7 @@ interface WeatherStationCardProps {
 }
 
 export function WeatherStationCard({ value, compact = false }: WeatherStationCardProps) {
+  const now = useNow();
   const { config } = useAppContext();
   const stationRef = parseWeatherStationRef(value);
   const { data, isPending } = useWeatherStation(value);
@@ -118,7 +119,7 @@ export function WeatherStationCard({ value, compact = false }: WeatherStationCar
         </Select>
       </div>
       <p className={compact ? 'text-xs text-muted-foreground mt-0.5' : 'text-xs text-muted-foreground mt-1'}>
-        Updated {timeAgo(data.observedAt)} ago
+        Updated {timeAgo(data.observedAt, now)} ago
       </p>
 
       {sensors.length > 0 ? (

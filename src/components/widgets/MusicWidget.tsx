@@ -16,7 +16,7 @@ import { useFollowList } from '@/hooks/useFollowActions';
 import { useCuratorFollowList } from '@/hooks/useCuratorFollowList';
 import { parseMusicTrack, toAudioTrack } from '@/lib/musicHelpers';
 import { getAvatarShape } from '@/lib/avatarShape';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { formatTime } from '@/lib/formatTime';
 import { cn } from '@/lib/utils';
 
@@ -63,6 +63,7 @@ export function MusicWidget() {
 }
 
 function MusicCard({ event }: { event: NostrEvent }) {
+  const now = useNow();
   const player = useAudioPlayer();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
@@ -160,7 +161,7 @@ function MusicCard({ event }: { event: NostrEvent }) {
               <EmojifiedText tags={author.data.event.tags}>{displayName}</EmojifiedText>
             ) : displayName}
           </span>
-          <span className="text-xs text-muted-foreground shrink-0">&middot; {timeAgo(event.created_at)}</span>
+          <span className="text-xs text-muted-foreground shrink-0">&middot; {timeAgo(event.created_at, now)}</span>
         </div>
       </Link>
     </div>

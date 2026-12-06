@@ -7,7 +7,7 @@ import { EmojifiedText } from '@/components/CustomEmoji';
 import { ProfileHoverCard } from '@/components/ProfileHoverCard';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { cn } from '@/lib/utils';
 
 interface EmbeddedCardShellProps {
@@ -40,6 +40,7 @@ export function EmbeddedCardShell({
   children,
 }: EmbeddedCardShellProps) {
   const navigate = useNavigate();
+  const now = useNow();
   const author = useAuthor(pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -107,7 +108,7 @@ export function EmbeddedCardShell({
           )}
 
           <span className="text-xs text-muted-foreground shrink-0">
-            · {timeAgo(createdAt)}
+            · {timeAgo(createdAt, now)}
           </span>
         </div>
 

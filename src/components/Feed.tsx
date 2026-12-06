@@ -982,8 +982,8 @@ function SavedFeedContent({ feed }: { feed: SavedFeed }) {
   );
 }
 
-/** Renders a feed of posts tagged with a specific hashtag. */
-function HashtagFeedContent({ tag }: { tag: string }) {
+/** Renders a feed of posts tagged with a specific hashtag. Exported for tests. */
+export function HashtagFeedContent({ tag }: { tag: string }) {
   const { nostr } = useNostr();
   const { muteItems } = useMuteList();
   const { feedSettings } = useFeedSettings();
@@ -1061,8 +1061,8 @@ function HashtagFeedContent({ tag }: { tag: string }) {
   );
 }
 
-/** Renders a feed of posts tagged with a specific geohash. */
-function GeotagFeedContent({ tag }: { tag: string }) {
+/** Renders a feed of posts tagged with a specific geohash. Exported for tests. */
+export function GeotagFeedContent({ tag }: { tag: string }) {
   const { nostr } = useNostr();
   const { muteItems } = useMuteList();
   const { feedSettings } = useFeedSettings();

@@ -36,7 +36,7 @@ import {
   type GammaStatusUpdate,
 } from '@/lib/gammaMarkets';
 import type { Nip17Message } from '@/lib/nip17';
-import { timeAgo, timeUntil } from '@/lib/timeAgo';
+import { timeAgo, timeUntil, useNow } from '@/lib/timeAgo';
 import { cn } from '@/lib/utils';
 
 interface OrderMessageCardProps {
@@ -90,6 +90,7 @@ function OrderTitle({ type }: { type: CardType }) {
  * creation card; all other message types are shown read-only.
  */
 export function OrderMessageCard({ message, isMe }: OrderMessageCardProps) {
+  const now = useNow();
   const { user } = useCurrentUser();
   const { updateStatus, isPending } = useGammaOrderActions();
   const [requestOpen, setRequestOpen] = useState(false);
@@ -189,7 +190,7 @@ export function OrderMessageCard({ message, isMe }: OrderMessageCardProps) {
                   isMe ? 'text-primary-foreground/70' : 'text-muted-foreground',
                 )}
               >
-                {timeAgo(message.createdAt)}
+                {timeAgo(message.createdAt, now)}
               </p>
             </div>
             {statusUpdate && (
@@ -328,7 +329,7 @@ export function OrderMessageCard({ message, isMe }: OrderMessageCardProps) {
             >
               {shippingUpdate.carrier && <p>Carrier: {shippingUpdate.carrier}</p>}
               {shippingUpdate.tracking && <p>Tracking: {shippingUpdate.tracking}</p>}
-              {shippingUpdate.eta && <p>ETA: {timeUntil(shippingUpdate.eta)}</p>}
+              {shippingUpdate.eta && <p>ETA: {timeUntil(shippingUpdate.eta, now)}</p>}
             </div>
           )}
 

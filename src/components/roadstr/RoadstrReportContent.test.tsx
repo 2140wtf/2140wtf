@@ -8,6 +8,7 @@ import { RoadstrReportContent, RoadstrConfirmationContent } from './RoadstrRepor
 vi.mock('@/lib/timeAgo', () => ({
   timeAgo: (_ts: number) => '2h ago',
   timeUntil: (_ts: number) => '2h',
+  useNow: () => Math.floor(Date.now() / 1000),
 }));
 
 vi.mock('@/lib/encodeEvent', () => ({

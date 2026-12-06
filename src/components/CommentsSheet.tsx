@@ -13,7 +13,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { getDisplayName } from '@/lib/getDisplayName';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -95,6 +95,7 @@ function useEventComments(event: NostrEvent | undefined) {
 // ── comment row ───────────────────────────────────────────────────────────────
 
 function CommentRow({ event }: { event: NostrEvent }) {
+  const now = useNow();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -124,7 +125,7 @@ function CommentRow({ event }: { event: NostrEvent }) {
               {displayName}
             </Link>
           </ProfileHoverCard>
-          <span className="text-[10px] text-muted-foreground shrink-0">{timeAgo(event.created_at)}</span>
+          <span className="text-[10px] text-muted-foreground shrink-0">{timeAgo(event.created_at, now)}</span>
         </div>
         <p className="text-xs text-foreground/90 leading-relaxed break-words line-clamp-4">
           {event.content}

@@ -14,7 +14,7 @@ import { usePetsInteractions } from '@/pets/core/hooks/usePetsInteractions';
 import { usePetsActivityHistory } from '@/pets/core/hooks/usePetsActivityHistory';
 import { useCanonicalSync } from '@/pets/core/hooks/useCanonicalSync';
 import { getShopItemById } from '@/pets/shop/lib/pets-shop-items';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useNostrPetProfile } from '@/hooks/useNostrPetProfile';
 import { resolvePetsReadState } from '@/pets/core/lib/pets-read-state';
@@ -4097,6 +4097,7 @@ interface ActivityTabContentProps {
 }
 
 function ActivityTabContent({ companion, projectedStats, socialOpen, onToggleSocial, isSocialToggling, isEgg }: ActivityTabContentProps) {
+  const now = useNow();
   // Fetch recent unconsolidated interactions for the "Recent help" section.
   const { interactions: recentHelp, isLoading } = usePetsActivityHistory(isEgg ? null : companion);
 
@@ -4210,7 +4211,7 @@ function ActivityTabContent({ companion, projectedStats, socialOpen, onToggleSoc
                   )}
                   <span className="ml-auto flex items-center gap-1.5 shrink-0 text-xs text-muted-foreground">
                     <CaretakerLink pubkey={ix.authorPubkey} />
-                    <span>{timeAgo(ix.createdAt)}</span>
+                    <span>{timeAgo(ix.createdAt, now)}</span>
                   </span>
                 </div>
               );

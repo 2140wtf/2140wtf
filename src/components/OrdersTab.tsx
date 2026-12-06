@@ -11,7 +11,7 @@ import { useGammaOrders } from '@/hooks/useGammaOrders';
 import { OrderDetailDialog } from '@/components/OrderDetailDialog';
 import { formatSats } from '@/lib/bitcoin';
 import { parseListingAddress, type GammaOrder } from '@/lib/gammaMarkets';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 
 interface OrdersTabProps {
   pubkey: string;
@@ -48,6 +48,7 @@ function OrdersSkeleton() {
  * them (if any).
  */
 export function OrdersTab({ pubkey }: OrdersTabProps) {
+  const now = useNow();
   const { user } = useCurrentUser();
   const { orders, isLoading } = useGammaOrders(pubkey);
   const navigate = useNavigate();
@@ -110,7 +111,7 @@ export function OrdersTab({ pubkey }: OrdersTabProps) {
                   · {formatSats(order.amountSats)} sats
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Updated {timeAgo(order.updatedAt)}
+                  Updated {timeAgo(order.updatedAt, now)}
                 </p>
               </div>
               <div className="flex items-center gap-2">

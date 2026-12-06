@@ -12,7 +12,7 @@ import { useMuteList } from '@/hooks/useMuteList';
 import { isEventMuted } from '@/lib/muteHelpers';
 import { VerifiedNip05Text } from '@/components/Nip05Badge';
 import { formatNumber } from '@/lib/formatNumber';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { NSchema as n } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 import type { NostrEvent } from '@nostrify/nostrify';
@@ -184,6 +184,7 @@ export function RightSidebar() {
 
 /** Compact hot post card for the sidebar. */
 function HotPostCard({ event }: { event: NostrEvent }) {
+  const now = useNow();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
@@ -217,7 +218,7 @@ function HotPostCard({ event }: { event: NostrEvent }) {
             <EmojifiedText tags={author.data.event.tags}>{displayName}</EmojifiedText>
           ) : displayName}
         </span>
-        <span className="text-xs text-muted-foreground shrink-0">· {timeAgo(event.created_at)}</span>
+        <span className="text-xs text-muted-foreground shrink-0">· {timeAgo(event.created_at, now)}</span>
       </div>
       <p className="text-[13px] text-muted-foreground leading-snug line-clamp-2">{snippet}</p>
     </button>

@@ -28,7 +28,7 @@ import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { isProfileBadgesEvent } from '@/lib/badgeUtils';
 import { CAMPAIGN_KIND, parseCampaign } from '@/lib/campaign';
 import { sanitizeUrl, externalUrl } from '@/lib/sanitizeUrl';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { cn } from '@/lib/utils';
 import { getKindLabel, getKindIcon } from '@/lib/extraKinds';
 import { UnknownKindContent } from '@/components/UnknownKindContent';
@@ -258,6 +258,7 @@ const EMBED_BADGE_LIMIT = 6;
 /** Compact badge list preview for kind 10008/30008 profile badges embeds. */
 export function EmbeddedProfileBadgesCard({ event, className }: { event: NostrEvent; className?: string }) {
   const { nostr } = useNostr();
+  const now = useNow();
   const navigate = useNavigate();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
@@ -358,7 +359,7 @@ export function EmbeddedProfileBadgesCard({ event, className }: { event: NostrEv
             </>
           )}
           <span className="text-xs text-muted-foreground shrink-0">
-            · {timeAgo(event.created_at)}
+            · {timeAgo(event.created_at, now)}
           </span>
         </div>
 

@@ -2,7 +2,7 @@ import { Check, Eye, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { timeAgo } from '@/lib/timeAgo';
+import { timeAgo, useNow } from '@/lib/timeAgo';
 import { ROADSTR_EVENT_TYPES } from './roadstrTypes';
 import { type RoadstrReport } from '@/lib/roadstr';
 
@@ -21,6 +21,7 @@ export function RoadstrPopupContent({
   onConfirm,
   onViewDetails,
 }: RoadstrPopupContentProps): React.JSX.Element {
+  const now = useNow();
   const { user } = useCurrentUser();
   const cfg = ROADSTR_EVENT_TYPES[report.type];
 
@@ -33,7 +34,7 @@ export function RoadstrPopupContent({
         {report.lat.toFixed(5)}, {report.lon.toFixed(5)}
       </div>
       <div className="text-xs text-muted-foreground mt-0.5">
-        {timeAgo(report.createdAt)}
+        {timeAgo(report.createdAt, now)}
       </div>
       {report.comment && (
         <div className="text-xs text-foreground mt-2 line-clamp-3">
