@@ -90,6 +90,14 @@ const TEMPLATE_ID_TO_PREF_KEY: Record<string, keyof NonNullable<EncryptedSetting
   letters: 'letters',
 };
 
+/** Outcome of a nostr-push preference sync. */
+export interface PushSyncResult {
+  /** Number of per-type subscription updates that failed. */
+  failed: number;
+  /** Number of per-type subscription updates attempted. */
+  total: number;
+}
+
 export interface UsePushNotificationsReturn {
   /** Current browser permission state. */
   permission: NotificationPermission;
@@ -104,8 +112,10 @@ export interface UsePushNotificationsReturn {
   /**
    * Sync per-type subscription active states and filter settings with nostr-push.
    * Call this when notification type preferences or onlyFollowing changes.
+   * Resolves with how many subscription updates failed, so callers can tell the
+   * user instead of silently pretending the server matches their settings.
    */
-  syncPreferences: (prefs: NonNullable<EncryptedSettings['notificationPreferences']>, userPubkey: string) => Promise<void>;
+  syncPreferences: (prefs: NonNullable<EncryptedSettings['notificationPreferences']>, userPubkey: string) => Promise<PushSyncResult>;
 }
 
 export function usePushNotifications(): UsePushNotificationsReturn {
@@ -207,21 +217,21 @@ export function usePushNotifications(): UsePushNotificationsReturn {
   const syncPreferences = useCallback(async (
     prefs: NonNullable<EncryptedSettings['notificationPreferences']>,
     userPubkey: string,
-  ) => {
+  ): Promise<PushSyncResult> => {
     const client = clientRef.current;
     const baseId = localStorage.getItem(SUBSCRIPTION_ID_KEY);
-    if (!client || !baseId) return;
+    if (!client || !baseId) return { failed: 0, total: 0 };
     if (!isEnabled('pushSubscriptions')) {
       toast({
         title: 'Push subscriptions disabled',
         description: 'Turn on “Push subscriptions” in Settings → Privacy & Publishing to sync push preferences.',
       });
-      return;
+      return { failed: 0, total: 0 };
     }
 
     const onlyFollowing = prefs.onlyFollowing === true;
 
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       NOTIFICATION_TEMPLATES.map((tmpl) => {
         const prefKey = TEMPLATE_ID_TO_PREF_KEY[tmpl.id];
         // Default to active when the preference is absent
@@ -242,9 +252,13 @@ export function usePushNotifications(): UsePushNotificationsReturn {
           updates: { is_active: isActive, filter },
         }).catch((err) => {
           console.error(`[push] Failed to update ${tmpl.id} (is_active=${isActive}):`, err);
+          throw err;
         });
       }),
     );
+
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    return { failed, total: results.length };
   }, [isEnabled, toast]);
 
   // ─── enable() ─────────────────────────────────────────────────────────────
@@ -329,7 +343,14 @@ export function usePushNotifications(): UsePushNotificationsReturn {
     // If any per-type preferences are already set, sync them immediately
     // so newly registered subscriptions respect existing disabled types.
     if (prefs) {
-      await syncPreferences(prefs, userPubkey);
+      const sync = await syncPreferences(prefs, userPubkey);
+      if (sync.failed > 0) {
+        toast({
+          title: "Couldn't sync push preferences",
+          description: 'Push is registered, but some notification types may not match your settings yet. Try toggling them again.',
+          variant: 'destructive',
+        });
+      }
     }
 
     setEnabled(true);

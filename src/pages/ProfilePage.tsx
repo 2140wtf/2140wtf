@@ -7,7 +7,7 @@ import { useNostr } from '@nostrify/react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
-import { Zap, MoreHorizontal, ClipboardCopy, ExternalLink, VolumeX, Flag, Bitcoin, Pin, X, QrCode, Check, Copy, Loader2, Download, Palette, Pencil, Trash2, Eye, EyeOff, RotateCcw, MessageSquare, Globe, Heart, Mail, Plus, GripVertical, ListPlus, Award, PanelLeft } from 'lucide-react';
+import { Zap, MoreHorizontal, ClipboardCopy, ExternalLink, VolumeX, Flag, Bitcoin, Pin, X, QrCode, Check, Copy, Loader2, Download, Palette, Pencil, Trash2, Eye, EyeOff, RotateCcw, MessageSquare, Globe, Heart, Mail, Plus, GripVertical, ListPlus, Award, PanelLeft, RefreshCw, AlertTriangle } from 'lucide-react';
 
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { getAvatarShape, isEmoji, emojiAvatarBorderStyle } from '@/lib/avatarShape';
@@ -409,7 +409,24 @@ function MenuRow({ icon, label, onClick, destructive }: { icon: React.ReactNode;
   );
 }
 
-// ----- Following User Row -----
+// ----- Failed relay read -----
+
+/**
+ * Shown when a relay read actually failed. Saying "nothing here" would be a
+ * lie: the data may exist and only the fetch failed.
+ */
+function FailedReadState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="py-12 px-4 text-center text-muted-foreground text-sm" role="alert">
+      <AlertTriangle className="size-10 mx-auto mb-3 opacity-40" />
+      <p className="mb-4">{message}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        <RefreshCw className="size-3.5 mr-1.5" />
+        Retry
+      </Button>
+    </div>
+  );
+}
 
 function FollowingUserRow({ pubkey, onNavigate }: { pubkey: string; onNavigate?: () => void }) {
   const author = useAuthor(pubkey);
@@ -1015,88 +1032,6 @@ const TAB_DISPLAY_LABELS: Record<string, string> = {
 
 const tabDisplayLabel = (label: string): string => TAB_DISPLAY_LABELS[label] ?? label;
 
-export function ProfilePage() {
-  const { config } = useAppContext();
-  const params = useParams();
-  const npub = params.npub ?? params.nip19;
-  const { nostr } = useNostr();
-  const { user } = useCurrentUser();
-  const { toast } = useToast();
-  const { muteItems } = useMuteList();
-  const queryClient = useQueryClient();
-
-  const [activeTab, setActiveTab] = useState<CoreProfileTab | string>('posts');
-  const [sidebarMediaUrl, setSidebarMediaUrl] = useState<string | null>(null);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const [followQROpen, setFollowQROpen] = useState(false);
-  const [followersModalOpen, setFollowersModalOpen] = useState(false);
-  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
-
-  // Determine if the URL param is a NIP-05 identifier (contains @ or is a domain-like string)
-  const isNip05Param = useMemo(() => {
-    if (!npub) return false;
-    // If it contains @, it's a NIP-05 identifier (e.g., user@domain.com)
-    if (npub.includes('@')) return true;
-    // If it contains a dot and doesn't start with npub1/nprofile1, it's a domain (e.g., fiatjaf.com)
-    if (npub.includes('.') && !npub.startsWith('npub1') && !npub.startsWith('nprofile1')) return true;
-    return false;
-  }, [npub]);
-
-  // Resolve NIP-05 identifier to pubkey if needed.
-  // Use `isPending` (not `isLoading`) so the skeleton shows during the initial
-  // React Query render where fetchStatus is still 'idle' before the first fetch
-  // fires — isLoading (= isPending && isFetching) would be false in that window,
-  // incorrectly triggering the "User not found" branch on a hard refresh.
-  const { data: nip05Pubkey, isPending: nip05Loading } = useNip05Resolve(isNip05Param ? npub : undefined);
-
-  // Determine pubkey: from NIP-05 resolution, NIP-19 decoding, raw hex, or logged-in user
-  const pubkey = useMemo(() => {
-    if (npub) {
-      // If it's a NIP-05 identifier, use the resolved pubkey
-      if (isNip05Param) {
-        return nip05Pubkey ?? undefined;
-      }
-      // Raw 64-char hex pubkey (NIP19Page routes these here when the relay
-      // resolves the hex to a kind-0 author)
-      if (isNostrId(npub)) {
-        return npub;
-      }
-      // Otherwise try to decode as NIP-19
-      try {
-        const decoded = nip19.decode(npub);
-        if (decoded.type === 'npub') return decoded.data;
-        if (decoded.type === 'nprofile') return decoded.data.pubkey;
-      } catch {
-        return undefined;
-      }
-    }
-    return user?.pubkey;
-  }, [npub, user, isNip05Param, nip05Pubkey]);
-
-  // App account (e.g. 2140.wtf) should only show its own kind-1 posts/replies.
-  const isAppAccount = pubkey === config.curatorPubkey;
-
-  // Custom profile tabs from kind 16769
-  const profileTabsQuery = useProfileTabs(pubkey);
-
-  // Extract tabs and vars from the kind 16769 data
-  const profileTabsData = useMemo<ProfileTabsData | null>(() => {
-    if (!profileTabsQuery.isFetched) return null;
-    return profileTabsQuery.data ?? null;
-  }, [profileTabsQuery.data, profileTabsQuery.isFetched]);
-
-  const profileSavedTabs = useMemo<ProfileTab[]>(() => {
-    return profileTabsData?.tabs ?? [];
-  }, [profileTabsData]);
-
-  const profileVars = useMemo(() => profileTabsData?.vars ?? [], [profileTabsData]);
-
-  const { publishProfileTabs, isPending: isPublishingTabs } = usePublishProfileTabs();
-
-  // Tab edit mode (inline reorder/remove/add)
-  const [tabEditMode, setTabEditMode] = useState(false);
-
-  // All tabs as a flat ordered list for the drag UI — core tabs have isCore=true and can't be removed
 // ----- Followers List Modal (paginated via kind:3 #p queries) -----
 
 const FOLLOWERS_PAGE_SIZE = 20;
@@ -1113,7 +1048,7 @@ interface FollowersListModalProps {
   displayName: string;
 }
 
-function FollowersListModal({ pubkey, open, onOpenChange, displayName }: FollowersListModalProps) {
+export function FollowersListModal({ pubkey, open, onOpenChange, displayName }: FollowersListModalProps) {
   const handleNavigate = useCallback(() => onOpenChange(false), [onOpenChange]);
   const { nostr } = useNostr();
 
@@ -1123,6 +1058,8 @@ function FollowersListModal({ pubkey, open, onOpenChange, displayName }: Followe
     hasNextPage,
     isFetchingNextPage,
     isLoading,
+    isError,
+    refetch,
   } = useInfiniteQuery<FollowersPage, Error>({
     queryKey: ['followers-list', pubkey],
     queryFn: async ({ pageParam, signal }) => {
@@ -1211,6 +1148,11 @@ function FollowersListModal({ pubkey, open, onOpenChange, displayName }: Followe
             <div className="py-12 flex justify-center">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             </div>
+          ) : isError && allFollowers.length === 0 ? (
+            <FailedReadState
+              message="Couldn't load followers."
+              onRetry={() => { void refetch(); }}
+            />
           ) : allFollowers.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground text-sm">
               No followers found.
@@ -1231,6 +1173,88 @@ function FollowersListModal({ pubkey, open, onOpenChange, displayName }: Followe
   );
 }
 
+export function ProfilePage() {
+  const { config } = useAppContext();
+  const params = useParams();
+  const npub = params.npub ?? params.nip19;
+  const { nostr } = useNostr();
+  const { user } = useCurrentUser();
+  const { toast } = useToast();
+  const { muteItems } = useMuteList();
+  const queryClient = useQueryClient();
+
+  const [activeTab, setActiveTab] = useState<CoreProfileTab | string>('posts');
+  const [sidebarMediaUrl, setSidebarMediaUrl] = useState<string | null>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [followQROpen, setFollowQROpen] = useState(false);
+  const [followersModalOpen, setFollowersModalOpen] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+
+  // Determine if the URL param is a NIP-05 identifier (contains @ or is a domain-like string)
+  const isNip05Param = useMemo(() => {
+    if (!npub) return false;
+    // If it contains @, it's a NIP-05 identifier (e.g., user@domain.com)
+    if (npub.includes('@')) return true;
+    // If it contains a dot and doesn't start with npub1/nprofile1, it's a domain (e.g., fiatjaf.com)
+    if (npub.includes('.') && !npub.startsWith('npub1') && !npub.startsWith('nprofile1')) return true;
+    return false;
+  }, [npub]);
+
+  // Resolve NIP-05 identifier to pubkey if needed.
+  // Use `isPending` (not `isLoading`) so the skeleton shows during the initial
+  // React Query render where fetchStatus is still 'idle' before the first fetch
+  // fires — isLoading (= isPending && isFetching) would be false in that window,
+  // incorrectly triggering the "User not found" branch on a hard refresh.
+  const { data: nip05Pubkey, isPending: nip05Loading } = useNip05Resolve(isNip05Param ? npub : undefined);
+
+  // Determine pubkey: from NIP-05 resolution, NIP-19 decoding, raw hex, or logged-in user
+  const pubkey = useMemo(() => {
+    if (npub) {
+      // If it's a NIP-05 identifier, use the resolved pubkey
+      if (isNip05Param) {
+        return nip05Pubkey ?? undefined;
+      }
+      // Raw 64-char hex pubkey (NIP19Page routes these here when the relay
+      // resolves the hex to a kind-0 author)
+      if (isNostrId(npub)) {
+        return npub;
+      }
+      // Otherwise try to decode as NIP-19
+      try {
+        const decoded = nip19.decode(npub);
+        if (decoded.type === 'npub') return decoded.data;
+        if (decoded.type === 'nprofile') return decoded.data.pubkey;
+      } catch {
+        return undefined;
+      }
+    }
+    return user?.pubkey;
+  }, [npub, user, isNip05Param, nip05Pubkey]);
+
+  // App account (e.g. 2140.wtf) should only show its own kind-1 posts/replies.
+  const isAppAccount = pubkey === config.curatorPubkey;
+
+  // Custom profile tabs from kind 16769
+  const profileTabsQuery = useProfileTabs(pubkey);
+
+  // Extract tabs and vars from the kind 16769 data
+  const profileTabsData = useMemo<ProfileTabsData | null>(() => {
+    if (!profileTabsQuery.isFetched) return null;
+    return profileTabsQuery.data ?? null;
+  }, [profileTabsQuery.data, profileTabsQuery.isFetched]);
+
+  const profileSavedTabs = useMemo<ProfileTab[]>(() => {
+    return profileTabsData?.tabs ?? [];
+  }, [profileTabsData]);
+
+  const profileVars = useMemo(() => profileTabsData?.vars ?? [], [profileTabsData]);
+
+  const { publishProfileTabs, isPending: isPublishingTabs } = usePublishProfileTabs();
+
+  // Tab edit mode (inline reorder/remove/add)
+  const [tabEditMode, setTabEditMode] = useState(false);
+
+  // All tabs as a flat ordered list for the drag UI — core tabs have isCore=true and can't be removed
 type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   const [localTabs, setLocalTabs] = useState<EditableTab[]>([]);
   const [tabModalOpen, setTabModalOpen] = useState(false);
@@ -1380,6 +1404,8 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   const {
     data: feedData,
     isPending: feedPending,
+    isError: feedError,
+    refetch: refetchFeed,
     fetchNextPage: fetchNextFeedPage,
     hasNextPage: hasNextFeedPage,
     isFetchingNextPage: isFetchingNextFeedPage,
@@ -1420,7 +1446,7 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
 
   // Kind 3 + 10001 — fetched separately so the large contact list
   // doesn't block the profile header or feed from rendering.
-  const { data: supplementary } = useProfileSupplementary(pubkey);
+  const { data: supplementary, isPending: supplementaryPending, isError: supplementaryError, refetch: refetchSupplementary } = useProfileSupplementary(pubkey);
 
   // Parse profile fields from the raw kind 0 event content (website and lightning are shown in the header instead)
   const fields = useMemo(() => {
@@ -1436,6 +1462,8 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   const {
     data: mediaData,
     isPending: mediaPending,
+    isError: mediaError,
+    refetch: refetchMedia,
     fetchNextPage: fetchNextMediaPage,
     hasNextPage: hasNextMediaPage,
     isFetchingNextPage: isFetchingNextMediaPage,
@@ -1445,6 +1473,8 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   const {
     data: productsData,
     isPending: productsPending,
+    isError: productsError,
+    refetch: refetchProducts,
     fetchNextPage: fetchNextProductsPage,
     hasNextPage: hasNextProductsPage,
     isFetchingNextPage: isFetchingNextProductsPage,
@@ -1459,6 +1489,8 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   const {
     data: likesData,
     isPending: likesPending,
+    isError: likesError,
+    refetch: refetchLikes,
     fetchNextPage: fetchNextLikesPage,
     hasNextPage: hasNextLikesPage,
     isFetchingNextPage: isFetchingNextLikesPage,
@@ -1469,6 +1501,8 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   const {
     data: wallData,
     isPending: wallPending,
+    isError: wallError,
+    refetch: refetchWall,
     fetchNextPage: fetchNextWallPage,
     hasNextPage: hasNextWallPage,
     isFetchingNextPage: isFetchingNextWallPage,
@@ -1865,6 +1899,9 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   const isCoreProfileTab = activeTab === 'posts' || activeTab === 'replies' || activeTab === 'media' || activeTab === 'products' || activeTab === 'likes' || activeTab === 'wall' || activeTab === 'badges';
   const currentItems = activeTab === 'wall' ? [] : activeTab === 'likes' ? likedFeedItems : activeTab === 'media' ? mediaFeedItems : activeTab === 'products' ? [] : filterByTab(feedItems, isCoreProfileTab ? (activeTab as CoreProfileTab) : 'posts');
   const currentLoading = activeTab === 'wall' ? wallPending : activeTab === 'likes' ? likesPending : activeTab === 'media' ? mediaPending : activeTab === 'products' ? productsPending : feedPending;
+  const currentError = activeTab === 'likes' ? likesError : feedError;
+  const retryCurrent = activeTab === 'likes' ? refetchLikes : refetchFeed;
+  const currentErrorLabel = activeTab === 'likes' ? 'likes' : activeTab === 'replies' ? 'posts and replies' : 'posts';
   const hasMore = activeTab === 'wall' ? hasNextWallPage : activeTab === 'likes' ? hasNextLikesPage : activeTab === 'media' ? hasNextMediaPage : activeTab === 'products' ? hasNextProductsPage : hasNextFeedPage;
   const isFetchingMore = activeTab === 'wall' ? isFetchingNextWallPage : activeTab === 'likes' ? isFetchingNextLikesPage : activeTab === 'media' ? isFetchingNextMediaPage : activeTab === 'products' ? isFetchingNextProductsPage : isFetchingNextFeedPage;
 
@@ -2528,7 +2565,16 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
               />
             )}
 
-            {!wallFollowList || wallFollowList.length === 0 ? (
+            {supplementaryPending && !wallFollowList ? (
+              <div className="py-12 flex justify-center">
+                <Loader2 className="size-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : supplementaryError && !wallFollowList ? (
+              <FailedReadState
+                message="Couldn't load the follow list, so wall posts can't be shown."
+                onRetry={() => { void refetchSupplementary(); }}
+              />
+            ) : !wallFollowList || wallFollowList.length === 0 ? (
               <div className="py-12 text-center text-muted-foreground text-sm">
                 <MessageSquare className="size-12 mx-auto mb-4 opacity-30" />
                 <p className="text-lg font-medium mb-2">No wall posts yet</p>
@@ -2554,6 +2600,11 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
                   </div>
                 ))}
               </div>
+            ) : wallError && orderedWallReplies.length === 0 ? (
+              <FailedReadState
+                message="Couldn't load wall posts."
+                onRetry={() => { void refetchWall(); }}
+              />
             ) : orderedWallReplies.length > 0 ? (
               <div>
                 <FlatThreadedReplyList replies={orderedWallReplies} />
@@ -2588,6 +2639,11 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
           <div>
             {mediaPending ? (
               <MediaCollageSkeleton count={15} />
+            ) : mediaError && mediaEvents.length === 0 ? (
+              <FailedReadState
+                message="Couldn't load media posts."
+                onRetry={() => { void refetchMedia(); }}
+              />
             ) : mediaEvents.length > 0 ? (
               <>
                 <MediaCollage
@@ -2634,6 +2690,11 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
                   </div>
                 ))}
               </div>
+            ) : productsError && productListings.length === 0 ? (
+              <FailedReadState
+                message="Couldn't load this profile's listings."
+                onRetry={() => { void refetchProducts(); }}
+              />
             ) : productListings.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4">
                 {productListings.map((listing) => (
@@ -2683,6 +2744,11 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
                 </div>
               ))}
             </div>
+          ) : currentError && currentItems.length === 0 ? (
+            <FailedReadState
+              message={`Couldn't load ${currentErrorLabel}.`}
+              onRetry={() => { void retryCurrent(); }}
+            />
           ) : currentItems.length > 0 ? (
             <div>
               {currentItems.map((item) => (
@@ -2794,7 +2860,7 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
 
 // ─── Profile Badges Tab ───────────────────────────────────────────────────────
 
-function ProfileBadgesTab({ pubkey, displayName }: { pubkey: string; displayName: string }) {
+export function ProfileBadgesTab({ pubkey, displayName }: { pubkey: string; displayName: string }) {
   const { nostr } = useNostr();
 
   // Fetch the user's profile badges event (both new kind 10008 and legacy 30008)
@@ -2890,6 +2956,15 @@ function ProfileBadgesTab({ pubkey, displayName }: { pubkey: string; displayName
           ))}
         </div>
       </div>
+    );
+  }
+
+  if (profileBadgesQuery.isError && badgeRefs.length === 0) {
+    return (
+      <FailedReadState
+        message="Couldn't load badges."
+        onRetry={() => { void profileBadgesQuery.refetch(); }}
+      />
     );
   }
 
