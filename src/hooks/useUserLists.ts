@@ -393,6 +393,9 @@ export function useUserLists() {
   return {
     lists,
     isLoading: listsQuery.isLoading,
+    /** True when the lists read failed — an empty list is not "no lists". */
+    isError: listsQuery.isError,
+    refetch: listsQuery.refetch,
     createList,
     addToList,
     removeFromList,

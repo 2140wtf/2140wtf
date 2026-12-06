@@ -33,6 +33,7 @@ import { getAvatarShape } from '@/lib/avatarShape';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { NoteCard } from '@/components/NoteCard';
+import { FailedReadState } from '@/components/FailedReadState';
 import { TabButton } from '@/components/TabButton';
 import { SubHeaderBar } from '@/components/SubHeaderBar';
 import { VerifiedNip05Text } from '@/components/Nip05Badge';
@@ -92,6 +93,8 @@ export function PeopleListFeedTab({ pubkeys, tabKey }: { pubkeys: string[]; tabK
   const {
     data,
     isLoading,
+    isError,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -154,6 +157,14 @@ export function PeopleListFeedTab({ pubkeys, tabKey }: { pubkeys: string[]; tabK
   }
 
   if (feedItems.length === 0) {
+    if (isError) {
+      return (
+        <FailedReadState
+          message="Couldn't load posts from list members."
+          onRetry={() => { void refetch(); }}
+        />
+      );
+    }
     return (
       <div className="py-16 text-center text-muted-foreground text-sm">
         No posts from list members yet.

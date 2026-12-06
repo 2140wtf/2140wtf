@@ -254,7 +254,7 @@ export function EventsFeedPage() {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search events, places, #tags"
+            placeholder="Filter loaded events, places, #tags"
             className="pl-8 h-8 text-sm"
           />
         </div>
@@ -368,7 +368,7 @@ export function EventsFeedPage() {
           <FeedEmptyState
             message={
               feedItems.length > 0
-                ? "No events match these filters."
+                ? "No loaded events match these filters."
                 : activeTab === "follows"
                   ? "No events from people you follow yet."
                   : "No calendar events found. Check your relay connections or try again later."

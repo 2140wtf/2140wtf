@@ -26,6 +26,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
 import { IntroImage } from '@/components/IntroImage';
+import { FailedReadState } from '@/components/FailedReadState';
 import { PageHeader } from '@/components/PageHeader';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -164,7 +165,7 @@ function ListRow({ list, onDelete }: { list: UserList; onDelete: (list: UserList
 export function UserListsPage() {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
-  const { lists, isLoading, createList, deleteList } = useUserLists();
+  const { lists, isLoading, isError, refetch, createList, deleteList } = useUserLists();
 
   useSeoMeta({
     title: `Lists | Settings | ${config.appName}`,
@@ -293,6 +294,11 @@ export function UserListsPage() {
                   </div>
                 ))}
               </div>
+            ) : isError && lists.length === 0 ? (
+              <FailedReadState
+                message="Couldn't load your lists."
+                onRetry={() => { void refetch(); }}
+              />
             ) : lists.length === 0 ? (
               <p className="px-3 py-4 text-sm text-muted-foreground">
                 No lists yet. Create one above, or add users from the&nbsp;… menu on notes and profiles.

@@ -8,6 +8,7 @@ import { LandingHero } from '@/components/LandingHero';
 import { NoteCard } from '@/components/NoteCard';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { FeedEmptyState } from '@/components/FeedEmptyState';
+import { FailedReadState } from '@/components/FailedReadState';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Heart, Loader2, MapPin, Play, Shield } from 'lucide-react';
@@ -863,7 +864,7 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
 }
 
 /** Renders a saved search feed using useTabFeed (TanStack Query cached, infinite scroll). */
-function SavedFeedContent({ feed }: { feed: SavedFeed }) {
+export function SavedFeedContent({ feed }: { feed: SavedFeed }) {
   const { ref: scrollRef, inView } = useInView({ threshold: 0, rootMargin: '400px' });
   const { user } = useCurrentUser();
   const { muteItems } = useMuteList();
@@ -892,6 +893,8 @@ function SavedFeedContent({ feed }: { feed: SavedFeed }) {
   const {
     data: rawData,
     isLoading: isFeedLoading,
+    isError: feedError,
+    refetch: refetchTabFeed,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -946,6 +949,16 @@ function SavedFeedContent({ feed }: { feed: SavedFeed }) {
   }
 
   if (feedItems.length === 0) {
+    if (feedError) {
+      return (
+        <PullToRefresh onRefresh={handleRefresh}>
+          <FailedReadState
+            message={`Couldn't load posts for "${feed.label}".`}
+            onRetry={() => { void refetchTabFeed(); }}
+          />
+        </PullToRefresh>
+      );
+    }
     return (
       <PullToRefresh onRefresh={handleRefresh}>
         <FeedEmptyState message={`No posts found for "${feed.label}". Try adjusting your relay connections or check back later.`} />

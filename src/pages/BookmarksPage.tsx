@@ -1,6 +1,7 @@
 import { useSeoMeta } from '@unhead/react';
 import { Bookmark } from 'lucide-react';
 import { NoteCard } from '@/components/NoteCard';
+import { FailedReadState } from '@/components/FailedReadState';
 import { PageHeader } from '@/components/PageHeader';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,7 +20,7 @@ export function BookmarksPage() {
   });
 
   const { user } = useCurrentUser();
-  const { events, isLoading, isLoadingEvents, bookmarkedIds } = useBookmarks();
+  const { events, isLoading, isLoadingEvents, bookmarkedIds, isError, refetch } = useBookmarks();
 
   const handleRefresh = usePageRefresh(['bookmarks']);
 
@@ -48,6 +49,11 @@ export function BookmarksPage() {
                 <BookmarkSkeleton key={i} />
               ))}
             </div>
+          ) : isError && events.length === 0 ? (
+            <FailedReadState
+              message="Couldn't load your bookmarks."
+              onRetry={() => { void refetch(); }}
+            />
           ) : events.length > 0 ? (
             <div>
               {events.map((event) => (

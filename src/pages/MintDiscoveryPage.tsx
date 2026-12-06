@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/PageHeader';
+import { FailedReadState } from '@/components/FailedReadState';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useAppContext } from '@/hooks/useAppContext';
@@ -508,7 +509,19 @@ export function MintDiscoveryPage() {
           </div>
         )}
 
-        {!discovery.isLoading && searchResults.length === 0 && (
+        {!discovery.isLoading && discovery.isError && searchResults.length === 0 && (
+          <Card className="border-dashed">
+            <CardContent className="px-8">
+              <FailedReadState
+                message="Couldn't load mint discovery."
+                onRetry={() => { void discovery.refetch(); }}
+                isRetrying={discovery.isFetching}
+              />
+            </CardContent>
+          </Card>
+        )}
+
+        {!discovery.isLoading && !discovery.isError && searchResults.length === 0 && (
           <Card className="border-dashed">
             <CardContent className="py-12 px-8 text-center">
               <p className="text-muted-foreground max-w-sm mx-auto">
