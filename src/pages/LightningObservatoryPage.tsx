@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CommentsReadError } from '@/components/CommentsReadError';
 import { ComposeBox } from '@/components/ComposeBox';
 import { FlatThreadedReplyList } from '@/components/ThreadedReplyList';
 import { useAppContext } from '@/hooks/useAppContext';
@@ -58,7 +59,12 @@ export function LightningObservatoryPage() {
   // NIP-73 discussion thread for the observatory URL (same root as /i/<url>).
   const commentRoot = useMemo(() => new URL(LIGHTNING_OBSERVATORY_URL), []);
   const { muteItems } = useMuteList();
-  const { data: commentsData, isLoading: commentsLoading } = useComments(commentRoot, 500);
+  const {
+    data: commentsData,
+    isLoading: commentsLoading,
+    isError: commentsError,
+    refetch: refetchComments,
+  } = useComments(commentRoot, 500);
   const orderedReplies = useMemo(() => {
     const topLevel = commentsData?.topLevelComments ?? [];
     const filtered = muteItems.length > 0
@@ -170,6 +176,8 @@ export function LightningObservatoryPage() {
             </div>
           ) : orderedReplies.length > 0 ? (
             <FlatThreadedReplyList replies={orderedReplies} />
+          ) : commentsError ? (
+            <CommentsReadError onRetry={() => void refetchComments()} />
           ) : (
             <p className="py-8 text-center text-sm text-muted-foreground">
               No comments yet — be the first to share your thoughts about the Lightning Observatory!

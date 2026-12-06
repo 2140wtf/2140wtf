@@ -18,6 +18,7 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ProfileHoverCard } from '@/components/ProfileHoverCard';
+import { CommentsReadError } from '@/components/CommentsReadError';
 import { ComposeBox } from '@/components/ComposeBox';
 import { WotCollapsedReplies } from '@/components/WotCollapsedReplies';
 import { useWotReplyTrust } from '@/hooks/useWotReplyTrust';
@@ -157,7 +158,7 @@ interface CommentsModalProps {
 }
 
 export function CommentsSheet({ event, open, onClose }: CommentsModalProps) {
-  const { data: rawComments = [], isLoading, dataUpdatedAt } = useEventComments(event);
+  const { data: rawComments = [], isLoading, isError, refetch, dataUpdatedAt } = useEventComments(event);
   const [portalContainer, setPortalContainer] = useState<HTMLElement | undefined>(undefined);
 
   // Only show comments once the query has actually fetched for this event.
@@ -228,6 +229,12 @@ export function CommentsSheet({ event, open, onClose }: CommentsModalProps) {
                 <div className="py-2">
                   {Array.from({ length: 5 }).map((_, i) => <CommentSkeleton key={i} />)}
                 </div>
+              ) : comments.length === 0 && isError ? (
+                <CommentsReadError
+                  noun={event?.kind === 1 ? 'replies' : 'comments'}
+                  onRetry={() => void refetch()}
+                  className="h-40"
+                />
               ) : comments.length === 0 ? (
                 <div className="flex items-center justify-center h-32">
                   <p className="text-sm text-muted-foreground">

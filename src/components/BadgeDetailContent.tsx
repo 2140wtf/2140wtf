@@ -12,6 +12,7 @@ import { getAvatarShape } from '@/lib/avatarShape';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ComposeBox } from '@/components/ComposeBox';
+import { CommentsReadError } from '@/components/CommentsReadError';
 import { NoteCard } from '@/components/NoteCard';
 import { FlatThreadedReplyList } from '@/components/ThreadedReplyList';
 import { ARC_OVERHANG_PX } from '@/components/ArcBackground';
@@ -110,7 +111,12 @@ export function BadgeDetailContent({ event }: { event: NostrEvent }) {
 
   // Comments (NIP-22 kind 1111 on this addressable event)
   const { muteItems } = useMuteList();
-  const { data: commentsData, isLoading: commentsLoading } = useComments(event, 500);
+  const {
+    data: commentsData,
+    isLoading: commentsLoading,
+    isError: commentsError,
+    refetch: refetchComments,
+  } = useComments(event, 500);
 
   const orderedReplies = useMemo(() => {
     const topLevel = commentsData?.topLevelComments ?? [];
@@ -273,6 +279,8 @@ export function BadgeDetailContent({ event }: { event: NostrEvent }) {
           event={event}
           orderedReplies={orderedReplies}
           commentsLoading={commentsLoading}
+          commentsError={commentsError}
+          onRetry={() => void refetchComments()}
         />
       )}
 
@@ -445,10 +453,12 @@ function HoldersFeedTab({ awardedPubkeys, awardsLoading }: {
 
 // ─── Comments Tab ──────────────────────────────────────────────────────────────
 
-function CommentsTab({ event, orderedReplies, commentsLoading }: {
+function CommentsTab({ event, orderedReplies, commentsLoading, commentsError, onRetry }: {
   event: NostrEvent;
   orderedReplies: Array<{ reply: NostrEvent; firstSubReply?: NostrEvent }>;
   commentsLoading: boolean;
+  commentsError: boolean;
+  onRetry: () => void;
 }) {
   return (
     <div>
@@ -457,6 +467,8 @@ function CommentsTab({ event, orderedReplies, commentsLoading }: {
         <CommentsSkeleton />
       ) : orderedReplies.length > 0 ? (
         <FlatThreadedReplyList replies={orderedReplies} />
+      ) : commentsError ? (
+        <CommentsReadError onRetry={onRetry} />
       ) : (
         <div className="py-16 flex flex-col items-center gap-3 text-center px-8">
           <MessageCircle className="size-8 text-muted-foreground/30" />

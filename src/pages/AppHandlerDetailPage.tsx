@@ -6,6 +6,7 @@ import { useInView } from 'react-intersection-observer';
 import { AppHandlerContent } from '@/components/AppHandlerContent';
 import { ARC_OVERHANG_PX } from '@/components/ArcBackground';
 import { ClientMetrics } from '@/components/ClientMetrics';
+import { CommentsReadError } from '@/components/CommentsReadError';
 import { EventActionHeader } from '@/components/NoteCard';
 import { NoteCard } from '@/components/NoteCard';
 import { SubHeaderBar } from '@/components/SubHeaderBar';
@@ -206,7 +207,12 @@ function FeedSkeleton() {
 /** NIP-22 comments addressed to the handler event (indexed by #A). */
 function AppHandlerCommentsTab({ event }: { event: NostrEvent }) {
   const { muteItems } = useMuteList();
-  const { data: commentsData, isLoading } = useComments(event, 500);
+  const {
+    data: commentsData,
+    isLoading,
+    isError,
+    refetch,
+  } = useComments(event, 500);
 
   const orderedReplies = useMemo(() => {
     const topLevel = commentsData?.topLevelComments ?? [];
@@ -230,6 +236,8 @@ function AppHandlerCommentsTab({ event }: { event: NostrEvent }) {
         <CommentsSkeleton />
       ) : orderedReplies.length > 0 ? (
         <FlatThreadedReplyList replies={orderedReplies} />
+      ) : isError ? (
+        <CommentsReadError onRetry={() => void refetch()} />
       ) : (
         <div className="py-16 flex flex-col items-center gap-3 text-center px-8">
           <MessageCircle className="size-8 text-muted-foreground/30" />

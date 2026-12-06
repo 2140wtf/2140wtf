@@ -15,6 +15,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useEventStats } from '@/hooks/useTrending';
 
 import { useComments } from '@/hooks/useComments';
+import { CommentsReadError } from '@/components/CommentsReadError';
 import { useMuteList } from '@/hooks/useMuteList';
 import { isEventMuted } from '@/lib/muteHelpers';
 import { getDisplayName } from '@/lib/getDisplayName';
@@ -78,7 +79,7 @@ function TrackDetail({ event }: { event: NostrEvent }) {
   const [imgError, setImgError] = useState(false);
 
   // Comments (NIP-22)
-  const { data: commentsData, isLoading: commentsLoading } = useComments(event, 500);
+  const { data: commentsData, isLoading: commentsLoading, isError: commentsError, refetch: refetchComments } = useComments(event, 500);
   const comments = useMemo(() => {
     const top = commentsData?.topLevelComments ?? [];
     if (muteItems.length === 0) return top;
@@ -314,9 +315,13 @@ function TrackDetail({ event }: { event: NostrEvent }) {
       )}
 
       {comments.length === 0 && !commentsLoading && (
-        <div className="py-10 text-center text-sm text-muted-foreground">
-          No comments yet
-        </div>
+        commentsError ? (
+          <CommentsReadError onRetry={() => void refetchComments()} />
+        ) : (
+          <div className="py-10 text-center text-sm text-muted-foreground">
+            No comments yet
+          </div>
+        )
       )}
 
       {/* Dialogs */}

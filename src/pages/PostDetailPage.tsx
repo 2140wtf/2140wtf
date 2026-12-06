@@ -168,6 +168,7 @@ function shellTitleForKind(kind?: number): string {
 }
 
 import { CommentContext } from "@/components/CommentContext";
+import { CommentsReadError } from "@/components/CommentsReadError";
 import { CommunityContent } from "@/components/CommunityContent";
 import { ContentWarningGuard } from "@/components/ContentWarningGuard";
 import { BrokenEventFallback } from "@/components/BrokenEventFallback";
@@ -532,7 +533,12 @@ export function AddrPostDetailPage({ addr, relays }: AddrPostDetailPageProps) {
  */
 function ProfileBadgesDetailView({ event }: { event: NostrEvent }) {
   const { muteItems } = useMuteList();
-  const { data: commentsData, isLoading: commentsLoading } = useComments(event, 500);
+  const {
+    data: commentsData,
+    isLoading: commentsLoading,
+    isError: commentsError,
+    refetch: refetchComments,
+  } = useComments(event, 500);
 
   const orderedReplies = useMemo(() => {
     const topLevel = commentsData?.topLevelComments ?? [];
@@ -594,6 +600,8 @@ function ProfileBadgesDetailView({ event }: { event: NostrEvent }) {
               )
             )}
           </>
+        ) : commentsError ? (
+          <CommentsReadError noun="replies" onRetry={() => void refetchComments()} />
         ) : (
           <div className="py-12 text-center text-muted-foreground text-sm">
             No replies yet. Be the first to reply!
@@ -1291,15 +1299,22 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     };
   }, [event, isKind1, isComment]);
 
-  const { data: rawReplies, isLoading: kind1RepliesLoading } = useReplies(
-    isKind1 ? event.id : undefined,
-  );
-  const { data: commentsData, isLoading: commentsLoading } = useComments(
-    commentRoot,
-    500,
-  );
+  const {
+    data: rawReplies,
+    isLoading: kind1RepliesLoading,
+    isError: kind1RepliesError,
+    refetch: refetchKind1Replies,
+  } = useReplies(isKind1 ? event.id : undefined);
+  const {
+    data: commentsData,
+    isLoading: commentsLoading,
+    isError: commentsError,
+    refetch: refetchComments,
+  } = useComments(commentRoot, 500);
 
   const repliesLoading = isKind1 ? kind1RepliesLoading : commentsLoading;
+  const repliesError = isKind1 ? kind1RepliesError : commentsError;
+  const refetchReplies = isKind1 ? refetchKind1Replies : refetchComments;
 
   const replies = useMemo(() => {
     const source = isKind1 ? rawReplies : commentsData?.allComments;
@@ -2501,6 +2516,8 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
               )
             )}
           </>
+        ) : repliesError ? (
+          <CommentsReadError noun="replies" onRetry={() => void refetchReplies()} />
         ) : !parentEventId ? (
           <div className="py-12 text-center text-muted-foreground text-sm">
             No replies yet. Be the first to reply!
