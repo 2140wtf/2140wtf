@@ -10,6 +10,23 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn<(...args: unknown[]) => Promise<NostrEvent[]>>(),
 }));
 
+const reachability = vi.hoisted(() => ({ relayReachable: true }));
+
+vi.mock('@/lib/relayQuery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/relayQuery')>();
+  return {
+    ...actual,
+    queryWithReachability: async (
+      run: Parameters<typeof actual.queryWithReachability>[0],
+      parentSignal: AbortSignal | undefined,
+      timeoutMs: number,
+    ) => {
+      const result = await actual.queryWithReachability(run, parentSignal, timeoutMs);
+      return { ...result, relayReachable: reachability.relayReachable };
+    },
+  };
+});
+
 vi.mock('@nostrify/react', () => ({
   useNostr: () => ({ nostr: { query: mocks.query } }),
 }));
@@ -41,6 +58,7 @@ const ALICE: NostrEvent = {
 describe('useSearchProfiles', () => {
   beforeEach(() => {
     mocks.query.mockReset();
+    reachability.relayReachable = true;
   });
 
   it('exposes a relay failure so the page does not claim "no accounts"', async () => {
@@ -60,5 +78,28 @@ describe('useSearchProfiles', () => {
     await waitFor(() => expect(result.current.data).toHaveLength(1));
     expect(result.current.isError).toBe(false);
     expect(result.current.data[0].pubkey).toBe(ALICE.pubkey);
+    expect(result.current.relayReachable).toBe(true);
+  });
+
+  it('marks a timed-out empty account search as unreachable', async () => {
+    reachability.relayReachable = false;
+    mocks.query.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useSearchProfiles('nobody'), { wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual([]);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.relayReachable).toBe(false);
+  });
+
+  it('keeps partial profile results when the search timed out', async () => {
+    reachability.relayReachable = false;
+    mocks.query.mockResolvedValue([ALICE]);
+
+    const { result } = renderHook(() => useSearchProfiles('alice'), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(result.current.relayReachable).toBe(false);
   });
 });

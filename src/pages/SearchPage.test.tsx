@@ -15,6 +15,9 @@ const state = vi.hoisted(() => ({
   error: null as Error | null,
   relayReachable: null as boolean | null,
   reload: vi.fn(),
+  accounts: [] as Array<Record<string, unknown>>,
+  profilesError: false,
+  profilesRelayReachable: true,
 }));
 
 vi.mock('@/hooks/useStreamPosts', () => ({
@@ -54,9 +57,10 @@ vi.mock('@nostrify/react', async (importOriginal) => {
 
 vi.mock('@/hooks/useSearchProfiles', () => ({
   useSearchProfiles: () => ({
-    data: [],
+    data: state.accounts,
     isLoading: false,
-    isError: false,
+    isError: state.profilesError,
+    relayReachable: state.profilesRelayReachable,
     refetch: vi.fn(),
     followedPubkeys: new Set<string>(),
   }),
@@ -99,8 +103,8 @@ vi.mock('@/hooks/usePublishProfileTabs', () => ({
   usePublishProfileTabs: () => ({ publishProfileTabs: vi.fn(), isPending: false }),
 }));
 
-function renderPage() {
-  window.history.pushState({}, '', '/search?q=bitcoin');
+function renderPage(query = 'q=bitcoin') {
+  window.history.pushState({}, '', `/search?${query}`);
   return render(
     <LayoutStoreContext.Provider value={new LayoutStore()}>
       <TestApp>
@@ -116,6 +120,9 @@ beforeEach(() => {
   state.error = null;
   state.relayReachable = null;
   state.reload.mockReset();
+  state.accounts = [];
+  state.profilesError = false;
+  state.profilesRelayReachable = true;
 });
 
 describe('SearchPage — unreachable search reads are not reported as empty', () => {
@@ -156,5 +163,41 @@ describe('SearchPage — unreachable search reads are not reported as empty', ()
 
     expect(await screen.findByTestId('note-card')).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load search results.")).not.toBeInTheDocument();
+  });
+});
+
+describe('SearchPage accounts — unreachable reads are not reported as empty', () => {
+  it('shows a retry state instead of "No accounts found" when relays did not answer', async () => {
+    state.profilesRelayReachable = false;
+
+    renderPage('tab=accounts&q=alice');
+
+    expect(await screen.findByText("Couldn't load accounts.")).toBeInTheDocument();
+    expect(screen.queryByText('No accounts found matching your search.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+  });
+
+  it('still shows "No accounts found" for a reachable empty read', async () => {
+    state.profilesRelayReachable = true;
+
+    renderPage('tab=accounts&q=alice');
+
+    expect(await screen.findByText('No accounts found matching your search.')).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load accounts.")).not.toBeInTheDocument();
+  });
+
+  it('keeps partial account results when the read timed out', async () => {
+    state.profilesRelayReachable = false;
+    state.accounts = [{
+      pubkey: 'e'.repeat(64),
+      metadata: { name: 'Alice' },
+      event: { tags: [] },
+    }];
+
+    renderPage('tab=accounts&q=alice');
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load accounts.")).not.toBeInTheDocument();
   });
 });

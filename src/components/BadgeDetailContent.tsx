@@ -115,6 +115,7 @@ export function BadgeDetailContent({ event }: { event: NostrEvent }) {
     data: commentsData,
     isLoading: commentsLoading,
     isError: commentsError,
+    relayReachable: commentsRelayReachable,
     refetch: refetchComments,
   } = useComments(event, 500);
 
@@ -279,7 +280,7 @@ export function BadgeDetailContent({ event }: { event: NostrEvent }) {
           event={event}
           orderedReplies={orderedReplies}
           commentsLoading={commentsLoading}
-          commentsError={commentsError}
+          commentsError={commentsError || commentsRelayReachable === false}
           onRetry={() => void refetchComments()}
         />
       )}

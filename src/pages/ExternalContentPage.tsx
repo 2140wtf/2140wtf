@@ -251,7 +251,7 @@ export function ExternalContentView({ uri, focusedEventId }: ExternalContentView
   const commentRoot: URL | `#${string}` | undefined = commentRootUrl ?? commentRootId;
 
   const { muteItems } = useMuteList();
-  const { data: commentsData, isLoading: commentsLoading, isError: commentsError, refetch: refetchComments } = useComments(commentRoot, 500);
+  const { data: commentsData, isLoading: commentsLoading, isError: commentsError, relayReachable: commentsRelayReachable, refetch: refetchComments } = useComments(commentRoot, 500);
 
   // Build a reply tree: direct replies each paired with their first sub-reply.
   const orderedReplies = useMemo(() => {
@@ -351,7 +351,7 @@ export function ExternalContentView({ uri, focusedEventId }: ExternalContentView
           commentRoot={commentRoot}
           orderedReplies={orderedReplies}
           commentsLoading={commentsLoading}
-          commentsError={commentsError}
+          commentsError={commentsError || commentsRelayReachable === false}
           onRetry={() => void refetchComments()}
           focusedEventId={focusedEventId}
         />
@@ -360,7 +360,7 @@ export function ExternalContentView({ uri, focusedEventId }: ExternalContentView
           commentRoot={commentRoot}
           orderedReplies={orderedReplies}
           commentsLoading={commentsLoading}
-          commentsError={commentsError}
+          commentsError={commentsError || commentsRelayReachable === false}
           onRetry={() => void refetchComments()}
           focusedEventId={focusedEventId}
         />

@@ -21,6 +21,8 @@ interface ProfileFeedPage {
   oldestQueryTimestamp: number;
   /** Number of raw events returned by the relay (before tab filtering). */
   rawCount: number;
+  /** False when this page's read timed out before any relay answered. */
+  relayReachable: boolean;
 }
 
 const PAGE_SIZE = 15;
@@ -35,6 +37,9 @@ const OVER_FETCH_MULTIPLIER = 3;
 
 /** Deadline for a custom tab-feed page; the pool resolves partial/empty on timeout. */
 const TAB_FEED_TIMEOUT_MS = 10_000;
+
+/** Deadline for a profile feed/likes page; the pool resolves partial/empty on timeout. */
+const PROFILE_FEED_TIMEOUT_MS = 10_000;
 
 export type ProfileTab = 'posts' | 'replies' | 'media' | 'likes' | 'wall' | 'badges';
 
@@ -101,11 +106,10 @@ export function useProfileFeed(pubkey: string | undefined, activeTab: ProfileTab
   return useInfiniteQuery<ProfileFeedPage, Error>({
     queryKey: ['profile-feed', pubkey ?? '', kindsKey, activeTab],
     queryFn: async ({ pageParam, signal }) => {
-      if (!pubkey) return { items: [], oldestQueryTimestamp: Math.floor(Date.now() / 1000), rawCount: 0 };
+      if (!pubkey) return { items: [], oldestQueryTimestamp: Math.floor(Date.now() / 1000), rawCount: 0, relayReachable: true };
 
       // Tight timeout: relays that answer fast define the page. A 30s
       // ceiling meant a single slow relay held the whole query hostage.
-      const querySignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
       const now = Math.floor(Date.now() / 1000);
 
       /** Seed the `['event', id]` query cache with events we already have in hand. */
@@ -131,12 +135,16 @@ export function useProfileFeed(pubkey: string | undefined, activeTab: ProfileTab
         feedFilter.until = pageParam;
       }
 
-      const allEvents = await nostr.query(
-        [feedFilter] as { kinds: number[]; authors: string[]; limit: number; until?: number }[],
-        { signal: querySignal },
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [feedFilter] as { kinds: number[]; authors: string[]; limit: number; until?: number }[],
+            { signal: readSignal },
+          ),
+        signal,
+        PROFILE_FEED_TIMEOUT_MS,
       );
-
-      const events = allEvents;
+      const events = read.data;
 
       // Track oldest timestamp from the raw query (before tab filtering/dedup) for pagination.
       // getPaginationCursor ignores outliers from out-of-sync relays to prevent cursor jumps.
@@ -151,13 +159,14 @@ export function useProfileFeed(pubkey: string | undefined, activeTab: ProfileTab
 
       // Unwrap reposts / reactions / zaps so the target event renders
       // with the wrapper as an overlay header — same pipeline as useFeed.
-      const items = await buildFeedItems(visibleEvents, nostr, querySignal);
+      const postSignal = AbortSignal.any([signal, AbortSignal.timeout(PROFILE_FEED_TIMEOUT_MS)]);
+      const items = await buildFeedItems(visibleEvents, nostr, postSignal);
       const sorted = dedupeFeedItems(items);
 
       // Seed event cache so post detail views resolve instantly
       cacheEvents(sorted);
 
-      return { items: sorted, oldestQueryTimestamp, rawCount: validEvents.length };
+      return { items: sorted, oldestQueryTimestamp, rawCount: validEvents.length, relayReachable: read.relayReachable };
     },
     getNextPageParam: (lastPage) => {
       // Use rawCount (pre-filter) to decide if there are more events on the relay.
@@ -180,6 +189,8 @@ interface LikesPage {
   events: NostrEvent[];
   /** The `created_at` of the oldest reaction in this page (used for cursor-based pagination). */
   oldestReactionTimestamp: number | undefined;
+  /** False when either read in this page timed out before any relay answered. */
+  relayReachable: boolean;
 }
 
 /**
@@ -192,11 +203,7 @@ export function useProfileLikes(pubkey: string | undefined, active: boolean) {
   return useInfiniteQuery<LikesPage, Error>({
     queryKey: ['profile-likes-infinite', pubkey ?? ''],
     queryFn: async ({ pageParam, signal }) => {
-      if (!pubkey) return { events: [], oldestReactionTimestamp: undefined };
-
-      // Tight timeout: relays that answer fast define the page. A 30s
-      // ceiling meant a single slow relay held the whole query hostage.
-      const querySignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+      if (!pubkey) return { events: [], oldestReactionTimestamp: undefined, relayReachable: true };
 
       const filter: Record<string, unknown> = {
         kinds: [7],
@@ -207,12 +214,24 @@ export function useProfileLikes(pubkey: string | undefined, active: boolean) {
         filter.until = pageParam;
       }
 
-      const reactions = await nostr.query(
-        [filter as { kinds: number[]; authors: string[]; limit: number; until?: number }],
-        { signal: querySignal },
+      const reactionsRead = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [filter as { kinds: number[]; authors: string[]; limit: number; until?: number }],
+            { signal: readSignal },
+          ),
+        signal,
+        PROFILE_FEED_TIMEOUT_MS,
       );
+      const reactions = reactionsRead.data;
 
-      if (reactions.length === 0) return { events: [], oldestReactionTimestamp: undefined };
+      if (reactions.length === 0) {
+        return {
+          events: [],
+          oldestReactionTimestamp: undefined,
+          relayReachable: reactionsRead.relayReachable,
+        };
+      }
 
       // Sort reactions newest → oldest
       const sortedReactions = reactions.sort((a, b) => b.created_at - a.created_at);
@@ -227,19 +246,35 @@ export function useProfileLikes(pubkey: string | undefined, active: boolean) {
         }
       }
 
-      if (likedIds.length === 0) return { events: [], oldestReactionTimestamp };
+      if (likedIds.length === 0) {
+        return {
+          events: [],
+          oldestReactionTimestamp,
+          relayReachable: reactionsRead.relayReachable,
+        };
+      }
 
       // Fetch the original events
-      const events = await nostr.query(
-        [{ ids: likedIds, limit: likedIds.length }],
-        { signal: querySignal },
+      const eventsRead = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{ ids: likedIds, limit: likedIds.length }],
+            { signal: readSignal },
+          ),
+        signal,
+        PROFILE_FEED_TIMEOUT_MS,
       );
+      const events = eventsRead.data;
 
       // Sort by the reaction order (preserves the "liked at" timeline)
       const idOrder = new Map(likedIds.map((id, i) => [id, i]));
       const sorted = events.sort((a, b) => (idOrder.get(a.id) ?? 999) - (idOrder.get(b.id) ?? 999));
 
-      return { events: sorted, oldestReactionTimestamp };
+      return {
+        events: sorted,
+        oldestReactionTimestamp,
+        relayReachable: reactionsRead.relayReachable && eventsRead.relayReachable,
+      };
     },
     getNextPageParam: (lastPage) => {
       if (lastPage.events.length === 0 || lastPage.oldestReactionTimestamp === undefined) {

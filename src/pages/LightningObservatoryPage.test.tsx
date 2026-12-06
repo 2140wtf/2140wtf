@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     data: undefined as unknown,
     isLoading: false,
     isError: false,
+    relayReachable: true as boolean | undefined,
     refetch: vi.fn(),
   },
 }));
@@ -72,6 +73,7 @@ describe('LightningObservatoryPage comment states', () => {
       data: { topLevelComments: [], getDirectReplies: () => [] },
       isLoading: false,
       isError: false,
+      relayReachable: true,
       refetch: vi.fn(),
     };
   });
@@ -81,6 +83,7 @@ describe('LightningObservatoryPage comment states', () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      relayReachable: true,
       refetch: vi.fn(),
     };
 
@@ -100,5 +103,50 @@ describe('LightningObservatoryPage comment states', () => {
     expect(screen.getByText(/no comments yet/i)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByTestId('compose-box')).toBeInTheDocument();
+  });
+
+  it('shows a retry state instead of "No comments yet" when the read times out empty', () => {
+    mocks.comments = {
+      data: { topLevelComments: [], getDirectReplies: () => [] },
+      isLoading: false,
+      isError: false,
+      relayReachable: false,
+      refetch: vi.fn(),
+    };
+
+    renderPage();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/couldn't load comments/i);
+    expect(screen.queryByText(/no comments yet/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^retry$/i }));
+    expect(mocks.comments.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps partial comments visible when the read timed out', () => {
+    mocks.comments = {
+      data: {
+        topLevelComments: [{
+          id: 'b'.repeat(64),
+          pubkey: 'c'.repeat(64),
+          kind: 1111,
+          created_at: 1_700_000_000,
+          content: 'hello',
+          tags: [],
+          sig: 'd'.repeat(128),
+        }],
+        getDirectReplies: () => [],
+      },
+      isLoading: false,
+      isError: false,
+      relayReachable: false,
+      refetch: vi.fn(),
+    };
+
+    renderPage();
+
+    expect(screen.getByTestId('reply-list')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/no comments yet/i)).not.toBeInTheDocument();
   });
 });

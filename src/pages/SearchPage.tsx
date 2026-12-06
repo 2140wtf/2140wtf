@@ -410,6 +410,7 @@ export function SearchPage() {
     data: profiles,
     isLoading: profilesLoading,
     isError: profilesError,
+    relayReachable: profilesRelayReachable,
     refetch: refetchProfiles,
     followedPubkeys,
   } = useSearchProfiles(activeTab === 'accounts' ? debouncedSearchQuery : '');
@@ -855,7 +856,7 @@ export function SearchPage() {
                       <AccountItem key={profile.pubkey} profile={profile} isFollowed={followedPubkeys.has(profile.pubkey)} />
                     ))}
                   </div>
-                ) : profilesError ? (
+                ) : profilesError || profilesRelayReachable === false ? (
                   <ErrorState
                     message="Couldn't load accounts."
                     onRetry={() => refetchProfiles()}

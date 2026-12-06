@@ -63,6 +63,7 @@ export function LightningObservatoryPage() {
     data: commentsData,
     isLoading: commentsLoading,
     isError: commentsError,
+    relayReachable: commentsRelayReachable,
     refetch: refetchComments,
   } = useComments(commentRoot, 500);
   const orderedReplies = useMemo(() => {
@@ -176,7 +177,7 @@ export function LightningObservatoryPage() {
             </div>
           ) : orderedReplies.length > 0 ? (
             <FlatThreadedReplyList replies={orderedReplies} />
-          ) : commentsError ? (
+          ) : commentsError || commentsRelayReachable === false ? (
             <CommentsReadError onRetry={() => void refetchComments()} />
           ) : (
             <p className="py-8 text-center text-sm text-muted-foreground">

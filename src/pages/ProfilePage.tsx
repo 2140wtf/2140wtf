@@ -1885,6 +1885,9 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   const currentLoading = activeTab === 'wall' ? wallPending : activeTab === 'likes' ? likesPending : activeTab === 'media' ? mediaPending : activeTab === 'products' ? productsPending : feedPending;
   const currentError = activeTab === 'likes' ? likesError : feedError;
   const retryCurrent = activeTab === 'likes' ? refetchLikes : refetchFeed;
+  const feedRelayReachable = feedData?.pages.some((page) => page.relayReachable);
+  const likesRelayReachable = likesData?.pages.some((page) => page.relayReachable);
+  const currentRelayReachable = activeTab === 'likes' ? likesRelayReachable : feedRelayReachable;
   const currentErrorLabel = activeTab === 'likes' ? 'likes' : activeTab === 'replies' ? 'posts and replies' : 'posts';
   const hasMore = activeTab === 'wall' ? hasNextWallPage : activeTab === 'likes' ? hasNextLikesPage : activeTab === 'media' ? hasNextMediaPage : activeTab === 'products' ? hasNextProductsPage : hasNextFeedPage;
   const isFetchingMore = activeTab === 'wall' ? isFetchingNextWallPage : activeTab === 'likes' ? isFetchingNextLikesPage : activeTab === 'media' ? isFetchingNextMediaPage : activeTab === 'products' ? isFetchingNextProductsPage : isFetchingNextFeedPage;
@@ -2728,7 +2731,7 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
                 </div>
               ))}
             </div>
-          ) : currentError && currentItems.length === 0 ? (
+          ) : (currentError || currentRelayReachable === false) && currentItems.length === 0 ? (
             <FailedReadState
               message={`Couldn't load ${currentErrorLabel}.`}
               onRetry={() => { void retryCurrent(); }}

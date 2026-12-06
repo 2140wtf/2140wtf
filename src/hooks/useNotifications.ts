@@ -9,9 +9,13 @@ import { useEncryptedSettings } from './useEncryptedSettings';
 import { useFollowList } from './useFollowActions';
 import { useReadNotificationIds, getLocalNotificationsCursor, setLocalNotificationsCursor } from './useReadNotificationIds';
 import { ALL_NOTIFICATION_KINDS, getEnabledNotificationKinds } from '@/lib/notificationKinds';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { toast } from '@/hooks/useToast';
 
 const PAGE_SIZE = 20;
+
+/** Deadline for each notifications page; the pool resolves partial/empty on timeout. */
+const NOTIFICATIONS_TIMEOUT_MS = 5_000;
 
 export interface NotificationItem {
   /** The notification event (kind 1, 6, 16, 7, 8, 9735, 8333, 9802, 1111, 1222, or 1244). */
@@ -58,6 +62,8 @@ interface NotificationPage {
   items: NotificationItem[];
   /** Oldest event timestamp in this page, used for cursor-based pagination. */
   oldestTimestamp: number;
+  /** False when this page's read timed out before any relay answered. */
+  relayReachable: boolean;
 }
 
 export interface NotificationData {
@@ -79,6 +85,11 @@ export interface NotificationData {
   hasFetched: boolean;
   /** True when the notifications query failed (relay error/timeout). */
   isError: boolean;
+  /**
+   * Whether every notifications page completed before its deadline. False
+   * with zero items means no relay answered — not a genuinely empty inbox.
+   */
+  relayReachable: boolean | undefined;
   /** The error that caused the failed notifications query, if any. */
   error: Error | null;
   /** Retry the notifications query after a failure. */
@@ -228,7 +239,7 @@ export function useNotifications(): NotificationData {
   const infiniteQuery = useInfiniteQuery<NotificationPage, Error>({
     queryKey: ['notifications', user?.pubkey ?? '', kindsKey, authorsKey],
     queryFn: async ({ pageParam, signal }) => {
-      if (!user) return { items: [], oldestTimestamp: Math.floor(Date.now() / 1000) };
+      if (!user) return { items: [], oldestTimestamp: Math.floor(Date.now() / 1000), relayReachable: true };
 
       const filter: Record<string, unknown> = {
         kinds: enabledKinds,
@@ -242,10 +253,16 @@ export function useNotifications(): NotificationData {
         filter.until = pageParam;
       }
 
-      const events = await nostr.query(
-        [filter as { kinds: number[]; '#p': string[]; limit: number; authors?: string[]; until?: number }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) },
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [filter as { kinds: number[]; '#p': string[]; limit: number; authors?: string[]; until?: number }],
+            { signal: readSignal },
+          ),
+        signal,
+        NOTIFICATIONS_TIMEOUT_MS,
       );
+      const events = read.data;
 
       const rawEvents = Array.isArray(events) ? events : [];
 
@@ -329,7 +346,7 @@ export function useNotifications(): NotificationData {
         return [{ event: ev, referencedEvent }];
       });
 
-      return { items, oldestTimestamp };
+      return { items, oldestTimestamp, relayReachable: read.relayReachable };
     },
     getNextPageParam: (lastPage) => {
       if (!lastPage || lastPage.items.length === 0) return undefined;
@@ -400,6 +417,12 @@ export function useNotifications(): NotificationData {
       return true;
     });
   }, [data?.pages]);
+
+  // Any page that reached a relay proves the inbox was actually read.
+  const relayReachable = useMemo(
+    () => (data?.pages ? data.pages.some((page) => page.relayReachable) : undefined),
+    [data?.pages],
+  );
 
   // Only use cursor if settings have actually loaded, otherwise null.
   // The local cursor is the durable per-device floor: it survives signer
@@ -530,6 +553,7 @@ export function useNotifications(): NotificationData {
     isLoading,
     hasFetched: isFetched,
     isError,
+    relayReachable,
     error: error ?? null,
     refetch: () => { void refetch(); },
     hasNextPage: hasNextPage ?? false,
