@@ -1,13 +1,20 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
+import { FailedReadState } from '@/components/FailedReadState';
 import { TrendSparkline } from '@/components/TrendSparkline';
 import { useTrendingTags, useTagSparklines } from '@/hooks/useTrending';
 import { formatNumber } from '@/lib/formatNumber';
 
 /** Compact trending tags widget for the right sidebar. */
 export function TrendingWidget() {
-  const { data: trendingTagsResult, isLoading: tagsLoading } = useTrendingTags(true);
+  const {
+    data: trendingTagsResult,
+    isLoading: tagsLoading,
+    isFetching: tagsFetching,
+    relayReachable: tagsReachable,
+    refetch: refetchTags,
+  } = useTrendingTags(true);
 
   const trendingTags = trendingTagsResult?.tags;
   const labelCreatedAt = trendingTagsResult?.labelCreatedAt ?? 0;
@@ -32,6 +39,16 @@ export function TrendingWidget() {
   }
 
   if (!trendingTags || trendingTags.length === 0) {
+    if (tagsReachable === false) {
+      return (
+        <FailedReadState
+          message="Couldn't reach any relay, so trends didn't load."
+          onRetry={() => { void refetchTags(); }}
+          isRetrying={tagsFetching}
+          className="py-4"
+        />
+      );
+    }
     return <p className="text-sm text-muted-foreground p-1">No trends available.</p>;
   }
 

@@ -38,6 +38,7 @@ import { useCuratedAppFeed } from '@/hooks/useCuratedAppFeed';
 import { useInfiniteHotFeed } from '@/hooks/useTrending';
 import { useStickyFeedItems } from '@/hooks/useStickyFeedItems';
 import { getEnabledFeedKinds } from '@/lib/extraKinds';
+import { queryWithReachability, type RelayReadResult } from '@/lib/relayQuery';
 import { eventToMediaItem } from '@/lib/mediaUtils';
 import { tryNeventEncode } from '@/lib/safeNip19';
 import { SafeImage } from '@/components/SafeImage';
@@ -571,11 +572,11 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
   // seeded item, keeps the genuine empty state (partial data is preserved by
   // the item-list branch above).
   const relayUnreachable = useMemo(() => {
-    if (useAppQuery || isTopicTab) return false;
+    if (useAppQuery) return false;
     const pages = rawData?.pages as { relayReachable?: boolean }[] | undefined;
     if (!pages || pages.length === 0) return false;
     return pages.every((page) => page.relayReachable === false);
-  }, [rawData?.pages, useAppQuery, isTopicTab]);
+  }, [rawData?.pages, useAppQuery]);
 
   // Distinguish the empty-state cases so the message + CTAs match the cause:
   //   - Follows tab with zero follows → "follow some people" (no retry).
@@ -970,6 +971,16 @@ export function SavedFeedContent({ feed }: { feed: SavedFeed }) {
   // (or account) changes — this component is reused across saved feed tabs.
   const feedItems = useStickyFeedItems(derivedItems, `${user?.pubkey ?? ''}:${feed.id}`);
 
+  // A page reports `relayReachable: false` when its read hit the deadline
+  // before any relay answered. With zero items and no reachable page, an empty
+  // list is a connection failure — "No posts found" would be a claim we cannot
+  // support. One reachable page keeps the genuine empty state.
+  const relayUnreachable = useMemo(() => {
+    const pages = rawData?.pages;
+    if (!pages || pages.length === 0) return false;
+    return pages.every((page) => page.relayReachable === false);
+  }, [rawData?.pages]);
+
   if (isLoading && feedItems.length === 0) {
     return (
       <div className="divide-y divide-border">
@@ -986,6 +997,16 @@ export function SavedFeedContent({ feed }: { feed: SavedFeed }) {
         <PullToRefresh onRefresh={handleRefresh}>
           <FailedReadState
             message={`Couldn't load posts for "${feed.label}".`}
+            onRetry={() => { void refetchTabFeed(); }}
+          />
+        </PullToRefresh>
+      );
+    }
+    if (relayUnreachable) {
+      return (
+        <PullToRefresh onRefresh={handleRefresh}>
+          <FailedReadState
+            message={`Couldn't reach any relay, so posts for "${feed.label}" didn't load. This may not mean there are none.`}
             onRetry={() => { void refetchTabFeed(); }}
           />
         </PullToRefresh>
@@ -1027,6 +1048,9 @@ export function SavedFeedContent({ feed }: { feed: SavedFeed }) {
   );
 }
 
+/** Deadline for a hashtag/geotag tab read; the pool resolves partial/empty on timeout. */
+const TAG_FEED_TIMEOUT_MS = 4000;
+
 /** Renders a feed of posts tagged with a specific hashtag. Exported for tests. */
 export function HashtagFeedContent({ tag }: { tag: string }) {
   const { nostr } = useNostr();
@@ -1039,16 +1063,23 @@ export function HashtagFeedContent({ tag }: { tag: string }) {
   const queryKey = useMemo(() => ['hashtag-feed', tag, kindsKey], [tag, kindsKey]);
   const handleRefresh = usePageRefresh(queryKey);
 
-  const { data: events, isLoading, isError, isFetching, refetch } = useQuery<NostrEvent[]>({
+  const { data: read, isLoading, isError, isFetching, refetch } = useQuery<RelayReadResult<NostrEvent>>({
     queryKey,
     queryFn: async ({ signal }) => {
       const appRelays = nostr.group(APP_SEARCH_RELAYS);
-      return appRelays.query(
-        [{ kinds, '#t': [tag.toLowerCase()], limit: 40 }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]) },
+      return queryWithReachability(
+        (readSignal) =>
+          appRelays.query(
+            [{ kinds, '#t': [tag.toLowerCase()], limit: 40 }],
+            { signal: readSignal },
+          ),
+        signal,
+        TAG_FEED_TIMEOUT_MS,
       );
     },
   });
+  const events = read?.data;
+  const relayUnreachable = read?.relayReachable === false;
 
   const derivedEvents = useMemo((): NostrEvent[] => {
     if (!events) return [];
@@ -1079,6 +1110,19 @@ export function HashtagFeedContent({ tag }: { tag: string }) {
               ? `Something went wrong loading posts with #${tag}.`
               : `We couldn't load posts with #${tag}.`
           }
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+          isOffline={!isOnline}
+        />
+      </PullToRefresh>
+    );
+  }
+
+  if (relayUnreachable && filteredEvents.length === 0) {
+    return (
+      <PullToRefresh onRefresh={handleRefresh}>
+        <FeedEmptyState
+          message="Couldn't reach any relay, so posts didn't load."
           onRetry={() => refetch()}
           isRetrying={isFetching}
           isOffline={!isOnline}
@@ -1118,17 +1162,25 @@ export function GeotagFeedContent({ tag }: { tag: string }) {
   const queryKey = useMemo(() => ['geotag-feed', tag, kindsKey], [tag, kindsKey]);
   const handleRefresh = usePageRefresh(queryKey);
 
-  const { data: events, isLoading, isError, isFetching, refetch } = useQuery<NostrEvent[]>({
+  const { data: read, isLoading, isError, isFetching, refetch } = useQuery<RelayReadResult<NostrEvent>>({
     queryKey,
     queryFn: async ({ signal }) => {
       const appRelays = nostr.group(APP_SEARCH_RELAYS);
       const filter = { kinds, limit: 40 } as Record<string, unknown>;
       filter['#g'] = [tag];
-      return appRelays.query([filter as Parameters<typeof appRelays.query>[0][number]], {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
-      });
+      return queryWithReachability(
+        (readSignal) =>
+          appRelays.query(
+            [filter as Parameters<typeof appRelays.query>[0][number]],
+            { signal: readSignal },
+          ),
+        signal,
+        TAG_FEED_TIMEOUT_MS,
+      );
     },
   });
+  const events = read?.data;
+  const relayUnreachable = read?.relayReachable === false;
 
   const derivedEvents = useMemo((): NostrEvent[] => {
     if (!events) return [];
@@ -1159,6 +1211,19 @@ export function GeotagFeedContent({ tag }: { tag: string }) {
               ? `Something went wrong loading posts near ${tag}.`
               : `We couldn't load posts near ${tag}.`
           }
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+          isOffline={!isOnline}
+        />
+      </PullToRefresh>
+    );
+  }
+
+  if (relayUnreachable && filteredEvents.length === 0) {
+    return (
+      <PullToRefresh onRefresh={handleRefresh}>
+        <FeedEmptyState
+          message="Couldn't reach any relay, so posts didn't load."
           onRetry={() => refetch()}
           isRetrying={isFetching}
           isOffline={!isOnline}

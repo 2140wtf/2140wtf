@@ -3,6 +3,7 @@ import { Flame, Loader2, Swords, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useInView } from "react-intersection-observer";
 import { ClientUsersChart } from "@/components/ClientUsersChart";
+import { FeedEmptyState } from "@/components/FeedEmptyState";
 import { NoteCard } from "@/components/NoteCard";
 import { PageHeader } from "@/components/PageHeader";
 import { PullToRefresh } from "@/components/PullToRefresh";
@@ -34,6 +35,8 @@ export function TrendsPage() {
     data: sortedData,
     isPending: sortedPending,
     isLoading: sortedLoading,
+    isFetching: sortedFetching,
+    refetch: refetchSorted,
     fetchNextPage: fetchNextSorted,
     hasNextPage: hasNextSorted,
     isFetchingNextPage: isFetchingNextSorted,
@@ -44,7 +47,7 @@ export function TrendsPage() {
   const sortedPosts = useMemo(() => {
     const seen = new Set<string>();
     return (
-      sortedData?.pages.flat().filter((event) => {
+      sortedData?.pages.flatMap((page) => page.events).filter((event) => {
         if (seen.has(event.id)) return false;
         seen.add(event.id);
         if (muteItems.length > 0 && isEventMuted(event, muteItems))
@@ -53,6 +56,15 @@ export function TrendsPage() {
       }) ?? []
     );
   }, [sortedData?.pages, muteItems]);
+
+  // Zero posts with every loaded page unreachable is a connection failure, not
+  // evidence that nothing is trending. One reachable page keeps the real empty
+  // copy, and any partial/cached posts still render.
+  const relayUnreachable = useMemo(() => {
+    const pages = sortedData?.pages;
+    if (!pages || pages.length === 0) return false;
+    return pages.every((page) => page.relayReachable === false);
+  }, [sortedData?.pages]);
 
   // Intersection observer for infinite scroll on sorted posts
   const { ref: sortedScrollRef, inView: sortedInView } = useInView({
@@ -120,6 +132,12 @@ export function TrendsPage() {
               </div>
             )}
           </div>
+        ) : relayUnreachable ? (
+          <FeedEmptyState
+            message="Couldn't reach any relay, so trending posts didn't load."
+            onRetry={() => { void refetchSorted(); }}
+            isRetrying={sortedFetching}
+          />
         ) : (
           <EmptyState message={`No ${trendSort} posts right now.`} />
         )}
