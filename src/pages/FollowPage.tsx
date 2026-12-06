@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/useToast';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { useProfileFeed, filterByTab } from '@/hooks/useProfileFeed';
 import { useAddrEvent, type AddrCoords } from '@/hooks/useEvent';
+import { FailedReadState } from '@/components/FailedReadState';
 import { parsePackEvent } from '@/lib/packUtils';
 import { PeopleListFeedTab, MemberCard, MemberCardSkeleton } from '@/components/PeopleListDetailContent';
 import { FollowAllSplitButton } from '@/components/FollowAllSplitButton';
@@ -386,7 +387,13 @@ function FollowView({ pubkey }: { pubkey: string }) {
 type PackTab = 'feed' | 'members';
 
 function FollowPackView({ addr, relays }: { addr: AddrCoords; relays?: string[] }) {
-  const { data: event, isLoading: eventLoading } = useAddrEvent(addr, relays);
+  const {
+    data: event,
+    isLoading: eventLoading,
+    isError: eventError,
+    refetch: refetchEvent,
+    isFetching: eventFetching,
+  } = useAddrEvent(addr, relays);
   const { user } = useCurrentUser();
   const { config } = useAppContext();
   const { data: followList } = useFollowList();
@@ -437,6 +444,29 @@ function FollowPackView({ addr, relays }: { addr: AddrCoords; relays?: string[] 
             </div>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  // A failed read means we don't know whether the pack exists — say so instead
+  // of claiming it was not found. A reachable empty read is a real not-found.
+  if (!event && eventError) {
+    return (
+      <div className="h-dvh flex flex-col bg-background/85">
+        <div className="shrink-0">
+          <div className="h-36 md:h-48 bg-secondary relative">
+            <Link to="/" className="absolute top-3 left-3">
+              <div className="bg-background/85 rounded-full">
+                <AppLogo size={48} />
+              </div>
+            </Link>
+          </div>
+        </div>
+        <FailedReadState
+          message="Couldn't load this follow pack."
+          onRetry={() => void refetchEvent()}
+          isRetrying={eventFetching}
+        />
       </div>
     );
   }

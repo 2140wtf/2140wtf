@@ -107,13 +107,15 @@ export function EmbeddedNaddr(props: EmbeddedNaddrProps) {
 }
 
 function EmbeddedNaddrInner({ addr, className, disableHoverCards, sourceUrl }: EmbeddedNaddrProps) {
-  const { data: event, isLoading, isError } = useAddrEvent(addr);
+  const { data: event, isLoading } = useAddrEvent(addr);
 
   if (isLoading) {
     return <EmbeddedNaddrSkeleton className={className} />;
   }
 
-  if (isError || !event) {
+  // Render any event we have — even if a later background refetch failed.
+  // The tombstone only claims the read returned nothing.
+  if (!event) {
     return <EmbeddedNaddrTombstone addr={addr} className={className} />;
   }
 
