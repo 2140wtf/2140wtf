@@ -179,6 +179,24 @@ export function NotificationSettings() {
     }
   }, []);
 
+  /** Report a failed settings write without pretending it persisted. */
+  const reportSaveFailure = (description: string) => {
+    toast({
+      title: "Couldn't save notification settings",
+      description,
+      variant: 'destructive',
+    });
+  };
+
+  /** Report a failed nostr-push sync (the NIP-78 write may still have succeeded). */
+  const reportSyncFailure = () => {
+    toast({
+      title: "Couldn't sync push preferences",
+      description: 'Your change was saved, but the push server may still send the notifications you turned off. Try toggling again.',
+      variant: 'destructive',
+    });
+  };
+
   const handleTogglePush = async (enabled: boolean) => {
     if (enabled && !isNative) {
       if (!('Notification' in window)) return;
@@ -194,61 +212,114 @@ export function NotificationSettings() {
           await enablePush(user.pubkey, prefs);
         } catch (err) {
           console.error('[push] Registration failed:', err);
-          toast({ title: 'Failed to enable notifications', description: 'Please try again.' });
+          toast({ title: 'Failed to enable notifications', description: 'Please try again.', variant: 'destructive' });
           return; // Don't persist enabled=true if registration failed
         }
       }
-      updateSettings.mutateAsync({ notificationsEnabled: true }).catch(() => {});
+
+      try {
+        await updateSettings.mutateAsync({ notificationsEnabled: true });
+      } catch (err) {
+        console.error('[settings] Failed to persist notificationsEnabled:', err);
+        // Nothing was saved — undo the registration we just made so the
+        // toggle reflects the persisted value instead of a half-applied one.
+        await disablePush().catch((disableErr) => {
+          console.error('[push] Failed to roll back registration:', disableErr);
+        });
+        reportSaveFailure('Push was registered, but the preference was not saved. Please try again.');
+      }
       return;
     }
 
     if (!enabled && !isNative) {
-      await disablePush().catch((err) => console.error('[push] Failed to disable:', err));
-      updateSettings.mutateAsync({ notificationsEnabled: false }).catch(() => {});
+      try {
+        await disablePush();
+      } catch (err) {
+        console.error('[push] Failed to disable:', err);
+        toast({
+          title: "Couldn't turn off notifications",
+          description: 'Push is still active on this device. Please try again.',
+          variant: 'destructive',
+        });
+        return; // Don't claim disabled when the device is still subscribed
+      }
+
+      try {
+        await updateSettings.mutateAsync({ notificationsEnabled: false });
+      } catch (err) {
+        console.error('[settings] Failed to persist notificationsEnabled:', err);
+        reportSaveFailure('Push was turned off on this device, but the preference was not saved. Please try again.');
+      }
       return;
     }
 
     // Native path — toggle drives NIP-78 setting directly.
     setNativePushEnabled(enabled);
-    updateSettings.mutateAsync({ notificationsEnabled: enabled }).catch(() => {
+    try {
+      await updateSettings.mutateAsync({ notificationsEnabled: enabled });
+    } catch (err) {
+      console.error('[settings] Failed to persist notificationsEnabled:', err);
       setNativePushEnabled(!enabled); // roll back on failure
-    });
-  };
-
-  const handleToggleType = (key: NotificationPrefKey, enabled: boolean) => {
-    const next = { ...prefs, [key]: enabled };
-    setPrefs(next);
-    updateSettings.mutateAsync({ notificationPreferences: next }).catch(() => {
-      setPrefs((p) => ({ ...p, [key]: !enabled })); // roll back on failure
-    });
-    // Sync the active/inactive state with the nostr-push server so disabled
-    // types stop generating push notifications.
-    if (pushEnabled && !isNative && user) {
-      syncPushPreferences(next, user.pubkey).catch((err) => {
-        console.error('[push] Failed to sync preferences:', err);
-      });
+      reportSaveFailure('Your change was not saved. Please try again.');
     }
   };
 
-  const handleStyleChange = (style: 'push' | 'persistent') => {
-    const prev = notificationStyle;
-    setNotificationStyle(style);
-    updateSettings.mutateAsync({ notificationStyle: style }).catch(() => {
-      setNotificationStyle(prev); // roll back on failure
-    });
+  const handleToggleType = async (key: NotificationPrefKey, enabled: boolean) => {
+    const next = { ...prefs, [key]: enabled };
+    setPrefs(next);
+    try {
+      await updateSettings.mutateAsync({ notificationPreferences: next });
+    } catch (err) {
+      console.error('[settings] Failed to save notification preference:', err);
+      setPrefs((p) => ({ ...p, [key]: !enabled })); // roll back on failure
+      reportSaveFailure('Your change was not saved. Please try again.');
+      return;
+    }
+    // Sync the active/inactive state with the nostr-push server so disabled
+    // types stop generating push notifications.
+    if (pushEnabled && !isNative && user) {
+      try {
+        const sync = await syncPushPreferences(next, user.pubkey);
+        if (sync.failed > 0) reportSyncFailure();
+      } catch (err) {
+        console.error('[push] Failed to sync preferences:', err);
+        reportSyncFailure();
+      }
+    }
   };
 
-  const handleToggleOnlyFollowing = (enabled: boolean) => {
+  const handleStyleChange = async (style: 'push' | 'persistent') => {
+    const prev = notificationStyle;
+    setNotificationStyle(style);
+    try {
+      await updateSettings.mutateAsync({ notificationStyle: style });
+    } catch (err) {
+      console.error('[settings] Failed to save notification style:', err);
+      setNotificationStyle(prev); // roll back on failure
+      reportSaveFailure('Your delivery method was not saved. Please try again.');
+    }
+  };
+
+  const handleToggleOnlyFollowing = async (enabled: boolean) => {
     const next = { ...prefs, onlyFollowing: enabled };
     setPrefs(next);
-    updateSettings.mutateAsync({ notificationPreferences: next }).catch(() => {
+    try {
+      await updateSettings.mutateAsync({ notificationPreferences: next });
+    } catch (err) {
+      console.error('[settings] Failed to save onlyFollowing preference:', err);
       setPrefs((p) => ({ ...p, onlyFollowing: !enabled })); // roll back on failure
-    });
+      reportSaveFailure('Your change was not saved. Please try again.');
+      return;
+    }
     // Sync the authors filter with nostr-push so $contacts is applied/removed
     if (pushEnabled && !isNative && user) {
-      syncPushPreferences(next, user.pubkey).catch((err) => {
+      try {
+        const sync = await syncPushPreferences(next, user.pubkey);
+        if (sync.failed > 0) reportSyncFailure();
+      } catch (err) {
         console.error('[push] Failed to sync onlyFollowing preference:', err);
-      });
+        reportSyncFailure();
+      }
     }
   };
 
