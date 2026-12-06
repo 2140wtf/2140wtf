@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   conversations: [] as unknown[],
   isLoading: false,
   loadError: null as string | null,
+  relayReachable: true,
 }));
 
 vi.mock('@/hooks/useDmInbox', () => ({
@@ -16,6 +17,7 @@ vi.mock('@/hooks/useDmInbox', () => ({
     conversations: state.conversations,
     isLoading: state.isLoading,
     loadError: state.loadError,
+    relayReachable: state.relayReachable,
     retry,
   }),
 }));
@@ -24,6 +26,7 @@ beforeEach(() => {
   state.conversations = [];
   state.isLoading = false;
   state.loadError = null;
+  state.relayReachable = true;
   retry.mockReset();
 });
 
@@ -42,6 +45,17 @@ describe('useGammaOrders — inbox read failures are surfaced', () => {
     const { result } = renderHook(() => useGammaOrders('b'.repeat(64)));
 
     expect(result.current.loadError).toBeNull();
+    expect(result.current.relayReachable).toBe(true);
+    expect(result.current.orders).toEqual([]);
+  });
+
+  it('forwards an unreachable inbox so an empty list is not "no orders"', () => {
+    state.relayReachable = false;
+
+    const { result } = renderHook(() => useGammaOrders('b'.repeat(64)));
+
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.relayReachable).toBe(false);
     expect(result.current.orders).toEqual([]);
   });
 

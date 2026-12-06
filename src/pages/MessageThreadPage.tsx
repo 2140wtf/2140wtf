@@ -29,7 +29,7 @@ export function MessageThreadPage() {
   const navigate = useNavigate();
   const { config } = useAppContext();
   const { user } = useCurrentUser();
-  const { conversations, isLoading, loadError, retry, addMessage } = useDmInbox();
+  const { conversations, isLoading, loadError, relayReachable, retry, addMessage } = useDmInbox();
   const { sendMessage, isPending } = useNip17SendMessage();
   const { markConversationRead } = useDmReadCursors();
   const { toast } = useToast();
@@ -60,8 +60,10 @@ export function MessageThreadPage() {
 
   // While the inbox is still loading, or after a failed read left this thread
   // unknown, we cannot honestly claim there are no messages — and the composer
-  // stays disabled so a send does not race an unresolved conversation.
-  const threadUnavailable = !conversation && (isLoading || !!loadError);
+  // stays disabled so a send does not race an unresolved conversation. An
+  // unreachable backfill is the same situation: the thread may exist on the
+  // relay that never answered.
+  const threadUnavailable = !conversation && (isLoading || !!loadError || !relayReachable);
 
   const author = useAuthor(recipientPubkey);
   const metadata = author.data?.metadata;
@@ -187,11 +189,19 @@ export function MessageThreadPage() {
               </div>
             );
           })
-        ) : loadError ? (
+        ) : loadError || !relayReachable ? (
           <div className="text-center text-muted-foreground py-12" role="alert">
             <AlertCircle className="mx-auto size-8 mb-3 opacity-60" />
-            <p className="text-foreground">Couldn&apos;t load this conversation.</p>
-            <p className="text-sm mt-1">{loadError}</p>
+            {loadError ? (
+              <>
+                <p className="text-foreground">Couldn&apos;t load this conversation.</p>
+                <p className="text-sm mt-1">{loadError}</p>
+              </>
+            ) : (
+              <p className="text-foreground">
+                Couldn&apos;t reach any relay, so messages didn&apos;t load.
+              </p>
+            )}
             <Button variant="outline" size="sm" className="mt-4" onClick={retry}>
               Retry
             </Button>

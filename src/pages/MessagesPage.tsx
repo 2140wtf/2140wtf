@@ -34,7 +34,7 @@ export function MessagesPage() {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
   const navigate = useNavigate();
-  const { conversations, isLoading, loadError, retry } = useDmInbox();
+  const { conversations, isLoading, loadError, relayReachable, retry } = useDmInbox();
   const { getCursor } = useDmReadCursors();
   const {
     groups,
@@ -130,11 +130,21 @@ export function MessagesPage() {
                 <ConversationSkeleton key={i} />
               ))}
             </div>
-          ) : loadError && conversations.length === 0 ? (
+          ) : (loadError || !relayReachable) && conversations.length === 0 ? (
             <div className="py-16 px-4 text-center text-muted-foreground" role="alert">
               <AlertCircle className="mx-auto size-10 mb-3 opacity-60" />
-              <p className="text-foreground">Couldn&apos;t load messages.</p>
-              <p className="text-sm mt-1 max-w-sm mx-auto">{loadError}</p>
+              {loadError ? (
+                <>
+                  <p className="text-foreground">Couldn&apos;t load messages.</p>
+                  <p className="text-sm mt-1 max-w-sm mx-auto">{loadError}</p>
+                </>
+              ) : (
+                // A timeout is not an empty inbox: no relay reached EOSE, so
+                // claiming "No messages yet" would be a lie.
+                <p className="text-foreground">
+                  Couldn&apos;t reach any relay, so messages didn&apos;t load.
+                </p>
+              )}
               <Button variant="outline" size="sm" className="mt-4" onClick={retry}>
                 Retry
               </Button>

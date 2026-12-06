@@ -51,7 +51,7 @@ function OrdersSkeleton() {
 export function OrdersTab({ pubkey }: OrdersTabProps) {
   const now = useNow();
   const { user } = useCurrentUser();
-  const { orders, isLoading, loadError, retry } = useGammaOrders(pubkey);
+  const { orders, isLoading, loadError, relayReachable, retry } = useGammaOrders(pubkey);
   const navigate = useNavigate();
   const [detailOrder, setDetailOrder] = useState<GammaOrder | null>(null);
 
@@ -65,6 +65,15 @@ export function OrdersTab({ pubkey }: OrdersTabProps) {
   if (sortedOrders.length === 0) {
     if (loadError) {
       return <FailedReadState message="Couldn't load orders." onRetry={retry} />;
+    }
+    if (!relayReachable) {
+      // Same as the inbox: a timed-out read is not an empty order history.
+      return (
+        <FailedReadState
+          message="Couldn't reach any relay, so orders didn't load."
+          onRetry={retry}
+        />
+      );
     }
     return (
       <div className="py-12 text-center text-muted-foreground">

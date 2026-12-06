@@ -9,6 +9,12 @@ interface DmInboxContextValue {
   isLoading: boolean;
   /** Non-null when the inbox read failed, so an empty list is not "no messages". */
   loadError: string | null;
+  /**
+   * False when a backfill page ended without EOSE — no relay answered at all,
+   * or pagination was cut short by the per-page deadline. With zero
+   * conversations this is a failed read, not an empty inbox.
+   */
+  relayReachable: boolean;
   /** Restart the inbox backfill + live subscription (e.g. after a failed read). */
   retry: () => void;
   addMessage: (message: Nip17Message) => void;
@@ -18,6 +24,7 @@ const DmInboxContext = createContext<DmInboxContextValue>({
   conversations: [],
   isLoading: false,
   loadError: null,
+  relayReachable: true,
   retry: () => {},
   addMessage: () => {},
 });
@@ -30,11 +37,11 @@ const DmInboxContext = createContext<DmInboxContextValue>({
  * all consumers to read the same live state.
  */
 export function DmInboxProvider({ children }: { children: React.ReactNode }) {
-  const { conversations, isLoading, loadError, retry, addMessage } = useNip17Inbox();
+  const { conversations, isLoading, loadError, relayReachable, retry, addMessage } = useNip17Inbox();
   useDmReadCursorsSync();
 
   return (
-    <DmInboxContext.Provider value={{ conversations, isLoading, loadError, retry, addMessage }}>
+    <DmInboxContext.Provider value={{ conversations, isLoading, loadError, relayReachable, retry, addMessage }}>
       {children}
     </DmInboxContext.Provider>
   );

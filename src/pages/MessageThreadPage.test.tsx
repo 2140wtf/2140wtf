@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     conversations: [] as unknown[],
     isLoading: false,
     loadError: null as string | null,
+    relayReachable: true,
     retry: vi.fn(),
     addMessage: vi.fn(),
   },
@@ -66,6 +67,7 @@ describe('MessageThreadPage honest empty vs failed states', () => {
     mocks.inbox.conversations = [];
     mocks.inbox.isLoading = false;
     mocks.inbox.loadError = null;
+    mocks.inbox.relayReachable = true;
     mocks.inbox.retry.mockReset();
     mocks.inbox.addMessage.mockReset();
     mocks.sendMessage.mockReset();
@@ -78,6 +80,21 @@ describe('MessageThreadPage honest empty vs failed states', () => {
     renderPage();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't load this conversation/);
+    expect(screen.queryByText('No messages yet. Say hello!')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Message...')).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(mocks.inbox.retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an unreachable relay error and disables the composer when no relay answered', async () => {
+    mocks.inbox.relayReachable = false;
+
+    renderPage();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Couldn't reach any relay, so messages didn't load/,
+    );
     expect(screen.queryByText('No messages yet. Say hello!')).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('Message...')).toBeDisabled();
 
