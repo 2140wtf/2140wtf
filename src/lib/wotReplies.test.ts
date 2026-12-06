@@ -5,7 +5,6 @@ import {
   isTrustedBySources,
   isWithinLocalWot,
   partitionFlatByTrust,
-  partitionTreeByTrust,
 } from './wotReplies';
 
 const TRUSTED = 'a'.repeat(64);
@@ -62,8 +61,22 @@ describe('isWithinLocalWot', () => {
 describe('isTrustedBySources', () => {
   const base = { ranks: RANKS, threshold: THRESHOLD, localResolved: true };
 
-  it('passes a ranked author even when the local graph says nothing', () => {
-    expect(isTrustedBySources({ ...base, pubkey: TRUSTED, distance: null })).toBe(true);
+  it('lets the local graph override a high global rank', () => {
+    // A provider can score a bought-follower account 88/100; that is not
+    // trust when the account is nowhere in the viewer's two-hop graph.
+    expect(isTrustedBySources({ ...base, pubkey: TRUSTED, distance: null })).toBe(false);
+  });
+
+  it('falls back to the global rank when the local graph is unavailable', () => {
+    expect(
+      isTrustedBySources({
+        pubkey: TRUSTED,
+        ranks: RANKS,
+        threshold: THRESHOLD,
+        distance: null,
+        localResolved: false,
+      }),
+    ).toBe(true);
   });
 
   it('passes a follow-of-a-follow from the local graph with no ranks at all', () => {
@@ -143,71 +156,5 @@ describe('partitionFlatByTrust', () => {
     );
     expect(visible).toEqual(items);
     expect(hidden).toEqual([]);
-  });
-});
-
-interface Node {
-  author: string;
-  children: Node[];
-}
-
-function node(author: string, children: Node[] = []): Node {
-  return { author, children };
-}
-
-const byAuthor = (pk: string) => isTrustedByRank(pk, RANKS, THRESHOLD);
-
-describe('partitionTreeByTrust', () => {
-  it('collapses an untrusted reply and every reply under it', () => {
-    const spam = node(SPAMMER, [node(SPAMMER)]);
-    const result = partitionTreeByTrust(
-      [spam],
-      (n) => n.author,
-      (n) => n.children,
-      byAuthor,
-    );
-    expect(result.visible).toEqual([]);
-    expect(result.hidden).toEqual([spam]);
-    expect(result.hiddenCount).toBe(2);
-  });
-
-  it('keeps a branch open when a trusted author answered inside it', () => {
-    const spam = node(SPAMMER, [node(TRUSTED)]);
-    const result = partitionTreeByTrust(
-      [spam],
-      (n) => n.author,
-      (n) => n.children,
-      byAuthor,
-    );
-    // The spam parent stays visible so the trusted answer is not swallowed.
-    expect(result.visible).toEqual([spam]);
-    expect(result.hidden).toEqual([]);
-    expect(result.hiddenCount).toBe(0);
-  });
-
-  it('keeps trusted roots and counts hidden replies below them', () => {
-    const root = node(TRUSTED, [node(SPAMMER), node(TRUSTED)]);
-    const result = partitionTreeByTrust(
-      [root],
-      (n) => n.author,
-      (n) => n.children,
-      byAuthor,
-    );
-    expect(result.visible).toEqual([root]);
-    expect(result.hidden).toEqual([]);
-    expect(result.hiddenCount).toBe(1);
-  });
-
-  it('fails open when verdicts are unavailable', () => {
-    const roots = [node(SPAMMER), node(TRUSTED)];
-    const result = partitionTreeByTrust(
-      roots,
-      (n) => n.author,
-      (n) => n.children,
-      () => undefined,
-    );
-    expect(result.visible).toEqual(roots);
-    expect(result.hidden).toEqual([]);
-    expect(result.hiddenCount).toBe(0);
   });
 });

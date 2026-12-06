@@ -63,13 +63,17 @@ export function isWithinLocalWot(
 }
 
 /**
- * The combined verdict used by reply surfaces: global NIP-85 rank OR the
- * viewer's own follow graph, whichever says yes.
+ * The combined verdict used by reply surfaces.
  *
- * Fails open only when neither source has data. An empty rank map (the
- * assertions relays answered with nothing) does not count as data on its own;
- * a resolved local graph does, so spam still collapses during an NIP-85
- * outage.
+ * Replies answer "do I know this person?", so the viewer's **own follow
+ * graph wins whenever it is loaded**: inside two hops is trusted, outside is
+ * not — even if a global rank is high. A spam account with 136 bought
+ * followers can score 88 on a global provider while being nowhere in the
+ * viewer's graph; global rank must not override that.
+ *
+ * Global NIP-85 rank is only the fallback when the local graph is unavailable
+ * (no follows yet, or the graph fetch failed). Fails open only when neither
+ * source has data.
  */
 export function isTrustedBySources({
   pubkey,
@@ -91,13 +95,14 @@ export function isTrustedBySources({
   if (threshold <= 0) return undefined;
   if (exempt?.has(pubkey)) return true;
 
-  const rank = ranks?.get(pubkey);
-  if (rank !== undefined && rank >= threshold) return true;
-  if (localResolved && isWithinLocalWot(distance)) return true;
+  // The viewer's graph decides when it is available, including "not in it".
+  if (localResolved) return isWithinLocalWot(distance);
 
-  const ranksResolved = ranks !== undefined && ranks.size > 0;
-  if (!localResolved && !ranksResolved) return undefined;
-  return false;
+  // No local graph: fall back to the global provider's rank.
+  if (ranks !== undefined && ranks.size > 0) {
+    return (ranks.get(pubkey) ?? 0) >= threshold;
+  }
+  return undefined;
 }
 
 /** Split a flat list of items by their author's trust verdict. */
@@ -116,49 +121,4 @@ export function partitionFlatByTrust<T>(
     }
   }
   return { visible, hidden };
-}
-
-/**
- * Split reply roots into the trees to show and the roots to collapse.
- *
- * A node is kept when its author is trusted, or when any reply beneath it is.
- * That is what stops a collapsed spam reply from swallowing a real
- * conversation underneath it: the trusted answer keeps the whole branch open.
- *
- * `hiddenCount` counts every reply in the collapsed branches (not only the
- * roots), so the "Show N replies" row tells the truth.
- */
-export function partitionTreeByTrust<T>(
-  roots: readonly T[],
-  getAuthor: (node: T) => string,
-  getChildren: (node: T) => readonly T[],
-  isTrusted: (pubkey: string) => WotTrustVerdict,
-): { visible: T[]; hidden: T[]; hiddenCount: number } {
-  interface Visited {
-    keep: boolean;
-    hidden: number;
-  }
-
-  const visit = (node: T): Visited => {
-    const children = getChildren(node).map(visit);
-    const trustedBelow = children.some((child) => child.keep);
-    const keep = isTrusted(getAuthor(node)) !== false || trustedBelow;
-    let hidden = children.reduce((total, child) => total + child.hidden, 0);
-    if (!keep) hidden += 1;
-    return { keep, hidden };
-  };
-
-  const visible: T[] = [];
-  const hidden: T[] = [];
-  let hiddenCount = 0;
-  for (const root of roots) {
-    const result = visit(root);
-    hiddenCount += result.hidden;
-    if (result.keep) {
-      visible.push(root);
-    } else {
-      hidden.push(root);
-    }
-  }
-  return { visible, hidden, hiddenCount };
 }
