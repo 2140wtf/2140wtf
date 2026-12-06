@@ -91,6 +91,13 @@ function formatTimeLeft(endSec: number, nowSec: number): string {
   return `${Math.max(1, Math.floor(s / 60))}m`;
 }
 
+/** A real deadline is a positive, finite epoch second. A legacy 0 (or a
+ *  malformed value) is a placeholder, not 1970 - it must never render a
+ *  countdown ("1m" for a deadline that does not exist). */
+function hasDeadline(endSec: number | undefined): endSec is number {
+  return typeof endSec === 'number' && Number.isFinite(endSec) && endSec > 0;
+}
+
 const STATUS_STYLE: Record<NonNullable<CampaignCardDraft['status']>, { label: string; color: string }> = {
   locked: { label: 'Locked', color: 'var(--np-muted)' },
   unlocked: { label: 'Funded', color: 'var(--np-accent-2)' },
@@ -124,7 +131,12 @@ export const FundingCampaignCard = React.memo(function FundingCampaignCard({
   const pct = campaign.goalSats > 0
     ? Math.min(100, Math.round((campaign.pledgedSats / campaign.goalSats) * 100))
     : 0;
-  const closed = typeof campaign.endTimeSec === 'number' && campaign.endTimeSec < now;
+  const closed = hasDeadline(campaign.endTimeSec) && campaign.endTimeSec < now;
+  const deadlineLabel = !hasDeadline(campaign.endTimeSec)
+    ? 'No deadline'
+    : campaign.endTimeSec < now
+      ? 'Deadline passed'
+      : formatTimeLeft(campaign.endTimeSec, now);
   const st = campaign.status && campaign.status !== 'locked' ? STATUS_STYLE[campaign.status] : null;
   // Fail closed: only an explicit API-backed flag makes a campaign real.
   const isReal = campaign.mainnetCashu === true;
@@ -255,7 +267,7 @@ export const FundingCampaignCard = React.memo(function FundingCampaignCard({
           className="mt-2 flex items-center justify-between text-[10px] uppercase tracking-[0.13em]"
           style={{ fontFamily: 'var(--np-font-mono)', color: 'var(--np-muted)' }}
         >
-          <span>{typeof campaign.endTimeSec === 'number' ? formatTimeLeft(campaign.endTimeSec, now) : 'No deadline'}</span>
+          <span>{deadlineLabel}</span>
         </div>
 
         <div className="mt-3 flex items-center justify-between">

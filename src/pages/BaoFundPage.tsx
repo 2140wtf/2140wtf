@@ -156,13 +156,14 @@ export function BaoFundPage() {
     return counts;
   }, [cards]);
 
+  const feedUnavailable = !feed.loading && feed.source === 'offline';
   const campaignCountLabel = useMemo(() => {
     if (feed.loading) return "Fetching fundraisers…";
-    if (feed.source === "offline") return "Live feed unreachable — nothing cached, no campaigns shown";
+    if (feedUnavailable) return "Live feed unreachable — nothing cached, no campaigns shown";
     if (cards.length === 0) return "No open campaigns yet — create one";
     if (visibleCards.length === 0) return "No campaigns in this category";
     return `${visibleCards.length} campaign${visibleCards.length === 1 ? "" : "s"}`;
-  }, [feed.loading, feed.source, cards.length, visibleCards.length]);
+  }, [feed.loading, feedUnavailable, cards.length, visibleCards.length]);
 
   return (
     <div className="newspaper min-h-screen" style={{ background: "var(--np-bg)", color: "var(--np-ink)" }}>
@@ -224,7 +225,10 @@ export function BaoFundPage() {
                   : { color: "var(--np-ink)", border: "1px solid var(--np-rule)", fontFamily: "var(--np-font-mono)" }
               }
             >
-              {c.label} ({c.id === "all" ? cards.length : (chipCounts.get(c.id) ?? 0)})
+              {c.label}
+              {!feed.loading && !feedUnavailable && (
+                <> ({c.id === "all" ? cards.length : (chipCounts.get(c.id) ?? 0)})</>
+              )}
             </button>
           ))}
         </div>
