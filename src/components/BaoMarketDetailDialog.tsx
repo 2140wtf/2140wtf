@@ -17,16 +17,8 @@ import { cn } from '@/lib/utils';
 import { openUrl } from '@/lib/downloadFile';
 import { baoMarketWebUrl, getBaoNetwork } from '@/lib/baoNetwork';
 import { marketStatusLabel } from '@/lib/baoMarketState';
+import { formatMarketEndUtc } from '@/lib/marketEnd';
 import type { BaoMarket } from '@/lib/baoMarketParser';
-
-function formatEndDate(timestamp: number): string {
-  if (!timestamp || timestamp <= 0) return 'No end date';
-  return new Date(timestamp * 1000).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 function formatDate(timestamp: number): string {
   return new Date(timestamp * 1000).toLocaleDateString(undefined, {
@@ -115,7 +107,7 @@ export function BaoMarketDetailDialog({
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <span className="text-muted-foreground block">Ends</span>
-              <span>{formatEndDate(market.endTime)}</span>
+              <span>{formatMarketEndUtc(market.endTime)}</span>
             </div>
             <div>
               <span className="text-muted-foreground block">Created</span>

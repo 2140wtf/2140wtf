@@ -1464,12 +1464,27 @@ A reader validates STRUCTURE before rendering — the relay is open, so malforme
 | `title` | Yes* | Market question. May also live in a `data` tag JSON or content JSON. |
 | `c` / `category` | Yes | Display category (e.g. `crypto`, `bao-fund`, `sports`). |
 | `n` / `network` | Yes | Network the market settles on. The public deployment is the signet demo (`demo`); readers MUST only show events matching their own network. |
-| `end` | Yes | Unix seconds when trading closes. |
+| `end` | Yes | Unix seconds when trading closes. If the close was specified as a calendar day, it MUST be the **last second of that day in UTC** (`23:59:59Z`), inclusive — see [Market end-time rule](docs/MARKET-END-TIME.md). An explicit time is an exact instant and is not expanded. `0`/absent means no deadline. |
 | `outcome` | Yes* | One tag per outcome label, at least two. May also be an `outcomes` array in `data`/content JSON. |
 | `pool_model` | No | Pool model for parimutuel settlement: `smj` (SMJ parimutuel) or `amm`. |
 | `data` | Optional | JSON object mirroring title/outcomes for compact readers. |
 
 \* Required in at least one of the accepted locations.
+
+### End-time rule (mandatory)
+
+A market whose close is specified as a **calendar day** is inclusive and closes
+at **23:59:59 UTC on that day**:
+
+- “ends 14 Dec” => `end = 2026-12-14T23:59:59Z`
+- “ends 31 Dec” => `end = 2026-12-31T23:59:59Z` (last minute of the year)
+
+Writers MUST convert the day with the shared helper
+(`src/lib/marketEnd.ts` in 2140.wtf) instead of computing “end of day” inline.
+Readers MUST NOT re-interpret the timestamp in the viewer’s timezone; display it
+as the UTC instant that was stored. An explicitly chosen time is exact and is
+not expanded to end of day. Full rationale and examples:
+[docs/MARKET-END-TIME.md](docs/MARKET-END-TIME.md).
 
 ### Reading (what other clients should do)
 

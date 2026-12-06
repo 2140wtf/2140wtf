@@ -53,7 +53,7 @@ The room invite link is a bearer capability. Never paste it into a chat, a commi
 Client-side routes. Open them in a browser; they are **not** fetchable documents (this host returns a 404 shell for them by design).
 
 - **Communities** (`/community`) — end-to-end encrypted rooms shared across `bao.fund`, `app.bao.network`, `bao.markets` and this app: one chat, one relay, one identity.
-- **Prediction markets** (`/bao/markets`) — Bitcoin-only parimutuel markets (kind-38000), live odds read from the pool rather than from a stale listing, express trade.
+- **Prediction markets** (`/bao/markets`) — Bitcoin-only parimutuel markets (kind-38000), live odds read from the pool rather than from a stale listing, express trade. A calendar-day close is inclusive and ends at 23:59:59 UTC that day (`docs/MARKET-END-TIME.md`).
 - **₿AO Fund** (`/bao/fund`) — milestone fundraising where each milestone is a prediction market gating its payout.
 - **₿AO Court** (`/bao/court`) — the FROST-backed settlement and appeal layer.
 - **Wallet** (`/wallet`) — Cashu ecash (NIP-60/61) with nutzaps, NWC and WebLN Lightning zaps, cross-app synced: the same Nostr key owns the wallet on `bao.network`, `app.bao.network`, `bao.fund` and here.

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CreateBaoMarketDialog, FALLBACK_MARKET_CATEGORIES } from './CreateBaoMarketDialog';
@@ -86,6 +86,50 @@ describe('CreateBaoMarketDialog categories', () => {
 
     expect(screen.getByText(/signet demo/)).toBeInTheDocument();
     expect(screen.queryByText(/Public Testnet/)).not.toBeInTheDocument();
+  });
+
+  it('publishes an inclusive UTC end-of-day timestamp for the picked date', async () => {
+    mocks.publish.mockResolvedValue({});
+    render(<CreateBaoMarketDialog open onOpenChange={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Question'), {
+      target: { value: 'Will the end-of-day rule hold?' },
+    });
+    fireEvent.change(screen.getByLabelText('End date (inclusive, UTC)'), {
+      target: { value: '2030-12-31' },
+    });
+
+    // The rule is visible before publication, not just enforced on submit.
+    expect(screen.getByTestId('market-end-rule')).toHaveTextContent(
+      'Dec 31, 2030, 23:59:59 UTC',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish market' }));
+
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
+    const tags = mocks.publish.mock.calls[0][0].tags as string[][];
+    expect(tags).toContainEqual([
+      'end',
+      String(Math.floor(Date.UTC(2030, 11, 31, 23, 59, 59) / 1000)),
+    ]);
+  });
+
+  it('refuses a past end date instead of publishing a closed market', () => {
+    render(<CreateBaoMarketDialog open onOpenChange={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Question'), {
+      target: { value: 'A past market' },
+    });
+    fireEvent.change(screen.getByLabelText('End date (inclusive, UTC)'), {
+      target: { value: '2020-01-01' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish market' }));
+
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'End date must be in the future' }),
+    );
   });
 
   it('never treats the fundraiser alias or the fund silo as a creation choice', () => {
