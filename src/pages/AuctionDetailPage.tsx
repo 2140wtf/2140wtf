@@ -8,6 +8,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AuctionBidDialog } from '@/components/marketplace/AuctionBidDialog';
 import { AuctionCard } from '@/components/marketplace/AuctionCard';
 import { useAuctionBids } from '@/hooks/useAuctions';
+import { useAddrEvent } from '@/hooks/useEvent';
+import { parseAuctionListing } from '@/lib/cashu/auction';
+import { NIP99_CLASSIFIED_KIND } from '@/lib/nip99';
+import { FailedReadState } from '@/components/FailedReadState';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import {
@@ -48,7 +52,34 @@ export default function AuctionDetailPage() {
 
   const [auction, setAuction] = useState<AuctionListing | null>(null);
   const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+
+  // Deep links cannot rely on the market grid's sessionStorage handoff: a
+  // shared /market/auction/<seller>/<d> URL opened in a fresh tab used to
+  // claim "Auction not found" for an auction that exists on the relays.
+  // Resolve the addressable listing directly; the sessionStorage copy remains
+  // the fast path when the grid handed it over.
+  const auctionAddr = useMemo(
+    () =>
+      sellerPubkey && dTag
+        ? { kind: NIP99_CLASSIFIED_KIND, pubkey: sellerPubkey, identifier: dTag }
+        : undefined,
+    [sellerPubkey, dTag],
+  );
+  const {
+    data: auctionEvent,
+    isLoading: auctionLoading,
+    isError: auctionError,
+    isFetching: auctionFetching,
+    refetch: refetchAuction,
+  } = useAddrEvent(auctionAddr);
+
+  // Publish the fetched copy into local state so every existing branch (bids,
+  // countdown, actions) keeps reading one source.
+  useEffect(() => {
+    if (!auctionEvent) return;
+    const parsed = parseAuctionListing(auctionEvent);
+    if (parsed) setAuction(parsed);
+  }, [auctionEvent]);
   const [bidOpen, setBidOpen] = useState(false);
   const [buyNowMode, setBuyNowMode] = useState(false);
   const [proxyMode, setProxyMode] = useState(true);
@@ -99,14 +130,14 @@ export default function AuctionDetailPage() {
         const list = raw ? (JSON.parse(raw) as AuctionListing[]) : [];
         const found = list.find((a) => a.pubkey === sellerPubkey && a.dTag === dTag) ?? null;
         if (cancelled) return;
-        setAuction(found);
-        setNotFound(!found);
+        // Never let an empty sessionStorage handoff erase a listing that the
+        // address lookup already resolved.
+        setAuction((prev) => found ?? prev);
         setLoading(false);
       } catch {
-        if (!cancelled) {
-          setNotFound(true);
-          setLoading(false);
-        }
+        // A corrupt sessionStorage handoff is not proof the auction is gone;
+        // the address lookup below still resolves it.
+        if (!cancelled) setLoading(false);
       }
     };
     load();
@@ -138,12 +169,25 @@ export default function AuctionDetailPage() {
   const standing = bidState.highest;
   const iAmStanding = !!standing && user?.pubkey === standing.pubkey;
 
-  if (loading || (!auction && !notFound)) {
+  if (loading || (!auction && (auctionLoading || auctionFetching))) {
     return (
       <main className="flex-1 min-w-0 p-4 space-y-4">
         <Skeleton className="h-8 w-40" />
         <Skeleton className="aspect-[16/9] w-full max-w-2xl rounded-2xl" />
         <Skeleton className="h-6 w-64" />
+      </main>
+    );
+  }
+
+  // A failed relay read is not evidence that the auction does not exist.
+  if (!auction && auctionError) {
+    return (
+      <main className="flex-1 min-w-0">
+        <FailedReadState
+          message="Couldn't load this auction."
+          onRetry={() => void refetchAuction()}
+          isRetrying={auctionFetching}
+        />
       </main>
     );
   }

@@ -14,10 +14,21 @@ const mocks = vi.hoisted(() => ({
     isErrorDetail: undefined as unknown,
     refetch: vi.fn(),
   },
+  addr: {
+    data: null as unknown,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  },
 }));
 
 vi.mock('@/hooks/useAuctions', () => ({
   useAuctionBids: () => mocks.bids,
+}));
+
+vi.mock('@/hooks/useEvent', () => ({
+  useAddrEvent: () => mocks.addr,
 }));
 
 vi.mock('@/hooks/useCurrentUser', () => ({
@@ -58,7 +69,13 @@ function auction(): AuctionListing {
       id: 'e'.repeat(64),
       pubkey: SELLER,
       kind: 30402,
-      tags: [['d', D_TAG]],
+      tags: [
+        ['d', D_TAG],
+        ['auction', 'auction'],
+        ['price', '5000'],
+        ['close', String(Math.floor(Date.now() / 1000) + 86_400)],
+        ['title', 'Test auction'],
+      ],
       content: '',
       created_at: 1_700_000_000,
       sig: 'f'.repeat(128),
@@ -98,6 +115,13 @@ describe('AuctionDetailPage bid-read honesty', () => {
       isErrorDetail: undefined,
       refetch: vi.fn(),
     };
+    mocks.addr = {
+      data: null,
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    };
   });
 
   it('shows "Bids unavailable — retry" instead of "No bids yet" on a failed read', async () => {
@@ -133,5 +157,53 @@ describe('AuctionDetailPage bid-read honesty', () => {
     expect(await screen.findByText('Test auction')).toBeInTheDocument();
     expect(screen.getByText(/No bids yet/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Place sealed proxy bid/i })).toBeEnabled();
+  });
+});
+
+describe('AuctionDetailPage deep links', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    mocks.bids = {
+      bidState: settledBids(),
+      isLoading: false,
+      isError: false,
+      isSettled: true,
+      isErrorDetail: undefined,
+      refetch: vi.fn(),
+    };
+    mocks.addr = {
+      data: null,
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    };
+  });
+
+  it('loads an auction from its address when there is no sessionStorage handoff', async () => {
+    mocks.addr.data = auction().event;
+
+    renderPage();
+
+    expect(await screen.findByText('Test auction')).toBeInTheDocument();
+    expect(screen.queryByText(/Auction not found/)).not.toBeInTheDocument();
+  });
+
+  it('shows a failed read instead of "Auction not found" when the relay read fails', async () => {
+    mocks.addr.isError = true;
+
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load this auction.")).toBeInTheDocument();
+    expect(screen.queryByText(/Auction not found/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Retry$/i }));
+    expect(mocks.addr.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows "Auction not found" only after a successful empty read', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/Auction not found/)).toBeInTheDocument();
   });
 });
