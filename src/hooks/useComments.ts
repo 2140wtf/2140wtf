@@ -107,28 +107,43 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
         }
       });
 
-      // Helper function to get all descendants of a comment
-      const getDescendants = (parentId: string): NostrEvent[] => {
-        const directReplies = allEvents.filter(comment => {
-          const eTag = getTagValue(comment, 'e');
-          return eTag === parentId;
-        });
-
-        const allDescendants = [...directReplies];
-        
-        // Recursively get descendants of each direct reply
-        for (const reply of directReplies) {
-          allDescendants.push(...getDescendants(reply.id));
-        }
-
-        return allDescendants;
-      };
-
-      // Create a map of comment ID to its descendants
-      const commentDescendants = new Map<string, NostrEvent[]>();
+      // Index direct children once: O(n), and safe against malformed threads
+      // whose `e` tags form a cycle. The old recursive walk had no visited set,
+      // so a self-referencing reply hung the tab.
+      const childrenByParent = new Map<string, NostrEvent[]>();
       for (const comment of allEvents) {
-        commentDescendants.set(comment.id, getDescendants(comment.id));
+        const parentId = getTagValue(comment, 'e');
+        if (!parentId || parentId === comment.id) continue; // self-reply: drop the edge
+        const children = childrenByParent.get(parentId);
+        if (children) children.push(comment);
+        else childrenByParent.set(parentId, [comment]);
       }
+      for (const children of childrenByParent.values()) {
+        children.sort((a, b) => a.created_at - b.created_at);
+      }
+
+      // Walk with a visited set and compute lazily, so even a fully cyclic
+      // thread costs O(n) per requested comment and cannot recurse forever.
+      const descendantsCache = new Map<string, NostrEvent[]>();
+      const collectDescendants = (commentId: string): NostrEvent[] => {
+        const cached = descendantsCache.get(commentId);
+        if (cached) return [...cached];
+
+        const result: NostrEvent[] = [];
+        const visited = new Set<string>([commentId]);
+        const stack = [...(childrenByParent.get(commentId) ?? [])];
+        while (stack.length > 0) {
+          const next = stack.pop();
+          if (!next || visited.has(next.id)) continue;
+          visited.add(next.id);
+          result.push(next);
+          const children = childrenByParent.get(next.id);
+          if (children) stack.push(...children);
+        }
+        result.sort((a, b) => a.created_at - b.created_at);
+        descendantsCache.set(commentId, result);
+        return [...result];
+      };
 
       // Sort top-level comments by creation time (newest first)
       const sortedTopLevel = topLevelComments.sort((a, b) => b.created_at - a.created_at);
@@ -136,19 +151,10 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
       return {
         allComments: allEvents,
         topLevelComments: sortedTopLevel,
-        getDescendants: (commentId: string) => {
-          const descendants = commentDescendants.get(commentId) || [];
-          // Sort descendants by creation time (oldest first for threaded display)
-          return descendants.sort((a, b) => a.created_at - b.created_at);
-        },
-        getDirectReplies: (commentId: string) => {
-          const directReplies = allEvents.filter(comment => {
-            const eTag = getTagValue(comment, 'e');
-            return eTag === commentId;
-          });
-          // Sort direct replies by creation time (oldest first for threaded display)
-          return directReplies.sort((a, b) => a.created_at - b.created_at);
-        }
+        getDescendants: collectDescendants,
+        getDirectReplies: (commentId: string) => [
+          ...(childrenByParent.get(commentId) ?? []),
+        ],
       };
     },
     enabled: !!root,

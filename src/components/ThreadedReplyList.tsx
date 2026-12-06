@@ -2,16 +2,12 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { useState } from 'react';
 import { NoteCard } from '@/components/NoteCard';
 import { cn } from '@/lib/utils';
+import type { ReplyNode } from '@/lib/replyTree';
+
+export type { ReplyNode };
 
 /** Maximum nesting depth before collapsing the rest of the thread. */
 const MAX_RENDER_DEPTH = 3;
-
-export interface ReplyNode {
-  event: NostrEvent;
-  children: ReplyNode[];
-  /** Sibling replies hidden from the inline thread chain. Revealed on demand. */
-  hiddenChildren?: ReplyNode[];
-}
 
 /** Renders a fully threaded reply tree with collapsible deep branches. */
 export function ThreadedReplyList({ roots }: { roots: ReplyNode[] }) {
