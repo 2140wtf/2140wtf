@@ -19,6 +19,7 @@ import { usePrefetchBookSummaries } from "@/hooks/useBookSummary";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useFeedTab } from "@/hooks/useFeedTab";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
+import { useIsOnline } from "@/hooks/useIsOnline";
 import { usePageRefresh } from "@/hooks/usePageRefresh";
 import { deduplicateEvents } from "@/lib/deduplicateEvents";
 import type { ExtraKindDef } from "@/lib/extraKinds";
@@ -40,6 +41,7 @@ const booksDef: ExtraKindDef = {
 export function BooksPage() {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
+  const isOnline = useIsOnline();
 
   const [activeTab, setActiveTab] = useFeedTab<FeedTab>("books", [
     "follows",
@@ -63,8 +65,10 @@ export function BooksPage() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetching,
     isError,
     isFetchNextPageError,
+    refetch,
   } = feedQuery;
 
   const { scrollRef } = useInfiniteScroll({
@@ -120,7 +124,30 @@ export function BooksPage() {
               <BookFeedItemSkeleton key={i} />
             ))}
           </div>
-        ) : events.length > 0 ? (
+        ) : events.length === 0 ? (
+          isError ? (
+            <FeedEmptyState
+              message="Something went wrong loading books."
+              onRetry={() => refetch()}
+              isRetrying={isFetching}
+              isOffline={!isOnline}
+              onSwitchToGlobal={
+                activeTab === "follows" ? () => setActiveTab("global") : undefined
+              }
+            />
+          ) : (
+            <FeedEmptyState
+              message={
+                activeTab === "follows"
+                  ? "No book posts from people you follow yet."
+                  : "No book posts or reviews found. Book-related posts tagged with #bookstr or referencing ISBNs will appear here."
+              }
+              onSwitchToGlobal={
+                activeTab === "follows" ? () => setActiveTab("global") : undefined
+              }
+            />
+          )
+        ) : (
           <div>
             {events.map((event) => (
               <BookFeedItem key={event.id} event={event} />
@@ -136,17 +163,6 @@ export function BooksPage() {
               </div>
             )}
           </div>
-        ) : (
-          <FeedEmptyState
-            message={
-              activeTab === "follows"
-                ? "No book posts from people you follow yet."
-                : "No book posts or reviews found. Book-related posts tagged with #bookstr or referencing ISBNs will appear here."
-            }
-            onSwitchToGlobal={
-              activeTab === "follows" ? () => setActiveTab("global") : undefined
-            }
-          />
         )}
       </PullToRefresh>
     </main>
