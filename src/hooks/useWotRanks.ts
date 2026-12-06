@@ -1,14 +1,17 @@
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
-import type { NostrEvent } from '@nostrify/nostrify';
+import type { NostrEvent, NPool } from '@nostrify/nostrify';
 import { useMemo } from 'react';
 
+import { useWotProvider } from '@/hooks/useWotProvider';
 import {
   chunkPubkeys,
+  HOUSE_TRUST_PROVIDER,
+  HOUSE_TRUST_RELAYS,
   NIP85_KIND,
-  NIP85_RELAYS,
   parseRankAssertions,
   WOT_MAX_AUTHORS,
+  type WotTrustProvider,
 } from '@/lib/nip85';
 
 /** Per-query relay timeout. */
@@ -22,17 +25,33 @@ function ranksSignal(signal: AbortSignal): AbortSignal {
     : AbortSignal.timeout(RANKS_TIMEOUT);
 }
 
+/** Fetch one chunk of rank cards from a provider, across the provider's relays. */
+async function fetchProviderRanks(
+  nostr: NPool,
+  provider: WotTrustProvider,
+  relays: readonly string[],
+  chunk: string[],
+  signal: AbortSignal,
+): Promise<NostrEvent[]> {
+  return nostr.group([...relays]).query(
+    [{ kinds: [NIP85_KIND], authors: [provider.pubkey], '#d': chunk }],
+    { signal: ranksSignal(signal) },
+  );
+}
+
 /**
- * Global Web-of-Trust ranks (0..100, NIP-85 GrapeRank assertions) for a set
- * of candidate pubkeys.
+ * Web-of-Trust ranks (0..100) for a set of candidate pubkeys, from the
+ * viewer's own NIP-85 provider.
  *
- * One batched query against the assertions relay (`#d` filters in chunks);
- * no signing or API key needed, so it works for logged-out guests. Ranks
- * drift slowly, so results stay fresh for 6 hours.
+ * Batched into `#d` filters and cached for 6 hours. A missing entry means the
+ * provider has not scored that pubkey — callers treat it as rank 0.
  *
- * Returns `ranks`: `Map<pubkey, rank>` covering only pubkeys that HAVE an
- * assertion — treat a missing entry as rank 0 ("unknown") when filtering.
- * While loading (or disabled), `ranks` is undefined and callers should show
+ * Personalized scores must come from ONE provider. The old implementation
+ * queried every provider on the relay and took the median, blending unrelated
+ * observers into a rank nobody assigned; a group of providers could also move
+ * it. See `useWotProvider` for the viewer/house selection.
+ *
+ * While ranks load (or when disabled), `ranks` is undefined and callers show
  * the unfiltered list.
  */
 export function useWotRanks(candidates: string[], enabled: boolean) {
@@ -47,38 +66,60 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
   );
   const authorsKey = authors.join(',');
 
+  const { provider } = useWotProvider(enabled);
+  const relays =
+    provider.pubkey === HOUSE_TRUST_PROVIDER.pubkey
+      ? [...HOUSE_TRUST_RELAYS]
+      : [provider.relay];
+
   const query = useQuery<Map<string, number>>({
-    queryKey: ['nip85-ranks', authorsKey],
+    queryKey: ['nip85-ranks', provider.pubkey, provider.relay, authorsKey],
     queryFn: async ({ signal }) => {
-      const relays = NIP85_RELAYS.map((url) => nostr.group([url]));
+      const chunks = chunkPubkeys(authors);
       const byId = new Map<string, NostrEvent>();
       let failedChunks = 0;
 
-      for (const chunk of chunkPubkeys(authors)) {
-        // Query every assertions relay at once; the chunk only fails if ALL
-        // relays fail (a chunk with zero matching events resolves empty,
-        // which is a legit "nobody here is scored" answer, not an error).
-        const settled = await Promise.allSettled(
-          relays.map((relay) =>
-            relay.query([{ kinds: [NIP85_KIND], '#d': chunk }], { signal: ranksSignal(signal) })),
-        );
-        let chunkFailed = true;
-        for (const result of settled) {
-          if (result.status !== 'fulfilled') continue;
-          chunkFailed = false;
-          for (const event of result.value) byId.set(event.id, event);
+      for (const chunk of chunks) {
+        let received = 0;
+        let ok = false;
+
+        try {
+          const events = await fetchProviderRanks(nostr, provider, relays, chunk, signal);
+          ok = true;
+          received = events.length;
+          for (const event of events) byId.set(event.id, event);
+        } catch {
+          // A dead provider relay must not blank the filter; try the house.
         }
-        if (chunkFailed) failedChunks += 1;
+
+        // The viewer's provider may not have scored these authors yet (or its
+        // relay may be down). The house perspective is a safe fallback.
+        if ((!ok || received === 0) && provider.pubkey !== HOUSE_TRUST_PROVIDER.pubkey) {
+          try {
+            const house = await fetchProviderRanks(
+              nostr,
+              HOUSE_TRUST_PROVIDER,
+              HOUSE_TRUST_RELAYS,
+              chunk,
+              signal,
+            );
+            ok = true;
+            for (const event of house) byId.set(event.id, event);
+          } catch {
+            // Both sources failed for this chunk.
+          }
+        }
+
+        if (!ok) failedChunks += 1;
       }
 
-      const chunks = chunkPubkeys(authors).length;
-      if (failedChunks === chunks) {
-        throw new Error(`WoT assertions unreachable on all ${relays.length} relays`);
+      if (failedChunks === chunks.length) {
+        throw new Error('WoT rank provider unreachable on all selected relays');
       }
       return parseRankAssertions([...byId.values()]);
     },
     enabled: enabled && authors.length > 0,
-    staleTime: 6 * 60 * 60 * 1000, // 6 hours — global ranks drift slowly
+    staleTime: 6 * 60 * 60 * 1000, // 6 hours — provider ranks drift slowly
     gcTime: 24 * 60 * 60 * 1000, // 24 hours
     retry: 1,
   });
@@ -87,12 +128,14 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
     ranks: query.data,
     /** True while the first rank fetch is in flight (callers show unfiltered). */
     isLoading: enabled && authors.length > 0 && query.data === undefined && query.isPending,
-    /** True when every assertions relay failed (callers can offer a retry). */
+    /** True when every provider relay failed (callers can offer a retry). */
     isError: enabled && authors.length > 0 && query.isError,
     /** Re-run the rank fetch after a relay failure. */
     refetch: query.refetch,
     /** How many of the candidate authors have any rank assertion. */
     scoredCount: query.data?.size ?? 0,
     totalCount: authors.length,
+    /** Which provider answered: the viewer's own or the house fallback. */
+    provider,
   };
 }
