@@ -82,12 +82,18 @@ export function BooksPage() {
 
   const handleRefresh = usePageRefresh(["book-feed", activeTab]);
 
-  const events = deduplicateEvents(rawData?.pages);
+  const events = deduplicateEvents(rawData?.pages?.map((page) => page.events));
 
   // Batch-prefetch book metadata for all visible ISBNs (4 concurrent requests)
   usePrefetchBookSummaries(events);
 
   const showSkeleton = isPending || (isLoading && !rawData);
+
+  // Every loaded page timed out before any relay answered: zero book posts is
+  // a connection failure, not an empty shelf.
+  const relayUnreachable =
+    !!rawData?.pages?.length &&
+    rawData.pages.every((page) => page.relayReachable === false);
 
   return (
     <main className="pb-16 sidebar:pb-0">
@@ -128,6 +134,20 @@ export function BooksPage() {
           isError ? (
             <FeedEmptyState
               message="Something went wrong loading books."
+              onRetry={() => refetch()}
+              isRetrying={isFetching}
+              isOffline={!isOnline}
+              onSwitchToGlobal={
+                activeTab === "follows" ? () => setActiveTab("global") : undefined
+              }
+            />
+          ) : relayUnreachable ? (
+            <FeedEmptyState
+              message={
+                activeTab === "follows"
+                  ? "Couldn't reach any relay, so book posts from people you follow didn't load. This may not mean there are none."
+                  : "Couldn't reach any relay, so book posts didn't load. This may not mean there are none."
+              }
               onRetry={() => refetch()}
               isRetrying={isFetching}
               isOffline={!isOnline}

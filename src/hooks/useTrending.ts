@@ -6,6 +6,7 @@ import { useNip85EventStats, useNip85AddrStats, getNip85Addr } from '@/hooks/use
 import { type ResolvedEmoji } from '@/lib/customEmoji';
 import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
 import { isMastodonBridgeEvent, shouldHideFeedEvent } from '@/lib/feedUtils';
+import { queryWithReachability } from '@/lib/relayQuery';
 import { useAppContext } from '@/hooks/useAppContext';
 
 export interface TrendingTag {
@@ -219,6 +220,16 @@ export function useInfiniteSortedPosts(sort: SortMode, enabled = true) {
 }
 
 /**
+ * One page of the hot feed. `relayReachable` is false when the page's read hit
+ * its deadline before any relay answered — callers must not render that as a
+ * genuine "nothing here" result.
+ */
+export interface HotFeedPage {
+  events: NostrEvent[];
+  relayReachable: boolean;
+}
+
+/**
  * Fetches hot-sorted events for specific kinds with infinite scroll.
  * Uses NIP-50 search extension `sort:hot` against 2140.wtf relays.
  *
@@ -234,7 +245,7 @@ export function useInfiniteHotFeed(
   const { nostr } = useNostr();
   const extraKey = extraFilters ? JSON.stringify(extraFilters) : '';
 
-  return useInfiniteQuery<NostrEvent[], Error>({
+  return useInfiniteQuery<HotFeedPage, Error>({
     queryKey: ['infinite-hot-feed', kinds.join(','), limit, extraKey],
     queryFn: async ({ pageParam, signal }) => {
       const appRelays = nostr.group(APP_SEARCH_RELAYS);
@@ -255,15 +266,23 @@ export function useInfiniteHotFeed(
         }
       }
 
-      const events = await appRelays.query(
-        filters as { kinds: number[]; search: string; limit: number; until?: number }[],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
+      const read = await queryWithReachability(
+        (readSignal) =>
+          appRelays.query(
+            filters as { kinds: number[]; search: string; limit: number; until?: number }[],
+            { signal: readSignal },
+          ),
+        signal,
+        10_000,
       );
-      return events.filter((event) => !isMastodonBridgeEvent(event) && !shouldHideFeedEvent(event));
+      return {
+        events: read.data.filter((event) => !isMastodonBridgeEvent(event) && !shouldHideFeedEvent(event)),
+        relayReachable: read.relayReachable,
+      };
     },
     getNextPageParam: (lastPage) => {
-      if (lastPage.length === 0) return undefined;
-      return lastPage[lastPage.length - 1].created_at - 1;
+      if (lastPage.events.length === 0) return undefined;
+      return lastPage.events[lastPage.events.length - 1].created_at - 1;
     },
     initialPageParam: undefined as number | undefined,
     enabled,

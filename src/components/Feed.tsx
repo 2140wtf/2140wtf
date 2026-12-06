@@ -564,13 +564,47 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
   }, [wotActive, wotExempt, wotFilter.threshold, wotRanks, visibleItems]);
   const wotHiddenCount = visibleItems.length - wotFilteredItems.length;
 
+  // A page reports `relayReachable: false` when its read hit the deadline
+  // before any relay answered. If every loaded page of the active feed is
+  // unreachable, an empty list is a connection failure — "No posts found"
+  // would be a claim we cannot support. One reachable page, or any partial /
+  // seeded item, keeps the genuine empty state (partial data is preserved by
+  // the item-list branch above).
+  const relayUnreachable = useMemo(() => {
+    if (useAppQuery || isTopicTab) return false;
+    const pages = rawData?.pages as { relayReachable?: boolean }[] | undefined;
+    if (!pages || pages.length === 0) return false;
+    return pages.every((page) => page.relayReachable === false);
+  }, [rawData?.pages, useAppQuery, isTopicTab]);
+
   // Distinguish the empty-state cases so the message + CTAs match the cause:
   //   - Follows tab with zero follows → "follow some people" (no retry).
+  //   - Unreachable relays → "couldn't reach any relay" + retry (never a false
+  //     "nothing here" claim).
   //   - Otherwise (follows-but-empty, global miss, or query error) → "couldn't
   //     find posts" with a Try again button, plus an offline hint when the
   //     device reports it's offline.
   const followsEmpty = activeTab === 'follows' && followData?.pubkeys.length === 0;
   const emptyProps = (() => {
+    const isFollows = activeTab === 'follows';
+    const isLoved = activeTab === 'loved';
+
+    // A read that never reached a relay must not read as an empty feed, and it
+    // outranks caller-provided "No X yet" copy for the same reason.
+    if (relayUnreachable) {
+      return {
+        message: isFollows
+          ? "Couldn't reach any relay, so posts from people you follow didn't load. This may not mean there are none."
+          : isLoved
+            ? "Couldn't reach any relay, so posts from the people you love didn't load. This may not mean there are none."
+            : "Couldn't reach any relay, so the feed didn't load. This may not mean there are no posts.",
+        onRetry: handleRefresh,
+        isRetrying: isFetching,
+        isOffline: !isOnline,
+        onSwitchToGlobal: isFollows ? () => handleSetActiveTab('all') : undefined,
+      };
+    }
+
     // Caller-provided message (kind-specific pages) wins; keep it verbatim but
     // still offer a retry so a transient miss is recoverable.
     if (emptyMessage) {
@@ -590,8 +624,6 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
       };
     }
 
-    const isFollows = activeTab === 'follows';
-    const isLoved = activeTab === 'loved';
     const baseMessage = !isOnline
       ? isFollows
         ? "We couldn't load posts from people you follow."
@@ -1168,7 +1200,7 @@ function GuestMediaRail() {
     const seen = new Set<string>();
     const out: { event: NostrEvent; url: string; isVideo: boolean }[] = [];
     for (const page of data.pages) {
-      for (const event of page) {
+      for (const event of page.events) {
         if (seen.has(event.id)) continue;
         seen.add(event.id);
         const media = eventToMediaItem(event);

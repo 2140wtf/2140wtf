@@ -7,8 +7,17 @@ import { useFollowList } from './useFollowActions';
 import { useMutedAuthorFilter } from './useMutedAuthorFilter';
 import { BADGE_AWARD_KIND, BADGE_DEFINITION_KIND, BADGE_PROFILE_KIND, BADGE_PROFILE_KIND_LEGACY } from '@/lib/badgeUtils';
 import { TEAM_SOAPBOX_PACK } from '@/lib/helpContent';
+import { queryWithReachability } from '@/lib/relayQuery';
 
 const PAGE_SIZE = 20;
+const READ_TIMEOUT_MS = 5000;
+
+/** One page of the badge feed, flagged with whether a relay actually answered. */
+export interface BadgeFeedPage {
+  events: NostrEvent[];
+  /** False when the page's read hit its deadline before any relay answered. */
+  relayReachable: boolean;
+}
 
 /** Hook to fetch a feed of badge-related Nostr events with infinite scroll. */
 export function useBadgeFeed(tab: 'follows' = 'follows') {
@@ -45,7 +54,7 @@ export function useBadgeFeed(tab: 'follows' = 'follows') {
   const authorsList = user ? followList : packPubkeys;
   const authorsKey = authorsList ? [...authorsList].sort().join(',') : '';
 
-  return useInfiniteQuery({
+  return useInfiniteQuery<BadgeFeedPage, Error>({
     queryKey: ['badge-feed', tab, user?.pubkey ?? '', authorsKey, mutedKey],
     queryFn: async ({ pageParam, signal }) => {
       const baseUntil = pageParam as number | undefined;
@@ -69,14 +78,19 @@ export function useBadgeFeed(tab: 'follows' = 'follows') {
       };
 
       // Query all badge kinds in a single request (including legacy 30008)
-      const events = await nostr.query(
-        [{ kinds: [BADGE_DEFINITION_KIND, BADGE_AWARD_KIND, BADGE_PROFILE_KIND, BADGE_PROFILE_KIND_LEGACY], ...shared }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) },
+      const read = await queryWithReachability(
+        (readSignal) =>
+          nostr.query(
+            [{ kinds: [BADGE_DEFINITION_KIND, BADGE_AWARD_KIND, BADGE_PROFILE_KIND, BADGE_PROFILE_KIND_LEGACY], ...shared }],
+            { signal: readSignal },
+          ),
+        signal,
+        READ_TIMEOUT_MS,
       );
 
       // Deduplicate and sort
       const seen = new Set<string>();
-      return events
+      const events = read.data
         .filter((event) => {
           if (seen.has(event.id)) return false;
           seen.add(event.id);
@@ -84,10 +98,12 @@ export function useBadgeFeed(tab: 'follows' = 'follows') {
         })
         .sort((a, b) => b.created_at - a.created_at)
         .slice(0, PAGE_SIZE);
+
+      return { events, relayReachable: read.relayReachable };
     },
-    getNextPageParam: (lastPage: NostrEvent[]) => {
-      if (lastPage.length === 0) return undefined;
-      return lastPage[lastPage.length - 1].created_at - 1;
+    getNextPageParam: (lastPage) => {
+      if (lastPage.events.length === 0) return undefined;
+      return lastPage.events[lastPage.events.length - 1].created_at - 1;
     },
     initialPageParam: undefined as number | undefined,
     enabled: followsReady,
