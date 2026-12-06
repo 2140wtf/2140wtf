@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ExternalFavicon } from '@/components/ExternalFavicon';
+import { FailedReadState } from '@/components/FailedReadState';
 import { LinkEmbed } from '@/components/LinkEmbed';
 import { WikipediaIcon } from '@/components/icons/WikipediaIcon';
 import { BitcoinTxPreview, BitcoinAddressPreview } from '@/components/BitcoinContentHeader';
@@ -88,7 +89,7 @@ function WikidataEntityHeader({ id, url }: { id: string; url: string }) {
 const WIKI_ARTICLE_MAX_HEIGHT = 160; // px — extract taller than this gets truncated
 
 function WikipediaArticleHeader({ title, url }: { title: string; url: string }) {
-  const { data: wiki, isLoading } = useWikipediaSummary(title);
+  const { data: wiki, isLoading, isError, isFetching, refetch } = useWikipediaSummary(title);
   // Resolve a reference recording from the article (if any). Shares a
   // queryKey with BirdSongPlayer's internal lookup so this second
   // subscription is cache-hit and free — we only use the result here
@@ -129,7 +130,23 @@ function WikipediaArticleHeader({ title, url }: { title: string; url: string }) 
     );
   }
 
-  // Fallback to generic link preview if Wikipedia API returned nothing
+  // The API failed (network/5xx): the article may well exist. Say so
+  // instead of silently swapping in a generic preview that looks like the
+  // page has no content.
+  if (isError) {
+    return (
+      <div className="rounded-2xl border border-border overflow-hidden">
+        <FailedReadState
+          message="Couldn't load the Wikipedia article."
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+          className="py-6"
+        />
+      </div>
+    );
+  }
+
+  // A 404 / disambiguation page genuinely has no summary to show.
   if (!wiki) {
     return <LinkEmbed url={url} showActions={false} />;
   }
@@ -508,7 +525,13 @@ function WeatherWidget({ code }: { code: string }) {
 export function CountryContentHeader({ code }: { code: string }) {
   const info = getCountryInfo(code);
   const wikiTitle = getWikipediaTitle(code);
-  const { data: wiki, isLoading: wikiLoading } = useWikipediaSummary(wikiTitle);
+  const {
+    data: wiki,
+    isLoading: wikiLoading,
+    isError: wikiError,
+    isFetching: wikiFetching,
+    refetch: refetchWiki,
+  } = useWikipediaSummary(wikiTitle);
 
   if (!info) {
     return (
@@ -562,6 +585,16 @@ export function CountryContentHeader({ code }: { code: string }) {
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-3/4" />
           </div>
+        ) : wikiError ? (
+          // A failed Wikipedia read used to render nothing here, which looks
+          // like the country simply has no article. The flag/name/weather are
+          // still valid, so keep them and only fail the missing extract.
+          <FailedReadState
+            message="Couldn't load the Wikipedia extract."
+            onRetry={() => void refetchWiki()}
+            isRetrying={wikiFetching}
+            className="py-4 mt-4"
+          />
         ) : wiki?.extract ? (
           <WikipediaExtract extract={wiki.extract} articleUrl={wiki.articleUrl} />
         ) : null}
