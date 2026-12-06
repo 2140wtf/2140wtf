@@ -7,6 +7,7 @@ import { AppHandlerContent } from '@/components/AppHandlerContent';
 import { ARC_OVERHANG_PX } from '@/components/ArcBackground';
 import { ClientMetrics } from '@/components/ClientMetrics';
 import { EventActionHeader } from '@/components/NoteCard';
+import { FailedReadState } from '@/components/FailedReadState';
 import { NoteCard } from '@/components/NoteCard';
 import { SubHeaderBar } from '@/components/SubHeaderBar';
 import { TabButton } from '@/components/TabButton';
@@ -99,7 +100,8 @@ export function AppHandlerDetailPage({ event }: { event: NostrEvent }) {
  * Infinite-scroll feed of every event posted through this client, queried via
  * the 2140.wtf relay's NIP-50 `client:<addr>` search extension.
  */
-function AppHandlerFeedTab({ addr }: { addr: string }) {
+/** Feed tab for a client handler. Exported for tests. */
+export function AppHandlerFeedTab({ addr }: { addr: string }) {
   const { muteItems } = useMuteList();
   const { ref: sentinelRef, inView } = useInView({ threshold: 0, rootMargin: '400px' });
 
@@ -111,6 +113,8 @@ function AppHandlerFeedTab({ addr }: { addr: string }) {
   const {
     data,
     isLoading,
+    isError,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -150,6 +154,14 @@ function AppHandlerFeedTab({ addr }: { addr: string }) {
   }
 
   if (feedItems.length === 0) {
+    if (isError) {
+      return (
+        <FailedReadState
+          message="Couldn't load posts from this app."
+          onRetry={() => { void refetch(); }}
+        />
+      );
+    }
     return (
       <div className="py-16 flex flex-col items-center gap-3 text-center px-8">
         <Package className="size-8 text-muted-foreground/30" />

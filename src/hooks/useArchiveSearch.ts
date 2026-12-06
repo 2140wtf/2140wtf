@@ -42,7 +42,11 @@ async function searchArchive(query: string, signal?: AbortSignal): Promise<Archi
     signal,
     headers: { Accept: 'application/json' },
   });
-  if (!response.ok) return [];
+  if (!response.ok) {
+    // Throw instead of returning [] so the UI can distinguish an outage from
+    // a genuine zero-result search. AbortError still propagates unchanged.
+    throw new Error(`Archive search failed with HTTP ${response.status}`);
+  }
 
   const data: SearchResponse = await response.json();
 

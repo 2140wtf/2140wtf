@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSeoMeta } from '@unhead/react';
-import { Archive, ArrowLeft, Gamepad2, Film, Mic, Monitor, Sparkles, Play, ExternalLink, Clock, Search, X, Loader2 } from 'lucide-react';
+import { Archive, ArrowLeft, Gamepad2, Film, Mic, Monitor, Sparkles, Play, ExternalLink, Clock, Search, X, Loader2, RefreshCw } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useArchiveSearch, type ArchiveSearchResult } from '@/hooks/useArchiveSearch';
@@ -466,7 +467,8 @@ function mediatypeLabel(mediatype: string): string {
   }
 }
 
-function ArchiveSearchBar() {
+/** Search dropdown used by the archive page. Exported for tests. */
+export function ArchiveSearchBar() {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -476,7 +478,7 @@ function ArchiveSearchBar() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const { data: results, isFetching } = useArchiveSearch(debouncedQuery);
+  const { data: results, isFetching, isError, refetch } = useArchiveSearch(debouncedQuery);
 
   // 400ms debounce (slightly longer than book search since archive.org can be slower)
   const handleChange = useCallback((value: string) => {
@@ -491,14 +493,17 @@ function ArchiveSearchBar() {
     return () => clearTimeout(debounceRef.current);
   }, []);
 
-  // Open dropdown when we have results
+  // Open dropdown when we have results, a genuine empty result, or a failure
+  // that the user needs to see (and retry).
   useEffect(() => {
     if (debouncedQuery.length >= 2 && results && results.length > 0) {
       setDropdownOpen(true);
     } else if (debouncedQuery.length >= 2 && results && results.length === 0 && !isFetching) {
       setDropdownOpen(true);
+    } else if (debouncedQuery.length >= 2 && isError) {
+      setDropdownOpen(true);
     }
-  }, [debouncedQuery, results, isFetching]);
+  }, [debouncedQuery, results, isFetching, isError]);
 
   // Close on outside click
   useEffect(() => {
@@ -578,6 +583,24 @@ function ArchiveSearchBar() {
                   </div>
                 </div>
               ))}
+            </div>
+          ) : isError ? (
+            <div className="px-4 py-6 text-center text-sm" role="alert">
+              <p className="text-muted-foreground">Search unavailable.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => { void refetch(); }}
+                disabled={isFetching}
+              >
+                {isFetching ? (
+                  <Loader2 className="size-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3.5 mr-1.5" />
+                )}
+                Retry
+              </Button>
             </div>
           ) : results && results.length > 0 ? (
             <div className="divide-y divide-border max-h-80 overflow-y-auto">
