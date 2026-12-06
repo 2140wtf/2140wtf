@@ -1,7 +1,16 @@
 import { useNostr } from '@nostrify/react';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { shouldReplaceNostrEvent } from '@/lib/replaceableEvent';
+
+/** AbortError means the effect was torn down, not that the read failed. */
+function isAbortError(err: unknown): boolean {
+  return (
+    err instanceof DOMException
+      ? err.name === 'AbortError'
+      : err instanceof Error && err.name === 'AbortError'
+  );
+}
 
 /**
  * Generic streaming hook that fetches an initial batch of events for the given
@@ -16,6 +25,11 @@ export function useStreamKind(kind: number | number[]) {
   const { nostr } = useNostr();
   const [events, setEvents] = useState<NostrEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  /** Non-abort failure of the initial read. Live subscription errors are not surfaced. */
+  const [error, setError] = useState<Error | null>(null);
+  // Bumping this re-runs the effect (fresh initial read + subscription).
+  const [reloadToken, setReloadToken] = useState(0);
+  const reload = useCallback(() => setReloadToken((t) => t + 1), []);
 
   // Normalise to a stable array
   const kinds = useMemo(
@@ -30,6 +44,7 @@ export function useStreamKind(kind: number | number[]) {
     if (kinds.length === 0) {
       setEvents([]);
       setIsLoading(false);
+      setError(null);
       return;
     }
 
@@ -38,6 +53,7 @@ export function useStreamKind(kind: number | number[]) {
 
     setEvents([]);
     setIsLoading(true);
+    setError(null);
 
     const eventMap = new Map<string, NostrEvent>();
 
@@ -80,8 +96,12 @@ export function useStreamKind(kind: number | number[]) {
         for (const event of results) {
           addEvent(event);
         }
-      } catch {
-        // abort expected
+      } catch (err) {
+        // Abort means the effect was torn down; anything else is a real read
+        // failure the page must be able to show (and retry).
+        if (alive && !isAbortError(err)) {
+          setError(err instanceof Error ? err : new Error(String(err)));
+        }
       }
       if (alive) setIsLoading(false);
     })();
@@ -110,7 +130,7 @@ export function useStreamKind(kind: number | number[]) {
       alive = false;
       ac.abort();
     };
-  }, [nostr, kinds, kindsSet]);
+  }, [nostr, kinds, kindsSet, reloadToken]);
 
-  return { events, isLoading };
+  return { events, isLoading, error, reload };
 }

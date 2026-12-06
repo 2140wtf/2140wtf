@@ -39,6 +39,15 @@ interface StreamPostsOptions {
   clientTags?: string[];
 }
 
+/** AbortError means the effect was torn down, not that the read failed. */
+function isAbortError(err: unknown): boolean {
+  return (
+    err instanceof DOMException
+      ? err.name === 'AbortError'
+      : err instanceof Error && err.name === 'AbortError'
+  );
+}
+
 /** Check if an event has image media, either via imeta tags or inline image URLs. */
 function hasImageMedia(event: NostrEvent): boolean {
   const hasImetaImage = event.tags.some(
@@ -155,6 +164,13 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
   const { shouldFilterEvent } = useContentFilters();
   const [allEvents, setAllEvents] = useState<NostrEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Non-abort failure of the initial search read. Pagination failures are
+  // transient and leave the already-loaded posts in place, so they are not
+  // surfaced here (the sentinel simply retries later).
+  const [error, setError] = useState<Error | null>(null);
+  // Bumping this restarts the initial read + live subscription.
+  const [reloadToken, setReloadToken] = useState(0);
+  const reload = useCallback(() => setReloadToken((t) => t + 1), []);
   // Buffer for streamed events — held separately until user scrolls back up
   const streamBufferRef = useRef<NostrEvent[]>([]);
   const [streamBufferCount, setStreamBufferCount] = useState(0);
@@ -377,6 +393,7 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
     // Reset all state on filter change
     setAllEvents([]);
     setIsLoading(true);
+    setError(null);
     setHasNextPage(true);
     isFetchingRef.current = false;
     oldestTimestampRef.current = null;
@@ -413,8 +430,12 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
         if (events.length === 0) {
           setHasNextPage(false);
         }
-      } catch {
-        // abort expected
+      } catch (err) {
+        // Abort means the effect was torn down; anything else is a real read
+        // failure the page must be able to show (and retry).
+        if (alive && !isAbortError(err)) {
+          setError(err instanceof Error ? err : new Error(String(err)));
+        }
       }
       if (alive) {
         initialLoadDoneRef.current = true;
@@ -457,7 +478,7 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
       ac.abort();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- ingestEvent/flushEventMap/addStreamedEvent are stable ref-based callbacks
-  }, [nostr, paginationFilter]);
+  }, [nostr, paginationFilter, reloadToken]);
 
   /** Fetch the next page of older results. */
   const fetchNextPage = useCallback(async () => {
@@ -524,6 +545,8 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
   return {
     posts,
     isLoading,
+    error,
+    reload,
     newPostCount: filteredNewPostCount,
     flushStreamBuffer,
     flushedIds,

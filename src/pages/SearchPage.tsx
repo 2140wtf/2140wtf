@@ -9,6 +9,7 @@ import {
   BookmarkPlus,
   Check,
   Loader2,
+  RefreshCw,
   Globe, Users, UserSearch,
   Clock, Flame, TrendingUp,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { NoteCard } from '@/components/NoteCard';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { NewPostsPill } from '@/components/NewPostsPill';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -382,7 +384,18 @@ export function SearchPage() {
       ? authorPubkeys
       : undefined;
 
-  const { posts, isLoading: postsLoading, newPostCount, flushStreamBuffer, flushedIds, fetchNextPage, hasNextPage, isFetchingNextPage } = useStreamPosts(debouncedSearchQuery, {
+  const {
+    posts,
+    isLoading: postsLoading,
+    error: postsError,
+    reload: reloadPosts,
+    newPostCount,
+    flushStreamBuffer,
+    flushedIds,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useStreamPosts(debouncedSearchQuery, {
     includeReplies,
     mediaType,
     language,
@@ -392,7 +405,13 @@ export function SearchPage() {
     sort,
     clientTags,
   });
-  const { data: profiles, isLoading: profilesLoading, followedPubkeys } = useSearchProfiles(activeTab === 'accounts' ? debouncedSearchQuery : '');
+  const {
+    data: profiles,
+    isLoading: profilesLoading,
+    isError: profilesError,
+    refetch: refetchProfiles,
+    followedPubkeys,
+  } = useSearchProfiles(activeTab === 'accounts' ? debouncedSearchQuery : '');
 
   // Unwrap reposts / reactions / zaps so the target event renders with the
   // wrapper as an overlay header — same pipeline as the home, profile, and
@@ -801,6 +820,11 @@ export function SearchPage() {
                   <PostSkeleton key={i} />
                 ))}
               </div>
+            ) : postsError && debouncedSearchQuery.trim() ? (
+              <ErrorState
+                message="Couldn't load search results."
+                onRetry={reloadPosts}
+              />
             ) : debouncedSearchQuery.trim() ? (
               <EmptyState
                 message="No posts found matching your search."
@@ -830,6 +854,11 @@ export function SearchPage() {
                       <AccountItem key={profile.pubkey} profile={profile} isFollowed={followedPubkeys.has(profile.pubkey)} />
                     ))}
                   </div>
+                ) : profilesError ? (
+                  <ErrorState
+                    message="Couldn't load accounts."
+                    onRetry={() => refetchProfiles()}
+                  />
                 ) : (
                   <EmptyState message="No accounts found matching your search." />
                 )
@@ -979,6 +1008,24 @@ function FollowItem({ pubkey }: { pubkey: string }) {
         )}
       </div>
     </Link>
+  );
+}
+
+function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="py-16 px-8 text-center">
+      <p className="text-muted-foreground">{message}</p>
+      <Button variant="outline" className="rounded-full mt-4" onClick={onRetry}>
+        <RefreshCw className="size-4" />
+        Try again
+      </Button>
+    </div>
   );
 }
 

@@ -14,6 +14,7 @@ import {
   Star,
   TrendingUp,
   X,
+  RefreshCw,
 } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
@@ -370,7 +371,7 @@ function WikipediaSearchBar() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const { data: results, isFetching } = useWikipediaSearch(debouncedQuery);
+  const { data: results, isFetching, isError, refetch } = useWikipediaSearch(debouncedQuery);
 
   const handleChange = useCallback((value: string) => {
     setQuery(value);
@@ -385,12 +386,12 @@ function WikipediaSearchBar() {
   }, []);
 
   useEffect(() => {
-    if (debouncedQuery.length >= 2 && results && results.length > 0) {
+    if (debouncedQuery.length >= 2 && (isError || (results && results.length > 0))) {
       setDropdownOpen(true);
     } else if (debouncedQuery.length >= 2 && results && results.length === 0 && !isFetching) {
       setDropdownOpen(true);
     }
-  }, [debouncedQuery, results, isFetching]);
+  }, [debouncedQuery, results, isFetching, isError]);
 
   // Close on outside click
   useEffect(() => {
@@ -470,6 +471,18 @@ function WikipediaSearchBar() {
                   </div>
                 </div>
               ))}
+            </div>
+          ) : isError ? (
+            <div className="px-4 py-6 text-center text-sm text-muted-foreground flex flex-col items-center gap-2">
+              <span>Search unavailable.</span>
+              <button
+                type="button"
+                onClick={() => refetch()}
+                className="inline-flex items-center gap-1 text-xs text-primary hover:underline underline-offset-2"
+              >
+                <RefreshCw className="size-3" />
+                Try again
+              </button>
             </div>
           ) : results && results.length > 0 ? (
             <div className="divide-y divide-border max-h-80 overflow-y-auto">
