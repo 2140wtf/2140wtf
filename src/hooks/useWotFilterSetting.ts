@@ -100,10 +100,18 @@ export function useWotFilterSetting() {
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const updateSettingsRef = useRef(updateSettings);
   updateSettingsRef.current = updateSettings;
+  // Once the user edits, a late encrypted-settings response must not clobber
+  // their change (the classic "my toggle reverted on load" race).
+  const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    dirtyRef.current = false;
+  }, [storageKey]);
 
   // Account switches load an account-scoped local value immediately. When the
   // encrypted relay document arrives, it becomes authoritative for that user.
   useEffect(() => {
+    if (dirtyRef.current) return;
     const remote = settings?.wotFilter;
     const next = remote
       ? {
@@ -123,6 +131,7 @@ export function useWotFilterSetting() {
 
   const update = useCallback(
     (patch: Partial<WotFilterSetting>) => {
+      dirtyRef.current = true;
       const next = { ...settingRef.current, ...patch };
       settingRef.current = next;
       setSetting(next);

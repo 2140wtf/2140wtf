@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { cn } from '@/lib/utils';
@@ -78,6 +78,8 @@ export function ArchiveOrgEmbed({ identifier, className }: ArchiveOrgEmbedProps)
 
   // Measure the outer container width on mount/resize via ResizeObserver.
   const containerRef = useCallback((node: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
     if (!node) return;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -89,6 +91,15 @@ export function ArchiveOrgEmbed({ identifier, className }: ArchiveOrgEmbedProps)
     observerRef.current = ro;
   }, []);
   const observerRef = useRef<ResizeObserver | null>(null);
+
+  // Ref callbacks do not run on unmount; disconnect the observer explicitly.
+  useEffect(
+    () => () => {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+    },
+    [],
+  );
 
   const thumbnailSrc = `https://archive.org/services/img/${identifier}`;
 

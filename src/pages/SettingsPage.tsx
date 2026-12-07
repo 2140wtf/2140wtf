@@ -203,8 +203,9 @@ export function SettingsPage() {
         {visibleSections.map((section, i) => {
           return (
             <div key={section.id}>
-              <div
-                className="flex items-center gap-4 px-3 py-2 my-1 cursor-pointer rounded-xl transition-colors hover:bg-muted/60 active:bg-muted/80 group"
+              <button
+                type="button"
+                className="flex w-full items-center gap-4 px-3 py-2 my-1 text-left cursor-pointer rounded-xl transition-colors hover:bg-muted/60 active:bg-muted/80 group"
                 onClick={() => navigate(section.path)}
               >
                 <div className="flex items-center justify-center size-20 shrink-0">
@@ -219,7 +220,7 @@ export function SettingsPage() {
                   </p>
                 </div>
                 <ChevronRight className="size-4 text-primary/40 shrink-0 group-hover:text-primary/70 transition-colors" strokeWidth={4} />
-              </div>
+              </button>
               {i < visibleSections.length - 1 && (
                 <div className="mx-6 h-px bg-primary/10" />
               )}
