@@ -23,7 +23,7 @@ const COLD_START_RETRY_DELAY_MS = 1000;
 
 /** Public relays used only to discover an author's NIP-65 outbox list. */
 const OUTBOX_DISCOVERY_RELAYS = [
-  'wss://relay.ditto.pub/',
+  'wss://relay.dreamith.to/',
   'wss://nos.lol/',
   // purplepag.es removed: measured dead (HTTP 502, see scripts/relay-latency-bench.mjs).
   // A dead relay in this set held the outbox lookup until the abort.

@@ -65,7 +65,7 @@ export function routeParamToRelay(param: string): string | undefined {
  * Defaults mirror the client's search relay set.
  */
 export const APP_RELAYS: string[] = (
-  import.meta.env.VITE_APP_RELAYS || "wss://relay.ditto.pub,wss://relay.dreamith.to"
+  import.meta.env.VITE_APP_RELAYS || "wss://relay.dreamith.to,wss://relay.snort.social"
 )
   .split(",")
   .map((url: string) => normalizeRelayUrl(url))

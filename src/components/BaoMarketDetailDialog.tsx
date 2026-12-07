@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -71,6 +71,13 @@ export function BaoMarketDetailDialog({
 }: BaoMarketDetailDialogProps) {
   const [showChart, setShowChart] = useState(false);
   const network = getBaoNetwork();
+  const marketId = market?.marketId;
+
+  // A new market opens collapsed; the chart toggle is per-market.
+  useEffect(() => {
+    setShowChart(false);
+  }, [marketId]);
+
   if (!market) return null;
 
   // Relay-only definitions and SMJ pools with no funded bets have no real

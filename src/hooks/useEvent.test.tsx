@@ -91,7 +91,7 @@ describe('event outbox resolution', () => {
 
     primaryQuery.mockRejectedValue(new DOMException('signal timed out', 'TimeoutError'));
     relayQuery.mockImplementation(async (url) => {
-      if (url === 'wss://relay.ditto.pub/') return [relayList];
+      if (url === 'wss://relay.dreamith.to/') return [relayList];
       if (url === 'wss://author.example/') return [streamEvent];
       return [];
     });

@@ -355,7 +355,10 @@ export function useNotifications(): NotificationData {
     initialPageParam: undefined as number | undefined,
     enabled: !!user,
     staleTime: 30_000,
-    refetchInterval: Capacitor.isNativePlatform() ? false : 60_000,
+    // Poll as a fallback on native too: push can be denied, expired, or
+    // delayed, and the page must still update.
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const {

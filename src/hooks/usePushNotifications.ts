@@ -29,7 +29,7 @@ const DOMAIN = typeof window !== 'undefined' ? window.location.hostname : '';
 
 /** Relays used for the RPC channel to nostr-push. */
 const RPC_RELAYS = [
-  'wss://relay.ditto.pub/',
+  'wss://relay.dreamith.to/',
   'wss://relay.primal.net/',
 ];
 

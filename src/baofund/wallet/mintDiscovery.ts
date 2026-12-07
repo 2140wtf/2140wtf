@@ -24,7 +24,7 @@ export const MINT_RECOMMENDATION_KIND = 38000;
  * override) in connect-src or discovery silently returns nothing.
  */
 export const DEFAULT_DISCOVERY_RELAYS = [
-  'wss://relay.damus.io',
+  'wss://relay.snort.social',
   'wss://nos.lol',
   'wss://relay.primal.net',
 ] as const;

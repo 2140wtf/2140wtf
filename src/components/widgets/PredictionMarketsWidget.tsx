@@ -51,7 +51,7 @@ export function PredictionMarketsWidget() {
     dataUpdatedAt,
   } = useBaoTopPredictionMarkets();
   const [pageIndex, setPageIndex] = useState(0);
-  const [selectedMarket, setSelectedMarket] = useState<BaoMarket | null>(null);
+  const [selectedMarketId, setSelectedMarketId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const pageCount = Math.max(1, Math.ceil(markets.length / MARKETS_PER_VIEW));
@@ -92,16 +92,22 @@ export function PredictionMarketsWidget() {
     setPageIndex((prev) => (prev >= pageCount ? 0 : prev));
   }, [pageCount]);
 
-  // Rotate through markets. Compare against the whole list, not the page:
-  // the old check (`displayedMarkets.length <= 4`) was always true and the
-  // widget never rotated at all.
+  // Rotate through markets. Pause while a market dialog is open so the
+  // selected row (and therefore the dialog's live odds) stays mounted.
   useEffect(() => {
-    if (markets.length <= MARKETS_PER_VIEW) return;
+    if (selectedMarketId || markets.length <= MARKETS_PER_VIEW) return;
     const timer = setInterval(() => {
       setPageIndex((prev) => (prev + 1) % pageCount);
     }, ROTATION_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [markets.length, pageCount]);
+  }, [markets.length, pageCount, selectedMarketId]);
+
+  // The dialog reads the current row, so polling and SMJ odds keep updating
+  // it instead of freezing on the object captured at click time.
+  const selectedMarket = useMemo(
+    () => rows.find((market) => market.marketId === selectedMarketId) ?? null,
+    [rows, selectedMarketId],
+  );
 
   // Keep "updated Xs ago" honest without re-rendering on every tick.
   useEffect(() => {
@@ -166,7 +172,7 @@ export function PredictionMarketsWidget() {
           <button
             key={market.marketId}
             type="button"
-            onClick={() => setSelectedMarket(market)}
+            onClick={() => setSelectedMarketId(market.marketId)}
             className={cn(
               'group w-full rounded-xl bg-secondary/40 p-3 text-left',
               'hover:bg-secondary/70 transition-colors',
@@ -265,7 +271,7 @@ export function PredictionMarketsWidget() {
         market={selectedMarket}
         open={!!selectedMarket}
         onOpenChange={(open) => {
-          if (!open) setSelectedMarket(null);
+          if (!open) setSelectedMarketId(null);
         }}
       />
     </div>

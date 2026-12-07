@@ -4,14 +4,22 @@ import { APP_RELAYS, NIP99_RELAYS } from './appRelays';
 import { BAO_POLL_RELAYS } from '@/hooks/usePollVotes';
 
 /**
- * Measured dead on 2026-09-06 (scripts/relay-latency-bench.mjs):
+ * Measured dead (scripts/relay-latency-bench.mjs, verified 2026-12-06):
  *  - purplepag.es → HTTP 502 on every connect
  *  - nostr-relay.psfoundation.info → never sends EOSE (8s query abort)
- * A relay that never EOSEs holds every grouped pool query until the abort,
- * which made the whole feed wait ~8s. If a relay here is expected back,
- * re-add it only after it passes the bench script.
+ *  - relay.ditto.pub → HTTP 502
+ *  - relay.damus.io → HTTP 503
+ *  - relay.nostr.band → WebSocket handshake times out
+ * A relay that never EOSEs holds every grouped pool query until the abort.
+ * If one is expected back, re-add it only after it passes the bench script.
  */
-const MEASURED_DEAD = ['wss://purplepag.es', 'wss://nostr-relay.psfoundation.info'];
+const MEASURED_DEAD = [
+  'wss://purplepag.es',
+  'wss://nostr-relay.psfoundation.info',
+  'wss://relay.ditto.pub',
+  'wss://relay.damus.io',
+  'wss://relay.nostr.band',
+];
 
 describe('APP_RELAYS', () => {
   it('contains no measured-dead relays (feed-latency regression guard)', () => {
