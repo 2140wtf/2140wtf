@@ -107,6 +107,58 @@ async function fetchSmjOdds(marketId: string, signal?: AbortSignal): Promise<Smj
   return buildSmjLiveMarket(options, Array.isArray(history.data?.bets) ? history.data.bets : []);
 }
 
+/** Bound concurrent `/smj/:id` requests: a scroll can mount dozens at once. */
+const MAX_CONCURRENT_SMJ_REQUESTS = 4;
+let activeSmjRequests = 0;
+const smjWaiters: Array<() => void> = [];
+
+function acquireSmjSlot(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  }
+  if (activeSmjRequests < MAX_CONCURRENT_SMJ_REQUESTS) {
+    activeSmjRequests += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const grant = () => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
+      const index = smjWaiters.indexOf(grant);
+      if (index >= 0) smjWaiters.splice(index, 1);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    smjWaiters.push(grant);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function releaseSmjSlot(): void {
+  const next = smjWaiters.shift();
+  if (next) next();
+  else activeSmjRequests = Math.max(0, activeSmjRequests - 1);
+}
+
+async function fetchSmjOddsLimited(
+  marketId: string,
+  signal?: AbortSignal,
+): Promise<SmjLiveMarket | null> {
+  await acquireSmjSlot(signal);
+  try {
+    return await fetchSmjOdds(marketId, signal);
+  } finally {
+    releaseSmjSlot();
+  }
+}
+
 /**
  * Live SMJ (parimutuel) odds for the given market ids, keyed by market id.
  * The markets API's outcome.price is a stale default for SMJ pools — the
@@ -120,7 +172,7 @@ export function useBaoSmjOdds(
   const results = useQueries({
     queries: marketIds.map((id) => ({
       queryKey: ['bao-smj-odds', baoMarketNetwork(), id],
-      queryFn: ({ signal }) => fetchSmjOdds(id, signal),
+      queryFn: ({ signal }) => fetchSmjOddsLimited(id, signal),
       staleTime: 30_000,
       refetchInterval: options.refetchInterval,
       retry: 1,
