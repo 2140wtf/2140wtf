@@ -49,13 +49,19 @@ export function useWotReplyTrust(
     () => candidates.filter((pubkey) => !exempt.has(pubkey)),
     [candidates, exempt],
   );
-  const { ranks, isLoading, isError, refetch } = useWotRanks(scoredCandidates, active);
-
-  // Local fallback: the viewer's follow graph (depth 2), shared with the chat
-  // agent filter. Disabled with the content filter so it costs nothing off.
+  // Local graph first: it decides replies whenever it is available, and the
+  // rank query is skipped entirely then. That keeps personalized reading
+  // patterns off third-party assertion relays and saves the fetches.
   const localGraph = useWot(scoredCandidates, { enabled: active });
   const localResolved =
     active && (follows?.length ?? 0) > 0 && localGraph.data !== undefined;
+
+  // Only ask a provider for ranks when the local graph cannot answer (no
+  // follows yet, or its fetch failed). Wait for the graph's first load so a
+  // normal session never leaks the reply authors.
+  const rankFallback = active && !localGraph.isLoading && !localResolved;
+  const { ranks, isLoading, isError, refetch } = useWotRanks(scoredCandidates, rankFallback);
+
   const ranksResolved = ranks !== undefined && ranks.size > 0;
 
   const isTrusted = useCallback(

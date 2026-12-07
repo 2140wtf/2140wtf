@@ -1320,13 +1320,14 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     relayReachable: kind1RepliesRelayReachable,
     refetch: refetchKind1Replies,
   } = useReplies(isKind1 ? event.id : undefined);
+  const [commentLimit, setCommentLimit] = useState(500);
   const {
     data: commentsData,
     isLoading: commentsLoading,
     isError: commentsError,
     relayReachable: commentsRelayReachable,
     refetch: refetchComments,
-  } = useComments(commentRoot, 500);
+  } = useComments(commentRoot, commentLimit);
 
   const repliesLoading = isKind1 ? kind1RepliesLoading : commentsLoading;
   const repliesError = isKind1 ? kind1RepliesError : commentsError;
@@ -1348,9 +1349,10 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
   );
   const [showWotReplies, setShowWotReplies] = useState(false);
 
-  // A new thread starts collapsed again.
+  // A new thread starts collapsed again and back at the first comment page.
   useEffect(() => {
     setShowWotReplies(false);
+    setCommentLimit(500);
   }, [event.id]);
 
   // Build a full reply tree for recursive threaded rendering.
@@ -2531,6 +2533,19 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
             No replies yet. Be the first to reply!
           </div>
         ) : null}
+        {!isKind1 &&
+          commentsData &&
+          commentsData.allComments.length >= commentLimit && (
+            <div className="py-4 text-center">
+              <button
+                type="button"
+                onClick={() => setCommentLimit((amount) => amount + 500)}
+                className="rounded-full border border-border px-4 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-secondary"
+              >
+                Load more comments
+              </button>
+            </div>
+          )}
       </div>
     </div>
   );

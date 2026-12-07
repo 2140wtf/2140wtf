@@ -29,6 +29,7 @@ import { queryWithReachability } from '@/lib/relayQuery';
 import { getStorageKey } from '@/lib/storageKey';
 import { FEED_TOPICS } from '@/lib/feedTopics';
 import { interleaveFeedAuthors } from '@/lib/feedDiversity';
+import { chunkAuthors, queryByAuthors } from '@/lib/nostrBatchQuery';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 
 const PAGE_SIZE = 15;
@@ -326,19 +327,26 @@ export function useFeed(tab: 'all' | 'follows' | 'loved' | 'global' | 'communiti
         if (user && followList !== undefined) {
           const follows = excludeMuted(followList);
           if (follows.length > 0) {
-            filters.push({ kinds: authorKinds, authors: [...follows, user.pubkey], limit: fetchLimit });
+            // Chunked: one oversized author filter is rejected by some relays.
+            for (const chunk of chunkAuthors([...follows, user.pubkey])) {
+              filters.push({ kinds: authorKinds, authors: chunk, limit: fetchLimit });
+            }
           }
         }
 
         if (user && lovedPubkeys !== undefined) {
           const loved = excludeMuted(lovedPubkeys);
           if (loved.length > 0) {
-            filters.push({ kinds: postKinds, authors: loved, limit: fetchLimit });
+            for (const chunk of chunkAuthors(loved)) {
+              filters.push({ kinds: postKinds, authors: chunk, limit: fetchLimit });
+            }
           }
         }
 
         if (communityPubkeys.length > 0) {
-          filters.push({ kinds: authorKinds, authors: communityPubkeys, limit: fetchLimit });
+          for (const chunk of chunkAuthors(communityPubkeys)) {
+            filters.push({ kinds: authorKinds, authors: chunk, limit: fetchLimit });
+          }
         }
 
         const discoveryPageSize = user ? PAGE_SIZE : GUEST_DISCOVERY_PAGE_SIZE;
@@ -537,20 +545,27 @@ export function useFeed(tab: 'all' | 'follows' | 'loved' | 'global' | 'communiti
         // If followList is empty (or fully muted), just query own posts
         const authors = filteredFollows.length > 0 ? [...filteredFollows, user.pubkey] : [user.pubkey];
         const fetchLimit = !feedSettings.followsFeedShowReplies ? PAGE_SIZE * OVER_FETCH_MULTIPLIER : PAGE_SIZE;
-        const filter: Record<string, unknown> = { kinds: allKinds, authors, limit: fetchLimit, ...tagFilters };
-        if (pageParam) {
-          filter.until = pageParam;
-        }
+        const filter = {
+          kinds: allKinds,
+          limit: fetchLimit,
+          ...tagFilters,
+          ...(pageParam ? { until: pageParam } : {}),
+        } as NostrFilter;
 
-        const read = await readPage((readSignal) => nostr.query(
-          [filter as { kinds: number[]; authors: string[]; limit: number; until?: number }],
-          { signal: readSignal },
-        ));
+        // Chunk authors: relays reject oversized author filters, which used
+        // to leave the Follows tab empty for large follow lists. readPage
+        // keeps the reachability/timeout handling around the batched read.
+        const read = await readPage((readSignal) =>
+          queryByAuthors(nostr, filter, authors, readSignal),
+        );
 
-        // Track oldest timestamp from the raw query for pagination, ignoring
-        // outliers from out-of-sync relays to prevent cursor jumps.
+        // Sort before slicing so the pagination cursor is the oldest event on
+        // the returned page, not the oldest across every author batch.
         const rawEvents = read.data;
-        const validEvents = rawEvents.filter((ev) => ev.created_at <= now);
+        const validEvents = rawEvents
+          .filter((ev) => ev.created_at <= now)
+          .sort((a, b) => b.created_at - a.created_at)
+          .slice(0, fetchLimit);
         const domainFilteredEvents = await filterBlockedDomainAuthors(validEvents, nostr, queryClient, followUpSignal());
         const oldestQueryTimestamp = getPaginationCursor(validEvents);
 

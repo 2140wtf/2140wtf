@@ -25,6 +25,53 @@ function ranksSignal(signal: AbortSignal): AbortSignal {
     : AbortSignal.timeout(RANKS_TIMEOUT);
 }
 
+/** How long a fetched rank card stays usable without re-asking a relay. */
+const RANK_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const RANK_CACHE_MAX = 5_000;
+
+/**
+ * Per-session cache of fetched ranks, keyed by provider + subject.
+ *
+ * Feed pages overlap heavily; without this, every page re-sent the same
+ * author pubkeys to the assertion relay. Only positive ranks are cached (a
+ * missing card still needs a fresh look), so `scoredCount` stays honest.
+ */
+const rankCache = new Map<string, { rank: number; at: number }>();
+
+function rankCacheKey(provider: WotTrustProvider, pubkey: string): string {
+  return `${provider.pubkey}:${pubkey}`;
+}
+
+function readCachedRank(
+  provider: WotTrustProvider,
+  pubkey: string,
+  now: number,
+): number | undefined {
+  const key = rankCacheKey(provider, pubkey);
+  const entry = rankCache.get(key);
+  if (!entry) return undefined;
+  if (now - entry.at > RANK_CACHE_TTL_MS) {
+    rankCache.delete(key);
+    return undefined;
+  }
+  return entry.rank;
+}
+
+function writeCachedRank(
+  provider: WotTrustProvider,
+  pubkey: string,
+  rank: number,
+  now: number,
+): void {
+  rankCache.set(rankCacheKey(provider, pubkey), { rank, at: now });
+  // Map preserves insertion order; drop the oldest beyond the cap.
+  while (rankCache.size > RANK_CACHE_MAX) {
+    const oldest = rankCache.keys().next().value;
+    if (!oldest) break;
+    rankCache.delete(oldest);
+  }
+}
+
 /** Fetch one chunk of rank cards from a provider, across the provider's relays. */
 async function fetchProviderRanks(
   nostr: NPool,
@@ -75,7 +122,19 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
   const query = useQuery<Map<string, number>>({
     queryKey: ['nip85-ranks', provider.pubkey, provider.relay, authorsKey],
     queryFn: async ({ signal }) => {
-      const chunks = chunkPubkeys(authors);
+      const now = Date.now();
+      const cached = new Map<string, number>();
+      const missing: string[] = [];
+
+      // Only ask the relay for authors this session has not scored yet.
+      for (const author of authors) {
+        const rank = readCachedRank(provider, author, now);
+        if (rank !== undefined) cached.set(author, rank);
+        else missing.push(author);
+      }
+      if (missing.length === 0) return cached;
+
+      const chunks = chunkPubkeys(missing);
       const byId = new Map<string, NostrEvent>();
       let failedChunks = 0;
 
@@ -114,9 +173,18 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
       }
 
       if (failedChunks === chunks.length) {
+        // A partial cache is still useful; only fail when nothing is known.
+        if (cached.size > 0) return cached;
         throw new Error('WoT rank provider unreachable on all selected relays');
       }
-      return parseRankAssertions([...byId.values()]);
+
+      const fresh = parseRankAssertions([...byId.values()]);
+      const result = new Map(cached);
+      for (const [pubkey, rank] of fresh) {
+        result.set(pubkey, rank);
+        writeCachedRank(provider, pubkey, rank, now);
+      }
+      return result;
     },
     enabled: enabled && authors.length > 0,
     staleTime: 6 * 60 * 60 * 1000, // 6 hours — provider ranks drift slowly
