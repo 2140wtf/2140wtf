@@ -27,7 +27,7 @@ export const BAO_POLL_RELAYS = [
   'wss://nostr.bitcoiner.social',
   // *.nostr.land removed: AUTH-gated for real traffic — anonymous queries get
   // an AUTH challenge instead of events, stalling grouped pool queries.
-  'wss://relay.nostr.band',
+  'wss://relay.dreamith.to',
   'wss://nostr.jcloud.es',
   'wss://nostr.swiss-enigma.ch',
   'wss://relay.nsecbunker.com',

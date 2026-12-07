@@ -91,14 +91,14 @@ describe('useZapPaymentListener', () => {
 
   it('also subscribes the well-known receipt relays beyond the caller list', async () => {
     // LNURL servers often publish receipts to their own fixed relay set
-    // (damus, nos.lol, …) instead of the zap-request relays — a receipt the
+    // (nos.lol, primal, …) instead of the zap-request relays — a receipt the
     // sender's relays never see must still be heard.
     renderHook(() => useZapPaymentListener(invoice, makeTarget(0), ['wss://relay.example.com'], vi.fn()));
 
     await waitFor(() => expect(mocks.relayConstructor).toHaveBeenCalled());
     const urls = mocks.relayConstructor.mock.calls.map(([url]) => url);
     expect(urls).toContain('wss://relay.example.com');
-    expect(urls).toContain('wss://relay.damus.io');
+    expect(urls).toContain('wss://relay.dreamith.to');
     expect(urls).toContain('wss://nos.lol');
   });
 

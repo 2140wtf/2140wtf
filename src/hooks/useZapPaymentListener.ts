@@ -13,10 +13,10 @@ import { receiptZapRequest } from '@/lib/zaps';
  * sender's relay set is still heard.
  */
 const RECEIPT_FALLBACK_RELAYS = [
-  'wss://relay.damus.io',
   'wss://nos.lol',
-  'wss://relay.nostr.band',
   'wss://relay.primal.net',
+  'wss://relay.dreamith.to',
+  'wss://relay.snort.social',
 ];
 
 /**

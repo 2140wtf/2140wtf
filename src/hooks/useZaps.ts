@@ -21,10 +21,10 @@ import { notificationSuccess } from '@/lib/haptics';
  * the app will also listen on.
  */
 const RECEIPT_FALLBACK_RELAYS = [
-  'wss://relay.damus.io',
   'wss://nos.lol',
-  'wss://relay.nostr.band',
   'wss://relay.primal.net',
+  'wss://relay.dreamith.to',
+  'wss://relay.snort.social',
 ];
 
 /**

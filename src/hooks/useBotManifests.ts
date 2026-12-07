@@ -23,7 +23,7 @@ import type { NostrEvent } from "@nostrify/nostrify";
 export const BOT_DISCOVERY_RELAYS = [
   "wss://nos.lol",
   // purplepag.es removed: measured dead (HTTP 502, see scripts/relay-latency-bench.mjs).
-  "wss://relay.nostr.band",
+  "wss://relay.dreamith.to",
 ];
 
 /** Relays cap how many authors one filter may name; stay well inside that. */

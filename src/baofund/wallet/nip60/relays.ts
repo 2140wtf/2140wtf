@@ -20,7 +20,7 @@ import type { Filter } from 'nostr-tools';
  *  load paid its connection timeout in console noise. */
 export const BOOTSTRAP_RELAYS = [
   'wss://relay.bao.fund',
-  'wss://relay.damus.io',
+  'wss://nos.lol',
 ];
 
 export interface ProfileRelayOptions {
