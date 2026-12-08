@@ -1,4 +1,5 @@
 import { isAllowedRelayUrl } from './sanitizeUrl';
+import { isFipsHost } from './meshAddress';
 
 /**
  * Platform (build-time pinned) configuration for the ₿AO chat (Concord V2)
@@ -19,9 +20,20 @@ export function normalizeRelayUrl(url: string): string | undefined {
   let value = url.trim();
   if (!value) return undefined;
   if (!/^wss?:\/\//i.test(value)) {
-    // Bare hostnames are allowed for convenience; assume wss except localhost/IPs.
-    const secure = !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(value);
-    value = `${secure ? "wss" : "ws"}://${value}`;
+    // Bare hostnames are allowed for convenience. A `.fips` name (or an
+    // `fd00::/8` literal) is a FIPS mesh address: it has no TLS, because the
+    // mesh encrypts and authenticates the link itself, so assume ws://.
+    // Other cleartext-capable dev hosts (loopback/RFC-1918) also use ws://;
+    // everything else assumes wss://.
+    let provisional: URL;
+    try {
+      provisional = new URL(`ws://${value}`);
+    } catch {
+      return undefined;
+    }
+    const host = provisional.hostname;
+    const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+    value = `${isFipsHost(host) || local ? "ws" : "wss"}://${value}`;
   }
   try {
     const u = new URL(value);

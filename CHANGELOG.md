@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- FIPS mesh relay support: relay URLs of the form `ws://<npub>.fips[:port]` (and `fd00::/8` literals) are accepted wherever relays are configured, shown with a FIPS badge, and normalised to `ws://` because the mesh encrypts and authenticates the link itself. The Android app gains an opt-in **Allow ws:// FIPS relays** switch (Network settings) that relaxes WebView mixed-content blocking; the APK's cleartext exception is scoped to `.fips` and localhost. The client stays transport-agnostic — a local FIPS node (fips2go or the daemon) carries the connection over Wi-Fi, Ethernet, Bluetooth, or a LoRa gateway.
+
 ### Fixed
 - Chat video attachments are playable before sending: the composer chip is a real `<video>` player (encrypted attachments decrypt first) instead of a paperclip icon.
 - Media-collage tiles show "Unavailable" after every Blossom mirror fails instead of an endless black/skeleton tile, and a failed video explains that the browser may not support its codec.
