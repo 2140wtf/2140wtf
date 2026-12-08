@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRelayInfo } from "@/hooks/useRelayInfo";
 import { toast } from "@/hooks/useToast";
+import { isMeshRelayUrl } from "@/lib/meshAddress";
 import { normalizeRelayUrl } from "@/lib/platform";
 
 /** Hostname for a relay URL. */
@@ -27,6 +28,7 @@ export function RelayIdentity({ url }: { url: string }) {
   const host = relayHost(url);
   const name = info?.name || host;
   const nips = (info?.supported_nips ?? []).filter((nip) => nip === 42 || nip === 50);
+  const isFips = isMeshRelayUrl(url);
 
   return (
     <div className="flex items-center gap-2.5 min-w-0">
@@ -41,6 +43,7 @@ export function RelayIdentity({ url }: { url: string }) {
         <div className="text-xs text-muted-foreground font-mono truncate leading-tight">{host}</div>
       </div>
       <div className="flex items-center gap-1 ml-auto shrink-0">
+        {isFips && <Badge variant="outline" className="text-[10px] px-1.5">FIPS</Badge>}
         {nips.includes(50) && <Badge variant="outline" className="text-[10px] px-1.5">NIP-50</Badge>}
         {nips.includes(42) && <Badge variant="outline" className="text-[10px] px-1.5">NIP-42</Badge>}
       </div>

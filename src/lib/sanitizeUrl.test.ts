@@ -67,6 +67,19 @@ describe('URL allowlist helpers', () => {
       expect(isAllowedRelayUrl('ws://127.0.0.1:7777')).toBe(true);
     });
 
+    it('accepts ws:// FIPS mesh relays but not lookalike hosts', () => {
+      expect(isAllowedRelayUrl('ws://npub1abc.fips:7777')).toBe(true);
+      expect(isAllowedRelayUrl('ws://relay.fips')).toBe(true);
+      expect(isAllowedRelayUrl('ws://[fd00::1]:7777')).toBe(true);
+      expect(isAllowedRelayUrl('wss://npub1abc.fips:7777')).toBe(true);
+      expect(isAllowedRelayUrl('ws://npub1abc.fips.example.com')).toBe(false);
+      expect(isAllowedRelayUrl('ws://npub1abc.fips.evil.com')).toBe(false);
+    });
+
+    it('rejects credentials even on a mesh relay', () => {
+      expect(isAllowedRelayUrl('ws://user:pass@npub1abc.fips:7777')).toBe(false);
+    });
+
     it('rejects non-relay URLs', () => {
       expect(isAllowedRelayUrl('https://relay.example.com')).toBe(false);
       expect(isAllowedRelayUrl('javascript:alert(1)')).toBe(false);

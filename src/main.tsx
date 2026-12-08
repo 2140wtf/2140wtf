@@ -22,6 +22,7 @@ import '@fontsource-variable/jetbrains-mono';
 // (class changes for builtin themes, style-content changes for custom themes).
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { getBackgroundThemeMode } from '@/lib/colorUtils';
+import { applyFipsMixedContent } from '@/lib/fipsMode';
 
 // ─── PWA service worker (browser only) ───────────────────────────────────────
 // Register /sw.js in production so the app is installable (Chrome requires
@@ -73,6 +74,10 @@ if (!Capacitor.isNativePlatform()) {
 }
 
 if (Capacitor.isNativePlatform()) {
+  // Re-apply the persisted FIPS relay setting (Android WebView mixed content)
+  // before any relay connects. No-op on iOS and in the browser.
+  applyFipsMixedContent().catch(() => {});
+
   // Hide the iOS keyboard accessory bar (prev/next/done toolbar above the keyboard).
   // Only runs on iOS — setAccessoryBarVisible is unimplemented on Android.
   if (Capacitor.getPlatform() === 'ios') {
