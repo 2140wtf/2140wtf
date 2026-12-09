@@ -31,6 +31,18 @@ export const APP_CURATED_FEED_RELAYS: string[] = [
 export const ZAPSTORE_RELAY = 'wss://relay.zapstore.dev/';
 
 /**
+ * Well-known public relays that LNURL servers commonly publish kind-9735 zap
+ * receipts to, merged into the zap request's relay hints and the receipt
+ * listener. Dead hosts here cost every zap a timeout.
+ */
+export const ZAP_RECEIPT_FALLBACK_RELAYS = [
+  'wss://nos.lol',
+  'wss://relay.primal.net',
+  'wss://relay.dreamith.to',
+  'wss://relay.snort.social',
+];
+
+/**
  * Extended relay set for NIP-99 classified listings (kind 30402).
  *
  * Marketplace listings are published to a mix of general relays, BAO's

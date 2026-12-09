@@ -3,13 +3,15 @@ import { useCallback, useMemo } from 'react';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useWot } from '@/hooks/useWot';
-import { useWotFilterSetting } from '@/hooks/useWotFilterSetting';
+import { useWotFilterSetting, type WotFilterSettings } from '@/hooks/useWotFilterSetting';
 import { useWotRanks } from '@/hooks/useWotRanks';
 import { isTrustedBySources, type WotTrustVerdict } from '@/lib/wotReplies';
 
 interface WotReplyTrustOptions {
   /** Pubkeys that always pass, on top of the viewer and their follows (e.g. the thread root's author). */
   exempt?: readonly string[];
+  /** Share one settings instance with the caller so a toggle updates this hook. */
+  settings?: WotFilterSettings;
 }
 
 /**
@@ -30,7 +32,8 @@ export function useWotReplyTrust(
   options?: WotReplyTrustOptions,
 ) {
   const { user } = useCurrentUser();
-  const wot = useWotFilterSetting();
+  const ownWot = useWotFilterSetting();
+  const wot = options?.settings ?? ownWot;
   const { data: follows } = useFollows();
 
   const candidates = useMemo(() => [...new Set(authors)], [authors]);
@@ -44,7 +47,7 @@ export function useWotReplyTrust(
   }, [follows, options?.exempt, user]);
 
   // Exempt authors (self, follows, the thread root) always pass, so they need
-  // no rank query. That also keeps the 500-author query cap for the rest.
+  // no rank query.
   const scoredCandidates = useMemo(
     () => candidates.filter((pubkey) => !exempt.has(pubkey)),
     [candidates, exempt],
@@ -55,6 +58,7 @@ export function useWotReplyTrust(
   const localGraph = useWot(scoredCandidates, { enabled: active });
   const localResolved =
     active && (follows?.length ?? 0) > 0 && localGraph.data !== undefined;
+  const localComplete = localResolved && localGraph.complete;
 
   // Only ask a provider for ranks when the local graph cannot answer (no
   // follows yet, or its fetch failed). Wait for the graph's first load so a
@@ -74,9 +78,10 @@ export function useWotReplyTrust(
             exempt,
             distance: localGraph.scores.get(pubkey)?.distance,
             localResolved,
+            localComplete,
           })
         : undefined,
-    [active, exempt, localGraph.scores, localResolved, ranks, wot.threshold],
+    [active, exempt, localComplete, localGraph.scores, localResolved, ranks, wot.threshold],
   );
 
   return {

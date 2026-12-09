@@ -10,7 +10,6 @@ import {
   HOUSE_TRUST_RELAYS,
   NIP85_KIND,
   parseRankAssertions,
-  WOT_MAX_AUTHORS,
   type WotTrustProvider,
 } from '@/lib/nip85';
 
@@ -104,16 +103,18 @@ async function fetchProviderRanks(
 export function useWotRanks(candidates: string[], enabled: boolean) {
   const { nostr } = useNostr();
 
-  // Derive the deduplicated, capped author list from a stable key so the
-  // memo doesn't rerun when callers pass a fresh array literal each render.
+  // Derive the deduplicated author list from a stable key so the memo doesn't
+  // rerun when callers pass a fresh array literal each render. No cap: the
+  // chunks bound each filter, and silently dropping authors would turn them
+  // into rank 0 and hide them.
   const candidatesKey = candidates.join(',');
   const authors = useMemo(
-    () => (candidatesKey ? [...new Set(candidatesKey.split(','))].slice(0, WOT_MAX_AUTHORS) : []),
+    () => (candidatesKey ? [...new Set(candidatesKey.split(','))] : []),
     [candidatesKey],
   );
   const authorsKey = authors.join(',');
 
-  const { provider } = useWotProvider(enabled);
+  const { provider, isLoading: providerLoading } = useWotProvider(enabled);
   const relays =
     provider.pubkey === HOUSE_TRUST_PROVIDER.pubkey
       ? [...HOUSE_TRUST_RELAYS]
@@ -139,37 +140,12 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
       let failedChunks = 0;
 
       for (const chunk of chunks) {
-        let received = 0;
-        let ok = false;
-
         try {
           const events = await fetchProviderRanks(nostr, provider, relays, chunk, signal);
-          ok = true;
-          received = events.length;
           for (const event of events) byId.set(event.id, event);
         } catch {
-          // A dead provider relay must not blank the filter; try the house.
+          failedChunks += 1;
         }
-
-        // The viewer's provider may not have scored these authors yet (or its
-        // relay may be down). The house perspective is a safe fallback.
-        if ((!ok || received === 0) && provider.pubkey !== HOUSE_TRUST_PROVIDER.pubkey) {
-          try {
-            const house = await fetchProviderRanks(
-              nostr,
-              HOUSE_TRUST_PROVIDER,
-              HOUSE_TRUST_RELAYS,
-              chunk,
-              signal,
-            );
-            ok = true;
-            for (const event of house) byId.set(event.id, event);
-          } catch {
-            // Both sources failed for this chunk.
-          }
-        }
-
-        if (!ok) failedChunks += 1;
       }
 
       if (failedChunks === chunks.length) {
@@ -178,7 +154,10 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
         throw new Error('WoT rank provider unreachable on all selected relays');
       }
 
-      const fresh = parseRankAssertions([...byId.values()]);
+      // Verify the provider's signature author and keep only its newest card
+      // per subject. House cards must never be merged into a custom provider's
+      // result: that would blend two perspectives.
+      const fresh = parseRankAssertions([...byId.values()], provider.pubkey);
       const result = new Map(cached);
       for (const [pubkey, rank] of fresh) {
         result.set(pubkey, rank);
@@ -186,7 +165,20 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
       }
       return result;
     },
-    enabled: enabled && authors.length > 0,
+    enabled: enabled && authors.length > 0 && !providerLoading,
+    // Appending a page changes `authorsKey`; keep the previous page's ranks
+    // for the same provider so the feed does not flash unfiltered mid-scroll.
+    placeholderData: (previousData, previousQuery) => {
+      const key = previousQuery?.queryKey;
+      if (
+        !Array.isArray(key) ||
+        key[1] !== provider.pubkey ||
+        key[2] !== provider.relay
+      ) {
+        return undefined;
+      }
+      return previousData as Map<string, number> | undefined;
+    },
     staleTime: 6 * 60 * 60 * 1000, // 6 hours — provider ranks drift slowly
     gcTime: 24 * 60 * 60 * 1000, // 24 hours
     retry: 1,
@@ -195,7 +187,10 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
   return {
     ranks: query.data,
     /** True while the first rank fetch is in flight (callers show unfiltered). */
-    isLoading: enabled && authors.length > 0 && query.data === undefined && query.isPending,
+    isLoading:
+      enabled &&
+      authors.length > 0 &&
+      (providerLoading || (query.data === undefined && query.isPending)),
     /** True when every provider relay failed (callers can offer a retry). */
     isError: enabled && authors.length > 0 && query.isError,
     /** Re-run the rank fetch after a relay failure. */
@@ -203,7 +198,7 @@ export function useWotRanks(candidates: string[], enabled: boolean) {
     /** How many of the candidate authors have any rank assertion. */
     scoredCount: query.data?.size ?? 0,
     totalCount: authors.length,
-    /** Which provider answered: the viewer's own or the house fallback. */
+    /** Which provider answered: the viewer's own or the house provider. */
     provider,
   };
 }

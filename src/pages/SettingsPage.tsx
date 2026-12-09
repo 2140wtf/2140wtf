@@ -205,20 +205,20 @@ export function SettingsPage() {
             <div key={section.id}>
               <button
                 type="button"
-                className="flex w-full items-center gap-4 px-3 py-2 my-1 text-left cursor-pointer rounded-xl transition-colors hover:bg-muted/60 active:bg-muted/80 group"
+                className="flex w-full items-center gap-4 px-3 py-2 my-1 text-left cursor-pointer rounded-xl transition-colors hover:bg-muted/60 active:bg-muted/80 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                 onClick={() => navigate(section.path)}
               >
-                <div className="flex items-center justify-center size-20 shrink-0">
+                <span className="flex items-center justify-center size-20 shrink-0">
                   {section.illustration && (
                     <IntroImage src={section.illustration} size="w-22" />
                   )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold">{section.label}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm font-semibold">{section.label}</span>
+                  <span className="mt-0.5 text-xs text-muted-foreground">
                     {section.description}
-                  </p>
-                </div>
+                  </span>
+                </span>
                 <ChevronRight className="size-4 text-primary/40 shrink-0 group-hover:text-primary/70 transition-colors" strokeWidth={4} />
               </button>
               {i < visibleSections.length - 1 && (

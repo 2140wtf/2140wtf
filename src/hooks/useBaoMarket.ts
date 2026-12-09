@@ -15,6 +15,7 @@ export function useBaoMarket(marketId: string | null | undefined) {
     queryFn: ({ signal }) => fetchBaoMarketById(marketId as string, signal),
     enabled: !!marketId,
     staleTime: 15_000,
+    refetchOnWindowFocus: true,
     refetchInterval: (query) =>
       query.state.data && query.state.data.state !== 'resolved' ? 15_000 : false,
     retry: 1,

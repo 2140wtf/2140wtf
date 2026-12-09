@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 
 import { useCurrentUser } from './useCurrentUser';
 import { useNostrStorage } from './useNostrStorage';
+import { anySignal, timeoutSignal } from '@/lib/abortSignal';
 import { contactListPubkeys, fetchContactList } from '@/lib/contactList';
 import {
   buildFollowGraph,
@@ -37,6 +38,12 @@ const FOLLOW_LISTS_TIMEOUT = 10_000;
  * `Map<pubkey, { score, distance, followersWithin }>` covering every
  * candidate. While loading, `scores` maps every candidate to a zero score.
  */
+interface WotGraph {
+  events: NostrEvent[];
+  /** False when the anchor list, a depth-2 batch, or the cap made it partial. */
+  complete: boolean;
+}
+
 export function useWot(
   candidates: string[],
   opts: { anchor?: string; maxDepth?: number; enabled?: boolean } = {},
@@ -48,20 +55,22 @@ export function useWot(
   const anchor = opts.anchor ?? user?.pubkey;
   const maxDepth = opts.maxDepth ?? DEFAULT_WOT_DEPTH;
 
-  const query = useQuery<NostrEvent[]>({
+  const query = useQuery<WotGraph>({
     queryKey: ['wot', anchor, maxDepth],
     queryFn: async ({ signal }) => {
-      if (!anchor) return [];
+      if (!anchor) return { events: [], complete: false };
 
       const anchorList = await fetchContactList(nostr, store, anchor, { signal });
-      if (!anchorList) return [];
+      if (!anchorList) return { events: [], complete: false };
 
       // Depth-2 expansion: the kind 3s of the anchor's follows, capped so
       // the filter stays a sane size. Follows beyond the cap become leaves.
-      const depth1 = contactListPubkeys(anchorList).slice(0, WOT_GRAPH_CAP);
-      if (depth1.length === 0) return [anchorList];
+      const allDepth1 = contactListPubkeys(anchorList);
+      const depth1 = allDepth1.slice(0, WOT_GRAPH_CAP);
+      const capped = depth1.length < allDepth1.length;
+      if (depth1.length === 0) return { events: [anchorList], complete: true };
 
-      const querySignal = AbortSignal.any([signal, AbortSignal.timeout(FOLLOW_LISTS_TIMEOUT)]);
+      const querySignal = anySignal([signal, timeoutSignal(FOLLOW_LISTS_TIMEOUT)]);
 
       // Chunk the author list: a single filter naming 1,000 authors is
       // rejected by some relays, which silently reduced the graph to
@@ -88,13 +97,17 @@ export function useWot(
         }
       }
       if (failedBatches > 0) {
-        // Partial results still extend the graph; log without failing it.
+        // Partial results still extend the graph, but callers must not treat
+        // an unreachable author as "outside" on a partial graph.
         console.warn(
           `WoT depth-2: ${failedBatches}/${batches.length} follow-list batches failed`,
         );
       }
 
-      return [anchorList, ...followLists];
+      return {
+        events: [anchorList, ...followLists],
+        complete: failedBatches === 0 && !capped,
+      };
     },
     enabled: !!anchor && opts.enabled !== false,
     staleTime: 10 * 60 * 1000, // 10 minutes
@@ -111,8 +124,8 @@ export function useWot(
         list.map((pubkey) => [pubkey, { score: 0, distance: null, followersWithin: 0 }]),
       );
     }
-    return wotScores(buildFollowGraph(query.data), anchor, list, maxDepth);
+    return wotScores(buildFollowGraph(query.data.events), anchor, list, maxDepth);
   }, [query.data, anchor, maxDepth, candidatesKey]);
 
-  return { ...query, scores };
+  return { ...query, scores, complete: query.data?.complete ?? false };
 }

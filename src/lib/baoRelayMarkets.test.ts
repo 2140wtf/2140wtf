@@ -129,12 +129,17 @@ describe('isValidBaoRelayMarketEvent', () => {
     expect(isValidBaoRelayMarketEvent(event, NETWORK)).toBe(false);
   });
 
-  it('rejects a missing or non-numeric end tag', () => {
+  it('accepts an absent/zero end (open-ended) and rejects a non-numeric one', () => {
     const base = createRelayMarketEvent();
     const missing = createRelayMarketEvent({
       tags: base.tags.filter((t) => t[0] !== 'end'),
     });
-    expect(isValidBaoRelayMarketEvent(missing, NETWORK)).toBe(false);
+    expect(isValidBaoRelayMarketEvent(missing, NETWORK)).toBe(true);
+
+    const zero = createRelayMarketEvent({
+      tags: [...base.tags.filter((t) => t[0] !== 'end'), ['end', '0']],
+    });
+    expect(isValidBaoRelayMarketEvent(zero, NETWORK)).toBe(true);
 
     const nonNumeric = createRelayMarketEvent({
       tags: [...base.tags.filter((t) => t[0] !== 'end'), ['end', 'soon']],

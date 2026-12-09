@@ -78,13 +78,22 @@ function writeLocalSetting(storageKey: string, setting: WotFilterSetting): void 
   }
 }
 
+export interface WotFilterSettings {
+  enabled: boolean;
+  threshold: number;
+  replies: boolean;
+  setEnabled: (enabled: boolean) => void;
+  setThreshold: (threshold: number) => void;
+  setReplies: (replies: boolean) => void;
+}
+
 /**
  * Account-scoped WoT feed-filter preference. It applies immediately from the
  * local cache, then hydrates from the user's NIP-44-encrypted NIP-78 settings
  * event. Changes are cached locally and debounced to Nostr so sliders do not
  * publish an event for every pixel of movement.
  */
-export function useWotFilterSetting() {
+export function useWotFilterSetting(): WotFilterSettings {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
   const { settings, updateSettings, hasNip44Support } = useEncryptedSettings();
@@ -106,6 +115,12 @@ export function useWotFilterSetting() {
 
   useEffect(() => {
     dirtyRef.current = false;
+    // A debounce queued for the previous account must not write that account's
+    // filter into the newly signed-in account's encrypted settings.
+    if (syncTimer.current) {
+      clearTimeout(syncTimer.current);
+      syncTimer.current = null;
+    }
   }, [storageKey]);
 
   // Account switches load an account-scoped local value immediately. When the

@@ -67,6 +67,23 @@ describe('queryByAuthors', () => {
     ).resolves.toHaveLength(1);
   });
 
+  it('reports a partial read when only some batches fail', async () => {
+    let call = 0;
+    const onPartial = vi.fn();
+    const query = vi.fn(async () => {
+      call += 1;
+      if (call === 1) throw new Error('relay down');
+      return [ev('ok')];
+    });
+    const authors = Array.from({ length: AUTHOR_BATCH_SIZE + 2 }, (_, i) => `pk${i}`);
+
+    await queryByAuthors({ query }, { kinds: [1], limit: 10 }, authors, undefined, {
+      onPartial,
+    });
+
+    expect(onPartial).toHaveBeenCalledWith(1, 2);
+  });
+
   it('throws only when every batch fails', async () => {
     const query = vi.fn(async () => {
       throw new Error('offline');

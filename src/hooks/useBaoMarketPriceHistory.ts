@@ -121,6 +121,7 @@ export function useBaoMarketPriceHistory(
         market.outcomes.map(async (outcome) => {
           const ids = outcomeQueryIds(outcome);
           let failures = 0;
+          let notFoundOnly = true;
 
           for (const id of ids) {
             try {
@@ -129,15 +130,18 @@ export function useBaoMarketPriceHistory(
                 result[outcome.label] = points;
                 return;
               }
-            } catch {
+            } catch (error) {
               // Alias miss or outage — try the next candidate id.
               failures += 1;
+              if (!String(error).includes('returned 404')) notFoundOnly = false;
             }
           }
 
-          // Every candidate id for this outcome failed. A 200 with an empty
-          // `prices` array is a genuine "no trades" and counts as success.
-          if (ids.length > 0 && failures === ids.length) failedOutcomes += 1;
+          // Every candidate id failed. A 404 means this market simply has no
+          // history (relay-only / DLC); only real failures are outages.
+          if (ids.length > 0 && failures === ids.length && !notFoundOnly) {
+            failedOutcomes += 1;
+          }
         }),
       );
 
@@ -152,5 +156,6 @@ export function useBaoMarketPriceHistory(
     enabled: !!market,
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
+    retry: false,
   });
 }

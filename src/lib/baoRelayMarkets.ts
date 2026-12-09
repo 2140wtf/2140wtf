@@ -75,8 +75,9 @@ function countOutcomes(...sources: unknown[]): number {
  * callers drop those events silently.
  *
  * Required: `d` id, `c`/`category`, `n`/`network` matching the app network,
- * a numeric `end` tag, a title (tag, `data` tag JSON, or content JSON), and
- * at least two outcomes (`outcome` tags or a `data`/content outcomes array).
+ * an optional numeric `end` tag (absent/0 = no end date), a title (tag,
+ * `data` tag JSON, or content JSON), and at least two outcomes (`outcome`
+ * tags or a `data`/content outcomes array).
  */
 export function isValidBaoRelayMarketEvent(
   event: NostrEvent,
@@ -94,7 +95,8 @@ export function isValidBaoRelayMarketEvent(
   if (!category || !category.trim()) return false;
 
   const end = getTag(event, "end");
-  if (!end || !/^\d+$/.test(end.trim())) return false;
+  // No end time is valid: open-ended markets are stored as absent or "0".
+  if (end && end.trim() && !/^\d+$/.test(end.trim())) return false;
 
   const data = parseJsonObject(getTag(event, "data"));
   const content = parseJsonObject(event.content);

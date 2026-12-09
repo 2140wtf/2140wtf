@@ -2,6 +2,7 @@ import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { anySignal, timeoutSignal } from '@/lib/abortSignal';
 import {
   HOUSE_TRUST_PROVIDER,
   parseTrustProvider,
@@ -32,7 +33,7 @@ export function useWotProvider(enabled = true) {
     queryFn: async ({ signal }) => {
       if (!user) return null;
 
-      const timeout = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
+      const timeout = anySignal([signal, timeoutSignal(PROVIDER_TIMEOUT_MS)]);
       const filters = [
         { kinds: [TRUST_PROVIDER_LIST_KIND], authors: [user.pubkey], limit: 5 },
       ];

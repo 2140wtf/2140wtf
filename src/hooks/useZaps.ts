@@ -13,19 +13,7 @@ import type { Event } from 'nostr-tools';
 import type { WebLNProvider } from '@webbtc/webln-types';
 import { useQueryClient } from '@tanstack/react-query';
 import { notificationSuccess } from '@/lib/haptics';
-
-/**
- * Well-known public relays that LNURL servers commonly publish kind 9735
- * zap receipts to. These are merged into the zap request's relay hints
- * so that even servers that ignore relay hints publish receipts to relays
- * the app will also listen on.
- */
-const RECEIPT_FALLBACK_RELAYS = [
-  'wss://nos.lol',
-  'wss://relay.primal.net',
-  'wss://relay.dreamith.to',
-  'wss://relay.snort.social',
-];
+import { ZAP_RECEIPT_FALLBACK_RELAYS as RECEIPT_FALLBACK_RELAYS } from '@/lib/appRelays';
 
 /**
  * Hook for sending zaps to an event author.

@@ -1,5 +1,6 @@
 import type { NostrEvent } from "@nostrify/nostrify";
 import { verifyEvent } from "nostr-tools";
+import { toMarketEndSeconds } from "@/lib/marketEnd";
 
 export const BAO_MARKET_KIND = 38000;
 
@@ -208,12 +209,11 @@ export function parseBaoMarket(event: NostrEvent): BaoMarket | null {
   let endTime = 0;
   const rawEnd = getTag("end") || content.endTime;
   if (typeof rawEnd === "number") {
-    endTime = rawEnd > 1e12 ? Math.floor(rawEnd / 1000) : rawEnd;
+    endTime = toMarketEndSeconds(rawEnd);
   } else if (typeof rawEnd === "string") {
-    const parsed = parseInt(rawEnd, 10);
-    if (!Number.isNaN(parsed)) endTime = parsed > 1e12 ? Math.floor(parsed / 1000) : parsed;
+    endTime = toMarketEndSeconds(Number.parseInt(rawEnd, 10));
   } else if (typeof content.endDate === "number") {
-    endTime = Math.floor(content.endDate / 1000);
+    endTime = toMarketEndSeconds(content.endDate);
   }
 
   return {

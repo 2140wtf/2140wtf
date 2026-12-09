@@ -175,6 +175,7 @@ export function useBaoSmjOdds(
       queryFn: ({ signal }) => fetchSmjOddsLimited(id, signal),
       staleTime: 30_000,
       refetchInterval: options.refetchInterval,
+      refetchOnWindowFocus: true,
       retry: 1,
     })),
   });
@@ -200,13 +201,29 @@ export function withSmjOdds<T extends {
 ): T {
   const live = liveMarkets[market.marketId ?? ''];
   if (!live) return market;
+
+  let matched = 0;
+  const outcomes = market.outcomes.map((outcome) => {
+    const probability = live.odds[outcome.label.toLowerCase()];
+    if (probability === undefined) return outcome;
+    matched += 1;
+    return { ...outcome, probability };
+  });
+
+  // A pool exists but no label matched the market's outcomes: showing the
+  // API's fallback price as "live odds" would fabricate a 50/50.
+  if (matched === 0) {
+    return {
+      ...market,
+      oddsAvailable: false,
+      totalVolumeSats: live.totalPoolSats,
+    };
+  }
+
   return {
     ...market,
     oddsAvailable: true,
     totalVolumeSats: live.totalPoolSats,
-    outcomes: market.outcomes.map((o) => ({
-      ...o,
-      probability: live.odds[o.label.toLowerCase()] ?? o.probability,
-    })),
+    outcomes,
   };
 }

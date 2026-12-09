@@ -62,12 +62,20 @@ export function PredictionMarketsWidget() {
     return markets.slice(start, start + MARKETS_PER_VIEW);
   }, [markets, pageIndex, pageCount]);
 
-  // Live parimutuel odds for the visible SMJ markets only (three requests at
-  // most), refreshed on the same cadence as the market list.
-  const smjIds = useMemo(
-    () => displayedMarkets.filter((m) => m.poolModel === 'smj').map((m) => m.marketId),
-    [displayedMarkets],
-  );
+  // Live parimutuel odds for the visible SMJ markets, plus the open one even
+  // if polling reorders it out of the visible slice.
+  const smjIds = useMemo(() => {
+    const ids = displayedMarkets
+      .filter((market) => market.poolModel === 'smj')
+      .map((market) => market.marketId);
+    if (selectedMarketId) {
+      const selected = markets.find((market) => market.marketId === selectedMarketId);
+      if (selected?.poolModel === 'smj' && !ids.includes(selected.marketId)) {
+        ids.push(selected.marketId);
+      }
+    }
+    return ids;
+  }, [displayedMarkets, markets, selectedMarketId]);
   const smjOdds = useBaoSmjOdds(smjIds, { refetchInterval: 30_000 });
 
   // Attach real odds. SMJ without a funded pool stays "pending" rather than
@@ -102,12 +110,26 @@ export function PredictionMarketsWidget() {
     return () => clearInterval(timer);
   }, [markets.length, pageCount, selectedMarketId]);
 
-  // The dialog reads the current row, so polling and SMJ odds keep updating
-  // it instead of freezing on the object captured at click time.
-  const selectedMarket = useMemo(
-    () => rows.find((market) => market.marketId === selectedMarketId) ?? null,
-    [rows, selectedMarketId],
-  );
+  // The dialog reads from the full list, so polling can reorder the page
+  // without making the market vanish (which used to freeze rotation forever).
+  const selectedMarket = useMemo(() => {
+    if (!selectedMarketId) return null;
+    const market = markets.find((candidate) => candidate.marketId === selectedMarketId);
+    if (!market) return null;
+    if (market.poolModel === 'smj') {
+      return smjOdds[market.marketId]
+        ? { ...withSmjOdds(market, smjOdds), oddsAvailable: true }
+        : { ...market, oddsAvailable: false };
+    }
+    return { ...market, oddsAvailable: market.oddsAvailable === true };
+  }, [markets, selectedMarketId, smjOdds]);
+
+  // Clear a selection whose market disappeared (ended / no longer active).
+  useEffect(() => {
+    if (selectedMarketId && !markets.some((market) => market.marketId === selectedMarketId)) {
+      setSelectedMarketId(null);
+    }
+  }, [markets, selectedMarketId]);
 
   // Keep "updated Xs ago" honest without re-rendering on every tick.
   useEffect(() => {

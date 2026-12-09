@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +17,7 @@ import { BaoExpressTrade } from '@/components/BaoExpressTrade';
 import { cn } from '@/lib/utils';
 import { openUrl } from '@/lib/downloadFile';
 import { baoMarketWebUrl, getBaoNetwork } from '@/lib/baoNetwork';
+import { baoMarketNetwork } from '@/lib/baoRelayMarkets';
 import { marketStatusLabel } from '@/lib/baoMarketState';
 import { formatMarketEndUtc } from '@/lib/marketEnd';
 import type { BaoMarket } from '@/lib/baoMarketParser';
@@ -70,6 +72,7 @@ export function BaoMarketDetailDialog({
   onOpenChange,
 }: BaoMarketDetailDialogProps) {
   const [showChart, setShowChart] = useState(false);
+  const queryClient = useQueryClient();
   const network = getBaoNetwork();
   const marketId = market?.marketId;
 
@@ -128,7 +131,20 @@ export function BaoMarketDetailDialog({
 
           {/* Express Trade — the fast path. Orders go to the bao.markets
               API with the user's signer, no separate login needed. */}
-          <BaoExpressTrade market={market} initialOutcomeLabel={initialOutcomeLabel} />
+          <BaoExpressTrade
+            market={market}
+            initialOutcomeLabel={initialOutcomeLabel}
+            onTraded={() => {
+              void queryClient.invalidateQueries({
+                queryKey: ['bao-market', baoMarketNetwork(), market.marketId],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ['bao-smj-odds', baoMarketNetwork(), market.marketId],
+              });
+              void queryClient.invalidateQueries({ queryKey: ['bao-prediction-markets'] });
+              void queryClient.invalidateQueries({ queryKey: ['bao-top-prediction-markets'] });
+            }}
+          />
 
           <div className="space-y-3 pt-1">
             <h3 className="text-sm font-semibold">Outcomes</h3>

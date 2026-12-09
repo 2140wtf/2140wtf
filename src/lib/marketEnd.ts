@@ -59,6 +59,16 @@ export function marketEndOfDayUtc(value: string): number | undefined {
   ) / 1000);
 }
 
+/**
+ * Normalize a wire end time to Unix seconds. The API sometimes ships
+ * milliseconds; the parser used to divide `content.endDate` by 1000
+ * unconditionally, turning an already-seconds value into 1970.
+ */
+export function toMarketEndSeconds(value: number | null | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0;
+  return value > 1e12 ? Math.floor(value / 1000) : Math.floor(value);
+}
+
 /** `YYYY-MM-DD` for an end timestamp, in UTC (for a date input's value). */
 export function marketEndDateValue(endTimeSec: number): string {
   if (!Number.isFinite(endTimeSec) || endTimeSec <= 0) return '';
@@ -73,11 +83,7 @@ export function defaultMarketEndDay(days = 30, nowMs = Date.now()): string {
   return new Date(nowMs + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-/**
- * Exact close label for cards/details: `Dec 14, 2026, 23:59 UTC`.
- * Day-based markets therefore read exactly like the rule they were created
- * with; an explicit-time market still shows its real instant.
- */
+/** Exact close label for cards/details: `Dec 14, 2026, 23:59:59 UTC`. */
 export function formatMarketEndUtc(endTimeSec: number): string {
   if (!Number.isFinite(endTimeSec) || endTimeSec <= 0) return 'No end date';
   const formatted = new Date(endTimeSec * 1000).toLocaleString('en-US', {

@@ -82,6 +82,7 @@ export function isTrustedBySources({
   exempt,
   distance,
   localResolved,
+  localComplete,
 }: {
   pubkey: string;
   ranks: ReadonlyMap<string, number> | undefined;
@@ -91,12 +92,21 @@ export function isTrustedBySources({
   distance?: number | null;
   /** True once the viewer's follow graph has loaded (and has follow edges). */
   localResolved: boolean;
+  /**
+   * True only when the graph is complete (every depth-2 batch loaded, no cap).
+   * On a partial graph an unreachable author is "unknown", not "outside".
+   */
+  localComplete: boolean;
 }): WotTrustVerdict {
   if (threshold <= 0) return undefined;
   if (exempt?.has(pubkey)) return true;
 
-  // The viewer's graph decides when it is available, including "not in it".
-  if (localResolved) return isWithinLocalWot(distance);
+  // The viewer's graph decides when it is available. If the graph is only
+  // partial, an unreachable author fails open instead of being collapsed.
+  if (localResolved) {
+    if (isWithinLocalWot(distance)) return true;
+    return localComplete ? false : undefined;
+  }
 
   // No local graph: fall back to the global provider's rank.
   if (ranks !== undefined && ranks.size > 0) {

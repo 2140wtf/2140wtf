@@ -2535,11 +2535,12 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
         ) : null}
         {!isKind1 &&
           commentsData &&
-          commentsData.allComments.length >= commentLimit && (
+          commentLimit < 2000 &&
+          commentsData.topLevelComments.length >= commentLimit && (
             <div className="py-4 text-center">
               <button
                 type="button"
-                onClick={() => setCommentLimit((amount) => amount + 500)}
+                onClick={() => setCommentLimit((amount) => Math.min(2000, amount + 500))}
                 className="rounded-full border border-border px-4 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-secondary"
               >
                 Load more comments

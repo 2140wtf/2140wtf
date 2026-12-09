@@ -1,8 +1,17 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BaoMarketDetailDialog } from './BaoMarketDetailDialog';
 import type { BaoMarket } from '@/lib/baoMarketParser';
+
+function renderDialog(ui: ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
 
 vi.mock('@/components/BaoMarketChart', () => ({
   BaoMarketChart: () => <div data-testid="market-chart" />,
@@ -38,7 +47,7 @@ afterEach(() => {
 
 describe('BaoMarketDetailDialog truthful odds', () => {
   it('does not present the API placeholder 0.5 as real odds', () => {
-    render(
+    renderDialog(
       <BaoMarketDetailDialog
         market={market({ oddsAvailable: false })}
         open
@@ -52,7 +61,7 @@ describe('BaoMarketDetailDialog truthful odds', () => {
   });
 
   it('names the winning outcome on a resolved market', () => {
-    render(
+    renderDialog(
       <BaoMarketDetailDialog
         market={market({ state: 'resolved', resolution: 'opt1' })}
         open

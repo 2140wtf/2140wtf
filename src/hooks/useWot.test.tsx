@@ -90,6 +90,7 @@ describe('useWot', () => {
     // CAROL is at distance 3 — beyond the default depth budget.
     expect(result.current.scores.get(CAROL)).toMatchObject({ score: 0, distance: null });
     expect(result.current.scores.get(EVE)).toMatchObject({ score: 0, distance: null });
+    expect(result.current.complete).toBe(true);
   });
 
   it('scores every candidate 0 when the anchor has no kind 3', async () => {
@@ -116,9 +117,11 @@ describe('useWot', () => {
 
     await waitFor(() => expect(result.current.scores.get(ALICE)?.distance).toBe(1));
 
-    // Depth-1 graph still scores direct follows; BOB is now unreachable.
+    // Depth-1 graph still scores direct follows; BOB is now unreachable, but
+    // the graph is partial so callers must not treat that as "outside".
     expect(result.current.scores.get(ALICE)).toMatchObject({ score: 1 / 2, distance: 1 });
     expect(result.current.scores.get(BOB)).toMatchObject({ score: 0, distance: null });
+    expect(result.current.complete).toBe(false);
   });
 
   it('uses the current user as the default anchor and honors an explicit anchor', async () => {
