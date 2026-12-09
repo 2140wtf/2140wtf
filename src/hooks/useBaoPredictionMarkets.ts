@@ -82,7 +82,8 @@ async function fetchRelayMarkets(category: string, status: 'active' | 'all', sig
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), QUERY_TIMEOUT_MS);
 
-  signal?.addEventListener("abort", () => controller.abort(), { once: true });
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", () => controller.abort(), { once: true });
 
   const filter: NostrFilter = {
     kinds: [BAO_MARKET_KIND],
@@ -140,13 +141,14 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
       const timeoutId = setTimeout(() => controller.abort(), QUERY_TIMEOUT_MS);
 
       if (signal) {
-        signal?.addEventListener("abort", () => controller.abort(), { once: true });
+        if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", () => controller.abort(), { once: true });
       }
 
       try {
         if (source === "relay") {
           // Relay-only source: definitions only, no API involvement.
-          const relayMarkets = await fetchRelayMarkets(category, status, undefined);
+          const relayMarkets = await fetchRelayMarkets(category, status, signal);
           return { markets: relayMarkets, apiUnavailable: false };
         }
 
@@ -167,7 +169,7 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
         // both: API empty/unreachable -> relay definitions as fallback.
         // fetchRelayMarkets owns its timeout; don't pass the API-phase
         // controller, which may already be aborted.
-        const relayMarkets = await fetchRelayMarkets(category, status, undefined);
+        const relayMarkets = await fetchRelayMarkets(category, status, signal);
         return { markets: relayMarkets, apiUnavailable: true };
       } finally {
         clearTimeout(timeoutId);
@@ -180,6 +182,7 @@ export function useBaoPredictionMarkets(category: string = "all", status: 'activ
     // Background tabs stay quiet.
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
 
   // Live subscription: keep a persistent REQ open so new/updated markets flow in.

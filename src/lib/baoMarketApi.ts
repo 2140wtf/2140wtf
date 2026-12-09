@@ -12,6 +12,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 
 import { type BaoMarket, BAO_MARKET_KIND, parseBaoPoolModel } from '@/lib/baoMarketParser';
+import { toMarketEndSeconds } from '@/lib/marketEnd';
 import { baoNetworkEndpoints, getBaoNetwork, type BaoNetworkId } from '@/lib/baoNetwork';
 
 export const BAO_PUBLIC_API_BASE = 'https://relay.bao.network/bao-api/v1';
@@ -118,7 +119,7 @@ export function apiMarketToBaoMarket(api: ApiMarket): BaoMarket {
       api.type === 'categorical' || api.type === 'scalar'
         ? api.type
         : 'binary',
-    endTime: typeof api.end_date === 'number' && Number.isFinite(api.end_date) ? api.end_date : 0,
+    endTime: toMarketEndSeconds(api.end_date),
     createdAt: api.created_at,
     // ₿AO Fund milestone markets settle through the fund API — the SMJ
     // service keeps no pool for them (every /smj/:id probe returns 404), so
@@ -264,14 +265,19 @@ export async function baoApiFetch(path: string, signal?: AbortSignal): Promise<R
     if (canFallback && (!res.ok || !contentType.includes('application/json'))) {
       res = await fetch(publicPath, { signal: requestSignal });
     }
-  } catch {
+  } catch (error) {
+    // React Query aborts on unmount/navigation. That is not an API outage:
+    // recording it opened the breaker after three quick navigations and
+    // blanked every market surface for 60s.
+    if (signal?.aborted) throw error;
     if (!canFallback) {
       recordFailure();
       throw new Error('BAO markets API unreachable');
     }
     try {
       res = await fetch(publicPath, { signal: requestSignal });
-    } catch {
+    } catch (fallbackError) {
+      if (signal?.aborted) throw fallbackError;
       recordFailure();
       throw new Error('BAO markets API unreachable');
     }
@@ -312,7 +318,8 @@ export async function baoApiFetchAll(path: string, signal?: AbortSignal): Promis
       const contentType = res.headers.get('content-type') ?? '';
       return { res: res.ok && contentType.includes('application/json') ? res : null, networkError: false };
     } catch {
-      return { res: null, networkError: true };
+      // A caller abort is a navigation, not an outage.
+      return { res: null, networkError: !signal?.aborted };
     }
   };
 
