@@ -2,7 +2,7 @@ import { NKinds, NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 
-import { parentEventId } from '@/lib/nip10Parent';
+import { getParentEventId } from '@/lib/nostrEvents';
 import { queryWithReachability } from '@/lib/relayQuery';
 
 /** Max rounds of recursive fetching to avoid runaway loops. */
@@ -115,12 +115,12 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
           // NIP-22 comments use `a`; 2140 Sessions' kind 1 comments use `e`
           // (the track event id). Accept both so the two clients share a thread.
           return getTagValue(comment, 'a') === `${root.kind}:${root.pubkey}:${d}`
-            || parentEventId(comment) === root.id;
+            || getParentEventId(comment) === root.id;
         } else if (NKinds.replaceable(root.kind)) {
           return getTagValue(comment, 'a') === `${root.kind}:${root.pubkey}:`
-            || parentEventId(comment) === root.id;
+            || getParentEventId(comment) === root.id;
         } else {
-          return parentEventId(comment) === root.id;
+          return getParentEventId(comment) === root.id;
         }
       });
 
@@ -129,7 +129,7 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
       // so a self-referencing reply hung the tab.
       const childrenByParent = new Map<string, NostrEvent[]>();
       for (const comment of allEvents) {
-        const parentId = parentEventId(comment);
+        const parentId = getParentEventId(comment);
         if (!parentId || parentId === comment.id) continue; // self-reply: drop the edge
         const children = childrenByParent.get(parentId);
         if (children) children.push(comment);
