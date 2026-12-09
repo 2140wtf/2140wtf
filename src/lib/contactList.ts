@@ -1,6 +1,7 @@
 import type { NostrEvent, NostrFilter, NPool } from '@nostrify/nostrify';
 
 import type { NIndexedDB } from '@nostrify/indexeddb';
+import { anySignal, timeoutSignal } from '@/lib/abortSignal';
 import { isNostrId } from '@/lib/nostrId';
 
 // ============================================================================
@@ -39,8 +40,8 @@ export async function fetchContactList(
   const { signal, timeout = DEFAULT_TIMEOUT } = opts;
 
   const querySignal = signal
-    ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
-    : AbortSignal.timeout(timeout);
+    ? anySignal([signal, timeoutSignal(timeout)])
+    : timeoutSignal(timeout);
 
   const filter: NostrFilter = { kinds: [3], authors: [pubkey], limit: 1 };
 

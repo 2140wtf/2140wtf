@@ -4,7 +4,6 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import {
   chunkPubkeys,
   HOUSE_TRUST_PROVIDER,
-  median,
   NIP85_KIND,
   parseRankAssertions,
   parseTrustProvider,
@@ -14,29 +13,24 @@ import {
 
 const PK_A = 'a'.repeat(64);
 const PK_B = 'b'.repeat(64);
+const PROVIDER = 'd'.repeat(64);
 
-function assertion(d: string, tags: string[][], kind = NIP85_KIND): NostrEvent {
+function assertion(
+  d: string,
+  tags: string[][],
+  kind = NIP85_KIND,
+  opts: { pubkey?: string; createdAt?: number; id?: string } = {},
+): NostrEvent {
   return {
-    id: 'x'.repeat(64),
-    pubkey: 'c'.repeat(64),
+    id: opts.id ?? 'x'.repeat(64),
+    pubkey: opts.pubkey ?? 'c'.repeat(64),
     kind,
-    created_at: 1_700_000_000,
+    created_at: opts.createdAt ?? 1_700_000_000,
     content: '',
     sig: 'y'.repeat(128),
     tags: [['d', d], ...tags],
   };
 }
-
-describe('median', () => {
-  it('picks the middle of an odd list', () => {
-    expect(median([10, 90, 50])).toBe(50);
-  });
-
-  it('averages the two middles of an even list', () => {
-    expect(median([40, 60])).toBe(50);
-    expect(median([40, 61])).toBe(51); // rounds 50.5 up
-  });
-});
 
 describe('parseRankAssertions', () => {
   it('maps a single assertion to its clamped rank', () => {
@@ -44,13 +38,24 @@ describe('parseRankAssertions', () => {
     expect(ranks.get(PK_A)).toBe(87);
   });
 
-  it('medians multiple provider assertions for the same pubkey', () => {
+  it('keeps the newest card per subject instead of a median', () => {
     const ranks = parseRankAssertions([
-      assertion(PK_A, [['rank', '90']]),
-      assertion(PK_A, [['rank', '91']]),
-      assertion(PK_A, [['rank', '12']]), // outlier provider is absorbed
+      assertion(PK_A, [['rank', '90']], NIP85_KIND, { createdAt: 100 }),
+      assertion(PK_A, [['rank', '91']], NIP85_KIND, { createdAt: 200 }),
+      assertion(PK_A, [['rank', '12']], NIP85_KIND, { createdAt: 150 }),
     ]);
-    expect(ranks.get(PK_A)).toBe(90);
+    expect(ranks.get(PK_A)).toBe(91);
+  });
+
+  it('only counts cards signed by the selected provider', () => {
+    const ranks = parseRankAssertions(
+      [
+        assertion(PK_A, [['rank', '99']], NIP85_KIND, { pubkey: PROVIDER }),
+        assertion(PK_A, [['rank', '5']], NIP85_KIND, { pubkey: 'e'.repeat(64) }),
+      ],
+      PROVIDER,
+    );
+    expect(ranks.get(PK_A)).toBe(99);
   });
 
   it('clamps out-of-range ranks to 0..100', () => {

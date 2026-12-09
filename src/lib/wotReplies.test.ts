@@ -59,7 +59,12 @@ describe('isWithinLocalWot', () => {
 });
 
 describe('isTrustedBySources', () => {
-  const base = { ranks: RANKS, threshold: THRESHOLD, localResolved: true };
+  const base = {
+    ranks: RANKS,
+    threshold: THRESHOLD,
+    localResolved: true,
+    localComplete: true,
+  };
 
   it('lets the local graph override a high global rank', () => {
     // A provider can score a bought-follower account 88/100; that is not
@@ -75,6 +80,27 @@ describe('isTrustedBySources', () => {
         threshold: THRESHOLD,
         distance: null,
         localResolved: false,
+        localComplete: false,
+      }),
+    ).toBe(true);
+  });
+
+  it('fails open for an unreachable author on a partial graph', () => {
+    expect(
+      isTrustedBySources({
+        ...base,
+        localComplete: false,
+        pubkey: SPAMMER,
+        distance: null,
+      }),
+    ).toBeUndefined();
+    // A reachable author is still trusted on a partial graph.
+    expect(
+      isTrustedBySources({
+        ...base,
+        localComplete: false,
+        pubkey: 'e'.repeat(64),
+        distance: 2,
       }),
     ).toBe(true);
   });
@@ -87,6 +113,7 @@ describe('isTrustedBySources', () => {
         threshold: THRESHOLD,
         distance: 2,
         localResolved: true,
+        localComplete: true,
       }),
     ).toBe(true);
   });
@@ -105,6 +132,7 @@ describe('isTrustedBySources', () => {
         threshold: THRESHOLD,
         distance: null,
         localResolved: false,
+        localComplete: false,
       }),
     ).toBe(false);
   });
@@ -117,6 +145,7 @@ describe('isTrustedBySources', () => {
         threshold: THRESHOLD,
         distance: null,
         localResolved: false,
+        localComplete: false,
       }),
     ).toBeUndefined();
   });
@@ -130,6 +159,7 @@ describe('isTrustedBySources', () => {
         exempt: new Set([FOLLOW]),
         distance: null,
         localResolved: false,
+        localComplete: false,
       }),
     ).toBe(true);
   });

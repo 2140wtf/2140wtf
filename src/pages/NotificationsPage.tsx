@@ -230,13 +230,27 @@ export function NotificationsPage() {
         .flatMap((group) => group.actors.map((actor) => actor.event.pubkey)),
     [filteredGroups],
   );
-  const wotTrust = useWotReplyTrust(wotAuthors);
-  const isTrustedAuthor = wotTrust.isTrusted;
   const wotFilter = useWotFilterSetting();
+  const wotTrust = useWotReplyTrust(wotAuthors, { settings: wotFilter });
+  const isTrustedAuthor = wotTrust.isTrusted;
   const wotInactive =
     !!user &&
     (!wotFilter.enabled || !wotFilter.replies || wotFilter.threshold <= 0);
-  const wotUnresolved = !!user && !wotInactive && wotTrust.isError;
+  const [wotGraceElapsed, setWotGraceElapsed] = useState(false);
+
+  useEffect(() => {
+    if (!user || wotInactive || wotTrust.resolved) {
+      setWotGraceElapsed(false);
+      return;
+    }
+    const timer = setTimeout(() => setWotGraceElapsed(true), 4000);
+    return () => clearTimeout(timer);
+  }, [user, wotInactive, wotTrust.resolved]);
+
+  const wotUnresolved =
+    !!user &&
+    !wotInactive &&
+    (wotTrust.isError || (wotGraceElapsed && !wotTrust.resolved));
   const [showWotNotifications, setShowWotNotifications] = useState(false);
   const wotGroups = useMemo(() => {
     const visible: GroupedNotificationItem[] = [];

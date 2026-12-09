@@ -68,57 +68,54 @@ export function parseTrustProvider(
   return null;
 }
 
-/** Maximum authors scored per feed render — bounds relay filter sizes. */
-export const WOT_MAX_AUTHORS = 500;
-
 /** `#d` values per relay filter — keeps each query well under relay limits. */
 export const WOT_CHUNK_SIZE = 100;
 
 const HEX_64 = /^[0-9a-f]{64}$/;
 
-/** Median of a non-empty list, rounded to an integer. */
-export function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const value = sorted.length % 2 === 1
-    ? sorted[mid]
-    : (sorted[mid - 1] + sorted[mid]) / 2;
-  return Math.round(value);
-}
-
 /**
  * Collapse kind-30382 assertion events into a `Map<pubkey, rank 0..100>`.
  *
+ * NIP-85 cards are personalized: only events signed by the chosen provider
+ * count. Pass [providerPubkey] to drop cards from any other author (a relay
+ * can return them even when `authors` is filtered), and keep the **newest**
+ * card per subject — kind 30382 is addressable, not a set of independent
+ * votes, so a median across relay copies lets an injected duplicate move the
+ * score.
+ *
  * Malformed events are dropped: wrong kind, missing/invalid `d` tag, or a
  * missing/non-numeric `rank` tag (many assertions carry only stats such as
- * follower counts). Ranks are clamped to 0..100 and the per-pubkey score is
- * the median across provider assertions.
+ * follower counts). Ranks are clamped to 0..100.
  */
-export function parseRankAssertions(events: NostrEvent[]): Map<string, number> {
-  const byPubkey = new Map<string, number[]>();
+export function parseRankAssertions(
+  events: NostrEvent[],
+  providerPubkey?: string,
+): Map<string, number> {
+  const newest = new Map<string, { rank: number; createdAt: number; id: string }>();
 
   for (const event of events) {
     if (event.kind !== NIP85_KIND) continue;
+    if (providerPubkey && event.pubkey !== providerPubkey) continue;
+
     const d = event.tags.find(([name]) => name === 'd')?.[1];
     if (!d || !HEX_64.test(d)) continue;
     const rankRaw = event.tags.find(([name]) => name === 'rank')?.[1];
     if (rankRaw === undefined) continue;
     const rank = Number(rankRaw);
     if (!Number.isFinite(rank)) continue;
+
     const clamped = Math.min(100, Math.max(0, Math.round(rank)));
-    const list = byPubkey.get(d);
-    if (list) {
-      list.push(clamped);
-    } else {
-      byPubkey.set(d, [clamped]);
+    const held = newest.get(d);
+    if (
+      !held ||
+      event.created_at > held.createdAt ||
+      (event.created_at === held.createdAt && event.id > held.id)
+    ) {
+      newest.set(d, { rank: clamped, createdAt: event.created_at, id: event.id });
     }
   }
 
-  const result = new Map<string, number>();
-  for (const [pubkey, ranks] of byPubkey) {
-    result.set(pubkey, median(ranks));
-  }
-  return result;
+  return new Map([...newest].map(([pubkey, card]) => [pubkey, card.rank]));
 }
 
 /** Split a pubkey list into fixed-size chunks for batched `#d` filters. */
