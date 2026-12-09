@@ -1977,3 +1977,77 @@ documented for every previous sync). No other divergences.
 
 - `npx vitest run src/baofund/court-core` → 57 files / 1,355 passed, 7 skipped
 - `npx tsc --noEmit` → exit 0
+
+---
+
+# court-core vendor sync - bao-court v0.20.0 (9805a7e)
+
+Dep bump: `@bao/court` `#v0.18.1` -> `#v0.20.0` (tag `v0.20.0` resolving to
+commit `9805a7ecf5b799734ce72efb9b866bfcc7282bd0`, package version `0.20.0`;
+`node_modules/@bao/court` reports 0.20.0). The range spans three releases:
+v0.18.2 (fresh event verification), v0.19.0 (multi-letter tag filters applied
+client-side) and v0.20.0 (chunk-aware V2 pool commitment).
+
+## What changed (10 files, all in the vendored engine/test scope)
+
+**New modules:**
+- `eventVerify.ts` - `verifyEventFresh`: rebuilds the seven NIP-01 fields
+  (tags copied) before `verifyEvent`, because nostr-tools memoises its verdict
+  on the event object under `Symbol('verified')` and object spread copies
+  symbol keys - a spread clone with a zeroed `sig` verified true in-process.
+  Internal module (not exported); every call site uses it.
+- `liquidPoolCommitment.ts` - the off-chain half of the Liquid pool covenant's
+  oracle digest: V1 `outcomeCommitment` preserved byte-for-byte, plus
+  `poolChunkCommitment` (binds the chunk outpoint, full-plan root, chunk root,
+  fee flag and network-fee tail), the `liquid-chunk-outcome` signer wire, a
+  fail-closed validator and `poolChunkSignBindingKey`.
+
+**Updated files:**
+- `appealCoordinator.ts` - v0.19.0: `fetchRelayEvents` strips multi-letter tag
+  filters from the relay filter and applies them client-side (strfry indexes
+  only single-letter tags, so `#appeal_type` returned ZERO and a FROST dispute
+  was never detected). Single-letter filters stay server-side.
+- `courtAudit.ts`, `courtEscalationRequest.ts`, `validator.ts` - route every
+  `verifyEvent` call through `verifyEventFresh` (v0.18.2).
+- `index.ts` - re-exports the chunk surface.
+
+**New tests vendored:** `__tests__/eventVerify.test.ts` (3),
+`__tests__/liquidPoolCommitment.test.ts` (26), and
+`__tests__/appealCoordinator.test.ts` (11) - the last one had never been
+vendored in this tree, so the v0.19.0 coordinator fix arrives WITH its test.
+
+## Client-local adaptations applied this sync
+
+1. **ASCII dash normalization** (standing rule): U+2014/U+2013/U+2011 and
+   U+2500 runs -> `-`; `©`, `→`, `…`, `§`, `‖` kept. Proved, not asserted:
+   applying the transform to upstream `v0.20.0:liquidEscrow.ts` reproduces the
+   already-vendored file byte-for-byte.
+2. **jsdom `Uint8Array.from(...)` wraps** (same cross-realm `abytes()` issue as
+   the standing register): four `Buffer`-to-noble sites in
+   `liquidPoolCommitment.test.ts` (`sha256(Buffer.concat(...))` x2,
+   `bytesToHex(Buffer.from(...).reverse())` x2) and the
+   `schnorr.getPublicKey(Buffer.from(...))` call in
+   `appealCoordinator.test.ts`.
+3. **`// @vitest-environment node` on `appealCoordinator.test.ts`.** The
+   coordinator's ceremony loop stalls at `selection` under the client's jsdom
+   environment (11/11 under node, upstream's own environment); the test has no
+   DOM dependency, so the file opts into node rather than being weakened.
+
+## Client impact: type/engine only
+
+The app imports `@/baofund/court-core` for builders, parsers, kind constants
+and the dispute/selection helpers (`OpenDisputeModal`, `escrowCourt`, the
+dispute-status and group-pubkey modules). Nothing outside the vendored tree
+imports `fetchRelayEvents`, `eventVerify` or the chunk module; no signature the
+app touches changed.
+
+## Verified
+
+- `npx vitest run src/baofund/court-core` -> **60 files passed, 1,396 passed /
+  7 skipped (1,403)**, modelChecking included (was 57 / 1,355 / 1,362 at
+  v0.18.1: +3 files / +41 tests - the two new suites and the newly vendored
+  coordinator suite).
+- `npx vitest run src/hooks src/components/bao-court` -> **86 files / 511
+  passed** (unchanged by this sync: no client file imports the new surface).
+- `npx tsc --noEmit --incremental false` -> exit 0
+- `npx vite build -l error` -> exit 0
