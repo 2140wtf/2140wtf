@@ -4,20 +4,7 @@ import type { Event } from 'nostr-tools';
 import { verifyEvent } from 'nostr-tools/pure';
 
 import { receiptZapRequest } from '@/lib/zaps';
-
-/**
- * Well-known public relays that LNURL servers commonly publish kind 9735
- * receipts to, regardless of the relay list embedded in the zap request
- * (many servers honor only the first few requested relays, or none at all).
- * Unioned with the caller's relays so a receipt published outside the
- * sender's relay set is still heard.
- */
-const RECEIPT_FALLBACK_RELAYS = [
-  'wss://nos.lol',
-  'wss://relay.primal.net',
-  'wss://relay.dreamith.to',
-  'wss://relay.snort.social',
-];
+import { ZAP_RECEIPT_FALLBACK_RELAYS as RECEIPT_FALLBACK_RELAYS } from '@/lib/appRelays';
 
 /**
  * Listen to configured relays for a kind 9735 zap receipt that pays the given
