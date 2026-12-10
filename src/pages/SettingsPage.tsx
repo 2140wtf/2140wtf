@@ -76,7 +76,13 @@ const settingsSections: SettingsSection[] = [
     description: 'Relays and file upload servers',
     illustration: '/relay-intro.png',
     path: '/settings/network',
-    requiresAuth: true,
+  },
+  {
+    id: 'mesh',
+    label: 'Mesh Networks',
+    description: 'Reach relays over an encrypted mesh',
+    illustration: '/relay-intro.png',
+    path: '/settings/mesh',
   },
   {
     id: 'notifications',

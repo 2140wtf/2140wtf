@@ -1,11 +1,11 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, lazy, Suspense } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNostr } from '@nostrify/react';
 import type { NostrEvent } from '@nostrify/nostrify';
 
 import { CustomEmojiImg } from '@/components/CustomEmoji';
-import { EmojiPicker, type EmojiSelection } from '@/components/EmojiPicker';
+import type { EmojiSelection } from '@/components/EmojiPicker';
 import { isCustomEmoji } from '@/lib/customEmoji';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { usePublishPreferences } from '@/hooks/usePublishPreferences';
@@ -14,6 +14,11 @@ import { rebroadcastEvent } from '@/lib/rebroadcastEvent';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useEmojiUsage } from '@/hooks/useEmojiUsage';
 import { useCustomEmojis } from '@/hooks/useCustomEmojis';
+
+// Only load emoji-mart + its ~420 KB data set when the full picker is opened.
+const LazyEmojiPicker = lazy(() =>
+  import('@/components/EmojiPicker').then((module) => ({ default: module.EmojiPicker })),
+);
 import { useFeedSettings } from '@/hooks/useFeedSettings';
 import { useAppContext } from '@/hooks/useAppContext';
 import { bumpNip85Counter, nip85StatsKey, restoreNip85Counter } from '@/hooks/useNip85Stats';
@@ -205,7 +210,9 @@ export function QuickReactMenu({
         className={cn('rounded-xl shadow-xl overflow-hidden bg-popover border border-border', className)}
         onClick={(e) => e.stopPropagation()}
       >
-        <EmojiPicker customEmojis={customEmojis} onSelect={handlePickerSelect} />
+        <Suspense fallback={null}>
+          <LazyEmojiPicker customEmojis={customEmojis} onSelect={handlePickerSelect} />
+        </Suspense>
       </div>
     );
   }

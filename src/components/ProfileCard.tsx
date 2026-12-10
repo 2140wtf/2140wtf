@@ -12,12 +12,18 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { EmojiPicker, type EmojiSelection } from '@/components/EmojiPicker';
+import type { EmojiSelection } from '@/components/EmojiPicker';
 import { useProfileBadges } from '@/hooks/useProfileBadges';
 import { useBadgeDefinitions } from '@/hooks/useBadgeDefinitions';
 import { BadgeShowcaseGrid } from '@/components/BadgeShowcaseGrid';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
+
+// The emoji picker (emoji-mart + ~420 KB of emoji data) is only needed when
+// the avatar-shape dialog is open; keep it off the profile/note boot path.
+const LazyEmojiPicker = React.lazy(() =>
+  import('@/components/EmojiPicker').then((module) => ({ default: module.EmojiPicker })),
+);
 
 /** Shared classes for all editable fields — static muted bg when idle, border on hover/focus */
 const editableBase = [
@@ -278,12 +284,14 @@ export function ProfileCard({
                     <DialogTitle className="text-base">Set avatar shape</DialogTitle>
                     <DialogDescription>Pick an emoji to mask your avatar</DialogDescription>
                   </DialogHeader>
-                  <EmojiPicker onSelect={(selection: EmojiSelection) => {
-                    if (selection.type === 'native') {
-                      onAvatarShape?.(selection.emoji);
-                      setEmojiPickerOpen(false);
-                    }
-                  }} />
+                  <React.Suspense fallback={null}>
+                    <LazyEmojiPicker onSelect={(selection: EmojiSelection) => {
+                      if (selection.type === 'native') {
+                        onAvatarShape?.(selection.emoji);
+                        setEmojiPickerOpen(false);
+                      }
+                    }} />
+                  </React.Suspense>
                   {hasCustomShape && (
                     <div className="px-4 pb-4 pt-2 border-t">
                       <Button
