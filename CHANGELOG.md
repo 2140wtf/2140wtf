@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- The vendored BAO Court engine is synced to **bao-court v0.22.0**: v2 pseudonymous ballots (per-case round keys, no roster index, host-injected resolver) and the round-key resolver now receiving the dispute context, plus the v2 ballot builders/parsers. The app's vote view is v1-only, so it ignores v2 ballots rather than guessing a roster slot; v1 flows are unchanged. Engine suite 60 files / 1,397 passed.
+
 ### Fixed
 - Chat video attachments are playable before sending: the composer chip is a real `<video>` player (encrypted attachments decrypt first) instead of a paperclip icon.
 - Media-collage tiles show "Unavailable" after every Blossom mirror fails instead of an endless black/skeleton tile, and a failed video explains that the browser may not support its codec.
