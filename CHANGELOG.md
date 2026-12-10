@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- The vendored BAO Court engine is synced to **bao-court v0.20.0** (`@bao/court#v0.20.0`): fresh event verification (`verifyEventFresh`, no stale nostr-tools memoised verdict on a spread event), multi-letter tag filters applied client-side in the appeal coordinator (strfry indexes only single-letter tags, so a FROST dispute was never detected), and the new `liquidPoolCommitment` module (V1 unchanged, V2 chunk digest + `liquid-chunk-outcome` signer wire). Engine suite 60 files / 1,396 passed; no app-facing signature changed.
+
 ### Fixed
 - Chat video attachments are playable before sending: the composer chip is a real `<video>` player (encrypted attachments decrypt first) instead of a paperclip icon.
 - Media-collage tiles show "Unavailable" after every Blossom mirror fails instead of an endless black/skeleton tile, and a failed video explains that the browser may not support its codec.
