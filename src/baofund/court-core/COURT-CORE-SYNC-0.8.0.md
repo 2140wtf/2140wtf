@@ -2051,3 +2051,56 @@ app touches changed.
   passed** (unchanged by this sync: no client file imports the new surface).
 - `npx tsc --noEmit --incremental false` -> exit 0
 - `npx vite build -l error` -> exit 0
+
+---
+
+# court-core vendor sync - bao-court v0.22.0 (8baccbf)
+
+Dep already bumped: `@bao/court` `#v0.22.0` (tag `v0.22.0` resolving to
+`8baccbf4799dda72845c9851114fc255418a819d`, package version `0.22.0`; the
+lockfile resolves it). #297 bumped the pin; this sync brings the VENDORED
+ENGINE to the same tag. The range v0.20.0 -> v0.22.0 spans two releases:
+
+- **v0.21.0 - v2 pseudonymous ballots (A').** Kind 39004/39014 can be a v2
+  ballot: no `juror` index, author = a registered per-case round key, a
+  content-addressed `d` tag, and a reveal that names the commit event it
+  answers. The host injects a round-key resolver; the mapping is never
+  published. v1 ballots are unchanged and a mixed roster tallies.
+- **v0.22.0 - the round-key resolver receives the dispute context.** It is now
+  called with `{ disputeId, round, selected }` so a host can resolve from a
+  per-dispute registry.
+
+**Updated files (4):**
+- `appealCoordinator.ts` - round-key config + v2 ballot authorisation and
+  slot mapping; the v0.22 dispute/round context.
+- `events.ts` - v2 ballot builders/parsers (`privacy: 'v2'`, `attempt`,
+  `round`, `commitEventId`, `commitHash`).
+- `eventsParse.ts` - `jurorIdx?` + `v2` on the vote parsers; a v2 event that
+  carries a `juror` tag is rejected.
+- `__tests__/appealCoordinator.test.ts` - +108 lines covering both releases.
+
+## Client app fix (v0.21 consumer impact, caught by tsc)
+
+`src/baofund/lib/court/jurorVote.ts` is a **v1 roster-index view**: it places
+each ballot by `jurorIdx`. The parser's `jurorIdx` is now optional, and the
+client injects no round-key map, so `parseCommitEvent` / `parseRevealEvent`
+now return null for a v2 ballot (and for any index-less v1-shaped payload)
+instead of guessing a slot. v1 flows are unchanged; enabling v2 here needs the
+per-dispute round-key registry first.
+
+## Client-local adaptations applied this sync
+
+1. Standing ASCII dash normalization on all four files.
+2. `// @vitest-environment node` re-applied to
+   `__tests__/appealCoordinator.test.ts` (it stalls at `selection` under
+   jsdom) and the `Uint8Array.from(...)` wrap around its
+   `schnorr.getPublicKey(Buffer.from(...))` call.
+
+## Verified
+
+- `npx vitest run src/baofund/court-core` -> **60 files, 1,397 passed / 7
+  skipped (1,404)**, modelChecking included.
+- `npx vitest run src/baofund/lib/court` -> 14 files / 204 passed.
+- `npx vitest run src/hooks src/components/bao-court` -> 86 files / 511 passed.
+- `npx tsc --noEmit --incremental false` -> exit 0
+- `npx vite build -l error` -> exit 0
