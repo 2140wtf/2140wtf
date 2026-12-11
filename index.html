@@ -4,8 +4,11 @@
     <title>2140</title>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5, user-scalable=yes, viewport-fit=cover, interactive-widget=resizes-content" />
-    <!-- Invite links are bearer capabilities — never leak them via Referer. -->
-    <meta name="referrer" content="no-referrer" />
+    <!-- Invite links are bearer capabilities, but fragments (#...) are never
+         sent in a Referer header anyway. `no-referrer` also breaks YouTube
+         embeds (player error 153), which require a referrer. Send only the
+         origin cross-site; never the path or fragment. -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <!-- The app does not need ambient device or cross-origin browsing
          privileges. Keep these disabled even when embedded content is shown. -->
     <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), usb=(), serial=(), midi=()" />
