@@ -109,6 +109,7 @@ export const SPA_ROUTE_SHELLS = [
   'settings/feed',
   'settings/lists',
   'settings/magic',
+  'settings/mesh',
   'settings/network',
   'settings/notifications',
   'settings/pets',
