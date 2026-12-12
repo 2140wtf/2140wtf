@@ -15,6 +15,7 @@ const exactRoutes: Record<string, RouteLoader> = {
   '/settings/advanced': () => import('@/pages/AdvancedSettingsPage'),
   '/settings/magic': () => import('@/pages/MagicSettingsPage'),
   '/settings/network': () => import('@/pages/NetworkSettingsPage'),
+  '/settings/mesh': () => import('@/pages/MeshNetworksPage'),
   '/lists': () => import('@/pages/UserListsPage'),
   '/events': () => import('@/pages/EventsFeedPage'),
   '/photos': () => import('@/pages/PhotosFeedPage'),

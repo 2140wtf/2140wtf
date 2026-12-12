@@ -18,6 +18,8 @@ import { usePublishPreferences } from '@/hooks/usePublishPreferences';
 import { useEncryptedSettings } from '@/hooks/useEncryptedSettings';
 import { useToast } from '@/hooks/useToast';
 import { APP_RELAYS } from '@/lib/appRelays';
+import { isMeshRelayUrl } from '@/lib/meshAddress';
+import { normalizeRelayUrl } from '@/lib/platform';
 import { getStorageKey } from '@/lib/storageKey';
 import { cn } from '@/lib/utils';
 
@@ -30,7 +32,7 @@ interface Relay {
 function renderRelayUrl(url: string): string {
   try {
     const parsed = new URL(url);
-    if (parsed.protocol === 'wss:') {
+    if (parsed.protocol === 'wss:' || parsed.protocol === 'ws:') {
       if (parsed.pathname === '/') {
         return parsed.host;
       }
@@ -52,6 +54,7 @@ function RelayIdentity({ url }: { url: string }) {
   const hasAuthRequired = Boolean(relayInfo?.limitation?.auth_required ?? relayInfo?.auth_required);
 
   const notableNips = (relayInfo?.supported_nips ?? []).filter((nip) => nip === 42 || nip === 50);
+  const isFips = isMeshRelayUrl(url);
 
   const identityContent = (
     <div className="min-w-0 flex-1">
@@ -61,8 +64,9 @@ function RelayIdentity({ url }: { url: string }) {
       <p className="truncate text-[11px] text-muted-foreground" title={url}>
         {url}
       </p>
-      {(hasPaymentRequired || hasAuthRequired || notableNips.length > 0) && (
+      {(hasPaymentRequired || hasAuthRequired || notableNips.length > 0 || isFips) && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
+          {isFips && <Badge variant="outline" className="text-[10px]">FIPS</Badge>}
           {notableNips.includes(50) && <Badge variant="outline" className="text-[10px]">NIP-50</Badge>}
           {notableNips.includes(42) && <Badge variant="outline" className="text-[10px]">NIP-42</Badge>}
           {hasAuthRequired && (
@@ -125,32 +129,6 @@ export function RelayListManager() {
     setRelays(config.relayMetadata.relays);
   }, [config.relayMetadata.relays]);
 
-  const normalizeRelayUrl = (url: string): string => {
-    url = url.trim();
-    try {
-      return new URL(url).toString();
-    } catch {
-      try {
-        return new URL(`wss://${url}`).toString();
-      } catch {
-        return url;
-      }
-    }
-  };
-
-  const isValidRelayUrl = (url: string): boolean => {
-    const trimmed = url.trim();
-    if (!trimmed) return false;
-
-    const normalized = normalizeRelayUrl(trimmed);
-    try {
-      new URL(normalized);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   const handleToggleAppRelays = async (enabled: boolean) => {
     // Update local settings immediately
     updateConfig((current) => ({
@@ -200,16 +178,16 @@ export function RelayListManager() {
   };
 
   const handleAddRelay = () => {
-    if (!isValidRelayUrl(newRelayUrl)) {
+    const normalized = normalizeRelayUrl(newRelayUrl);
+    if (!normalized) {
       toast({
         title: 'Invalid relay URL',
-        description: 'Please enter a valid relay URL (e.g., wss://relay.example.com)',
+        description:
+          'Enter a valid relay URL (e.g., wss://relay.example.com, or ws://<npub>.fips:7777 for a FIPS relay).',
         variant: 'destructive',
       });
       return;
     }
-
-    const normalized = normalizeRelayUrl(newRelayUrl);
 
     if (relays.some(r => r.url === normalized)) {
       toast({

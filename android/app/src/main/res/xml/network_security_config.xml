@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+      Everything keeps Android's default: cleartext denied. The app is served
+      from https://localhost and Nostr content is fetched over HTTPS.
+    -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!--
+      FIPS mesh relays are cleartext WebSockets. FIPS provides Noise IK/XK
+      encryption and peer authentication itself, so a mesh relay does not use
+      TLS. `.fips` is not a public TLD — only a device running a FIPS node can
+      resolve it — so this exception stays scoped to the mesh (localhost is
+      kept for local dev relays).
+    -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">fips</domain>
+        <domain includeSubdomains="true">localhost</domain>
+    </domain-config>
+</network-security-config>
