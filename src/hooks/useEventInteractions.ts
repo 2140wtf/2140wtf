@@ -6,6 +6,7 @@ import { isNostrId } from '@/lib/nostrId';
 import { parseBolt11Amount } from '@/lib/bolt11';
 import { isAddressableKind } from '@/lib/eventKinds';
 import { parseNutzapEvent } from '@/lib/cashu/cashuNip60';
+import { filterCommentSpamEvents } from '@/lib/feedUtils';
 
 export interface RepostEntry {
   eventId: string;
@@ -173,7 +174,11 @@ export function useEventInteractions(eventId: string | undefined, event?: NostrE
       const uniqueEvents = [...byId.values()];
 
       const eTagEvents = uniqueEvents.filter(e => e.kind !== 1 || e.tags.some(([n, v]) => n === 'e' && v === eventId));
-      const qTagEvents = uniqueEvents.filter(e => e.kind === 1 && e.tags.some(([n, v]) => n === 'q' && v === eventId));
+      // Quoted posts render inline in the Quotes tab, so they need the same
+      // phishing/coordinated-spam checks as feed content.
+      const qTagEvents = filterCommentSpamEvents(
+        uniqueEvents.filter(e => e.kind === 1 && e.tags.some(([n, v]) => n === 'q' && v === eventId)),
+      );
 
       const reposts: RepostEntry[] = [];
       const quotes: QuoteEntry[] = [];

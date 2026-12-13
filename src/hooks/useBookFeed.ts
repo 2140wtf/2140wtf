@@ -6,6 +6,7 @@ import { useFollowList } from './useFollowActions';
 import { useMutedAuthorFilter } from './useMutedAuthorFilter';
 import { queryWithReachability } from '@/lib/relayQuery';
 import { BOOKSTR_KINDS, isBookEvent } from '@/lib/bookstr';
+import { filterCommentSpamEvents } from '@/lib/feedUtils';
 
 const PAGE_SIZE = 20;
 const READ_TIMEOUT_MS = 5000;
@@ -63,10 +64,11 @@ export function useBookFeed(tab: 'follows' | 'global' = 'global') {
         READ_TIMEOUT_MS,
       );
 
-      // Filter for book-related events, deduplicate, and sort
+      // Filter for book-related events, deduplicate, and sort. Reviews and
+      // comments are queried directly, so phishing/coordinated spam is dropped
+      // here rather than relying on a feed-level filter.
       const seen = new Set<string>();
-      const bookEvents = read.data
-        .filter(isBookEvent)
+      const bookEvents = filterCommentSpamEvents(read.data.filter(isBookEvent))
         .filter((event) => {
           if (seen.has(event.id)) return false;
           seen.add(event.id);

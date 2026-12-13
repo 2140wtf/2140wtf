@@ -2,6 +2,7 @@ import { writeClipboardText } from '@/lib/clipboard';
 import { useState, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { nip19 } from 'nostr-tools';
+import { getDisplayName } from '@/lib/getDisplayName';
 import {
   ArrowLeft,
   CalendarDays,
@@ -121,7 +122,7 @@ function PersonRow({ pubkey, label, size = 'md' }: { pubkey: string; label?: str
   const { data } = useAuthor(pubkey);
   const metadata: NostrMetadata | undefined = data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const name = metadata?.name || metadata?.display_name || 'Anonymous';
+  const name = getDisplayName(metadata, pubkey);
   const profileUrl = useProfileUrl(pubkey, metadata);
   const avatarCls = size === 'sm' ? 'size-8' : 'size-11';
   const fallbackCls = size === 'sm' ? 'text-xs' : '';

@@ -31,6 +31,7 @@ import { Input } from '@/components/ui/input';
 import { ProfileSearchDropdown } from '@/components/ProfileSearchDropdown';
 import { PwaInstallButton } from '@/components/PwaInstallButton';
 import { resolveTheme, resolveThemeConfig } from '@/themes';
+import { getDisplayName as sharedDisplayName } from '@/lib/getDisplayName';
 
 /** Total width of the drawer background layer: 300px drawer + 36px arc overhang. */
 const DRAWER_BG_WIDTH = 336;
@@ -106,8 +107,8 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
 
   const handleClose = () => { onOpenChange(false); setMoreMenuOpen(false); };
   const handleLogout = async () => { await logout(); handleClose(); navigate('/'); };
-  const getDisplayName = (account: Account) => account.metadata.name || account.metadata.display_name || 'Anonymous';
-  const displayName = metadata?.name || metadata?.display_name || (user ? 'Anonymous' : 'Anonymous');
+  const getDisplayName = (account: Account) => sharedDisplayName(account.metadata, account.pubkey);
+  const displayName = user ? sharedDisplayName(metadata, user.pubkey) : '';
 
   return (
     <>
@@ -316,7 +317,7 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
                     className="flex items-center gap-4 w-full px-4 py-2.5 text-sm font-normal text-destructive hover:bg-destructive/10 transition-colors"
                   >
                     <LogOut className="size-5 shrink-0" />
-                    <span>Log out @{metadata?.name || metadata?.display_name || 'Anonymous'}</span>
+                    <span>Log out @{sharedDisplayName(metadata, user?.pubkey)}</span>
                   </button>
                 </div>
               )}

@@ -26,7 +26,7 @@ import { usePendingBadges } from '@/hooks/usePendingBadges';
 import { useAcceptBadge } from '@/hooks/useAcceptBadge';
 import { useComments } from '@/hooks/useComments';
 import { useMuteList } from '@/hooks/useMuteList';
-import { isEventMuted } from '@/lib/muteHelpers';
+import { filterCommentTreeByMute, isEventMuted } from '@/lib/muteHelpers';
 import { VerifiedNip05Text } from '@/components/Nip05Badge';
 import { parseBadgeDefinition } from '@/lib/parseBadgeDefinition';
 import { useCardTilt } from '@/hooks/useCardTilt';
@@ -36,6 +36,7 @@ import { NoteMoreMenu } from '@/components/NoteMoreMenu';
 import { PostActionBar } from '@/components/PostActionBar';
 import { FollowAllSplitButton } from '@/components/FollowAllSplitButton';
 import { useFollowList } from '@/hooks/useFollowActions';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 type DetailTab = 'awarded' | 'feed' | 'comments';
 
@@ -58,7 +59,7 @@ export function BadgeDetailContent({ event }: { event: NostrEvent }) {
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const npub = useMemo(() => nip19.npubEncode(event.pubkey), [event.pubkey]);
 
   // Follow list (for "already following all" state on the Follow All split button)
@@ -112,12 +113,18 @@ export function BadgeDetailContent({ event }: { event: NostrEvent }) {
   // Comments (NIP-22 kind 1111 on this addressable event)
   const { muteItems } = useMuteList();
   const {
-    data: commentsData,
+    data: rawCommentsData,
     isLoading: commentsLoading,
     isError: commentsError,
     relayReachable: commentsRelayReachable,
     refetch: refetchComments,
   } = useComments(event, 500);
+
+  // Mute filtering covers nested replies too, not just the top level.
+  const commentsData = useMemo(
+    () => filterCommentTreeByMute(rawCommentsData, muteItems),
+    [rawCommentsData, muteItems],
+  );
 
   const orderedReplies = useMemo(() => {
     const topLevel = commentsData?.topLevelComments ?? [];
@@ -483,7 +490,7 @@ function CommentsTab({ event, orderedReplies, commentsLoading, commentsError, on
 // ─── Shared components ─────────────────────────────────────────────────────────
 
 function AwardeeCard({ pubkey, metadata }: { pubkey: string; metadata?: NostrMetadata }) {
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const about = metadata?.about;
   const avatarShape = getAvatarShape(metadata);
   const profileUrl = useProfileUrl(pubkey, metadata);

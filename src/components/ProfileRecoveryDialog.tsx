@@ -20,6 +20,7 @@ import { ACTIVE_THEME_KIND, parseActiveProfileTheme } from '@/lib/themeEvent';
 import { coreToTokens } from '@/themes';
 import { cn } from '@/lib/utils';
 import { Check, Loader2, RotateCcw, User, Users, Palette } from 'lucide-react';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /**
  * Query all events matching a filter using `req()` instead of `query()`.
@@ -92,7 +93,7 @@ function ProfileSnapshotCard({
   isRestoring: boolean;
 }) {
   const metadata = useMemo(() => parseMetadata(event.content), [event.content]);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const avatarShape = getAvatarShape(metadata);
 
   return (

@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/useToast';
 import { cn } from '@/lib/utils';
 import { SafeImage } from '@/components/SafeImage';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 // --- Helpers ---
 
@@ -51,7 +52,7 @@ function ModeratorRow({ pubkey }: { pubkey: string }) {
   const { data } = useAuthor(pubkey);
   const metadata: NostrMetadata | undefined = data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const name = metadata?.name || metadata?.display_name || 'Anonymous';
+  const name = getDisplayName(metadata, pubkey);
   const profileUrl = useProfileUrl(pubkey, metadata);
 
   return (
@@ -90,7 +91,7 @@ export function CommunityContent({ event }: { event: NostrEvent }) {
   const ownerAuthor = useAuthor(event.pubkey);
   const ownerMetadata = ownerAuthor.data?.metadata;
   const ownerAvatarShape = getAvatarShape(ownerMetadata);
-  const ownerName = ownerMetadata?.name || ownerMetadata?.display_name || 'Anonymous';
+  const ownerName = getDisplayName(ownerMetadata, event.pubkey);
   const ownerProfileUrl = useProfileUrl(event.pubkey, ownerMetadata);
 
   // Extract website URL from description if present

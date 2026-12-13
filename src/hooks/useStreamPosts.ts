@@ -4,7 +4,7 @@ import { useFeedSettings } from './useFeedSettings';
 import { useMuteList } from './useMuteList';
 import { useContentFilters } from './useContentFilters';
 import { getEnabledFeedKinds } from '@/lib/extraKinds';
-import { isRepostKind } from '@/lib/feedUtils';
+import { isRepostKind, shouldHideFeedEvent } from '@/lib/feedUtils';
 import { isReplyEvent } from '@/lib/nostrEvents';
 import { isEventMuted } from '@/lib/muteHelpers';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
@@ -537,6 +537,9 @@ export function useStreamPosts(query: string, options: StreamPostsOptions) {
   // Shared predicate for client-side filtering (mute, content, search, media, author, etc.)
   const matchesFilters = useCallback((event: NostrEvent) => {
     if (muteItems.length > 0 && isEventMuted(event, muteItems)) return false;
+    // Search and streamed results query relays directly, so phishing-link posts
+    // must be dropped here (buildFeedItems only handles coordinated spam).
+    if (shouldHideFeedEvent(event)) return false;
     if (shouldFilterEvent(event)) return false;
     if (resolvedAuthorPubkeys) {
       const authorSet = new Set(resolvedAuthorPubkeys);

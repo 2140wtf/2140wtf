@@ -18,6 +18,7 @@ import { ARTICLE_KINDS } from '@/lib/articleHelpers';
 import { EmbeddedPeopleListCard } from '@/components/EmbeddedPeopleListCard';
 import { PeopleAvatarStack } from '@/components/PeopleAvatarStack';
 import { isPeopleListKind } from '@/lib/packUtils';
+import { isPhishingLinkEvent } from '@/lib/feedUtils';
 import { EmojifiedText } from '@/components/CustomEmoji';
 import { ProfileHoverCard } from '@/components/ProfileHoverCard';
 import { NoteContent } from '@/components/NoteContent';
@@ -41,6 +42,7 @@ import { ImageGallery } from '@/components/ImageGallery';
 import { VideoPlayer } from '@/components/VideoPlayer';
 import { getKindLabel, getKindIcon, getEventFallbackText } from '@/lib/extraKinds';
 import { usePollVoteLabel } from '@/hooks/usePollVoteLabel';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 const PetsStateCard = lazy(() => import('@/components/PetsStateCard').then(m => ({ default: m.PetsStateCard })));
 
@@ -95,6 +97,13 @@ function EmbeddedNoteInner({ eventId, relays, authorHint, className, disableHove
   // NIP-62 vanish events get their own dramatic inline card
   if (event.kind === VANISH_KIND) {
     return <EmbeddedVanishCardWrapper event={event} className={className} />;
+  }
+
+  // Embedded content is rendered from whatever the relay returned, so a
+  // phishing link must be refused here too — quotes, hover previews and
+  // notification parents all reach this component without a feed filter.
+  if (isPhishingLinkEvent(event)) {
+    return null;
   }
 
   // NIP-04 (kind 4) encrypted DMs are intentionally not supported.
@@ -389,7 +398,7 @@ function EmbeddedBadgeAwardCard({ event, className, disableHoverCards }: { event
 
   const issuer = useAuthor(event.pubkey);
   const issuerMeta = issuer.data?.metadata;
-  const issuerName = issuerMeta?.name || issuerMeta?.display_name || 'Anonymous';
+  const issuerName = getDisplayName(issuerMeta, event.pubkey);
   const issuerProfileUrl = useProfileUrl(event.pubkey, issuerMeta);
 
   return (
@@ -467,7 +476,7 @@ function EmbeddedZapCard({ event, className, disableHoverCards }: { event: Nostr
 
   const sender = useAuthor(senderPubkey || undefined);
   const senderMeta = sender.data?.metadata;
-  const senderName = senderMeta?.name || senderMeta?.display_name || (senderPubkey ? 'Anonymous' : 'Someone');
+  const senderName = senderPubkey ? getDisplayName(senderMeta, senderPubkey) : 'Someone';
   const senderShape = getAvatarShape(senderMeta);
   const senderProfileUrl = useProfileUrl(senderPubkey, senderMeta);
   const { format: formatMoney } = useFormatMoney();
@@ -589,7 +598,7 @@ function EmbeddedOnchainZapCard({ event, className, disableHoverCards }: { event
 
   const sender = useAuthor(senderPubkey);
   const senderMeta = sender.data?.metadata;
-  const senderName = senderMeta?.name || senderMeta?.display_name || 'Anonymous';
+  const senderName = getDisplayName(senderMeta, event.pubkey);
   const senderShape = getAvatarShape(senderMeta);
   const senderProfileUrl = useProfileUrl(senderPubkey, senderMeta);
   const { format: formatMoney } = useFormatMoney();

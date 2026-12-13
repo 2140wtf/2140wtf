@@ -11,6 +11,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useShareOrigin } from '@/hooks/useShareOrigin';
 import { getThemedQRColors } from '@/lib/qrColors';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 interface FollowQRDialogProps {
   open: boolean;
@@ -25,7 +26,7 @@ export function FollowQRDialog({ open, onOpenChange }: FollowQRDialogProps) {
   const [copied, setCopied] = useState(false);
 
   const metadata = author.data?.metadata;
-  const displayName = user ? metadata?.name || metadata?.display_name || 'Anonymous' : '';
+  const displayName = user ? getDisplayName(metadata, user.pubkey) : '';
 
   const npub = user ? nip19.npubEncode(user.pubkey) : '';
   const followUrl = npub ? `${shareOrigin}/follow/${npub}` : '';

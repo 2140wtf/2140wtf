@@ -14,6 +14,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useOpenPost } from '@/hooks/useOpenPost';
 import { useSortedPosts } from '@/hooks/useTrending';
 import { useMuteList } from '@/hooks/useMuteList';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /** Hot posts widget for the right sidebar. */
 export function HotPostsWidget() {
@@ -80,7 +81,7 @@ function HotPostCard({ event }: { event: NostrEvent }) {
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const encodedId = useMemo(() => nip19.neventEncode({ id: event.id, author: event.pubkey }), [event]);
   const { onClick: openPost, onAuxClick } = useOpenPost(`/${encodedId}`);
 

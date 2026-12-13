@@ -21,6 +21,7 @@ import { queryWithReachability } from '@/lib/relayQuery';
 import { timeAgo, useNow } from '@/lib/timeAgo';
 import { formatTime } from '@/lib/formatTime';
 import { cn } from '@/lib/utils';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /** Deadline for the widget's relay read; the pool resolves empty on timeout. */
 const WIDGET_READ_TIMEOUT_MS = 8_000;
@@ -98,7 +99,7 @@ function MusicCard({ event }: { event: NostrEvent }) {
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
 
   const parsed = useMemo(() => parseMusicTrack(event), [event]);
   const encodedId = useMemo(() => {

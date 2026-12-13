@@ -371,8 +371,11 @@ export function useTabFeed(
         TAB_FEED_TIMEOUT_MS,
       );
       const allEvents = read.data;
-      const validEvents = allEvents.filter((ev) => ev.created_at <= now);
-      const oldestQueryTimestamp = getPaginationCursor(validEvents);
+      const recent = allEvents.filter((ev) => ev.created_at <= now);
+      // Phishing-link posts are dropped before items are built; pagination still
+      // uses the raw page so a filtered page cannot stall the cursor.
+      const validEvents = recent.filter((ev) => !shouldHideFeedEvent(ev));
+      const oldestQueryTimestamp = getPaginationCursor(recent);
 
       // Unwrap reposts / reactions / zaps the same way the home and profile
       // feeds do, so kind 7 / 9735 events render as overlay headers on the
@@ -384,7 +387,7 @@ export function useTabFeed(
       return {
         items: sorted,
         oldestQueryTimestamp,
-        rawCount: validEvents.length,
+        rawCount: recent.length,
         fetchLimit: PAGE_SIZE,
         relayReachable: read.relayReachable,
       };

@@ -20,6 +20,7 @@ import {
   Rocket,
   Share2,
   Shield,
+  ShieldAlert,
   Star,
   Stars,
   Zap,
@@ -81,6 +82,7 @@ import { ThemeContent } from "@/components/ThemeContent";
 import { ThreadedReplyList, FlatThreadedReplyList, type ReplyNode } from "@/components/ThreadedReplyList";
 import { WotCollapsedReplies } from "@/components/WotCollapsedReplies";
 import { useWotReplyTrust } from "@/hooks/useWotReplyTrust";
+import { useFollowList } from "@/hooks/useFollowActions";
 import { partitionFlatByTrust } from "@/lib/wotReplies";
 import { buildReplyTree, pruneReplyTreeByTrust } from "@/lib/replyTree";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -200,7 +202,7 @@ import { isBadgeSetEvent, isProfileBadgesEvent } from "@/lib/badgeUtils";
 import { isCustomEmoji, type ResolvedEmoji } from "@/lib/customEmoji";
 import { encodeEventAddress } from "@/lib/encodeEvent";
 import { getDisplayName } from "@/lib/getDisplayName";
-import { isEventMuted } from "@/lib/muteHelpers";
+import { filterCommentTreeByMute, isEventMuted } from "@/lib/muteHelpers";
 import { parseAddr } from "@/lib/parseAddr";
 import { getParentEventId, getParentEventHints, isReplyEvent } from "@/lib/nostrEvents";
 import { shareOrCopy } from "@/lib/share";
@@ -1313,21 +1315,35 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     };
   }, [event, isKind1, isComment]);
 
+  const { data: followData } = useFollowList();
+  const protectedPubkeys = useMemo(
+    () => new Set(followData?.pubkeys ?? []),
+    [followData?.pubkeys],
+  );
+
   const {
     data: rawReplies,
+    hiddenSpam: hiddenSpamReplies,
     isLoading: kind1RepliesLoading,
     isError: kind1RepliesError,
     relayReachable: kind1RepliesRelayReachable,
     refetch: refetchKind1Replies,
-  } = useReplies(isKind1 ? event.id : undefined);
+  } = useReplies(isKind1 ? event.id : undefined, { protectedPubkeys });
+  const [showHiddenSpam, setShowHiddenSpam] = useState(false);
   const [commentLimit, setCommentLimit] = useState(500);
   const {
-    data: commentsData,
+    data: rawCommentsData,
     isLoading: commentsLoading,
     isError: commentsError,
     relayReachable: commentsRelayReachable,
     refetch: refetchComments,
-  } = useComments(commentRoot, commentLimit);
+  } = useComments(commentRoot, commentLimit, { protectedPubkeys });
+
+  // Mute filtering covers nested replies too, not just the top level.
+  const commentsData = useMemo(
+    () => filterCommentTreeByMute(rawCommentsData, muteItems),
+    [rawCommentsData, muteItems],
+  );
 
   const repliesLoading = isKind1 ? kind1RepliesLoading : commentsLoading;
   const repliesError = isKind1 ? kind1RepliesError : commentsError;
@@ -1335,14 +1351,22 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
   const refetchReplies = isKind1 ? refetchKind1Replies : refetchComments;
 
   const replies = useMemo(() => {
-    const source = isKind1 ? rawReplies : commentsData?.allComments;
+    const source = isKind1
+      ? (showHiddenSpam && rawReplies ? [...rawReplies, ...hiddenSpamReplies] : rawReplies)
+      : commentsData?.allComments;
     if (!source || muteItems.length === 0) return source;
     return source.filter((r) => !isEventMuted(r, muteItems));
-  }, [isKind1, rawReplies, commentsData?.allComments, muteItems]);
+  }, [isKind1, rawReplies, hiddenSpamReplies, showHiddenSpam, commentsData?.allComments, muteItems]);
 
   // Web-of-Trust reply filter: the same switch and threshold as the feed.
-  // The thread root's author always stays visible.
-  const wotExempt = useMemo(() => [event.pubkey], [event.pubkey]);
+  // The thread root's author always stays visible — and so do replies the
+  // reader explicitly revealed from the spam fold.
+  const wotExempt = useMemo(
+    () => (showHiddenSpam
+      ? [event.pubkey, ...hiddenSpamReplies.map((r) => r.pubkey)]
+      : [event.pubkey]),
+    [event.pubkey, showHiddenSpam, hiddenSpamReplies],
+  );
   const wotTrust = useWotReplyTrust(
     (replies ?? []).map((r) => r.pubkey),
     { exempt: wotExempt },
@@ -2504,6 +2528,31 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
 
       {/* Replies */}
       <div className="pb-16 sidebar:pb-0">
+        {isKind1 && hiddenSpamReplies.length > 0 && (
+          <div className="px-4 py-3 border-b border-border/50">
+            {showHiddenSpam ? (
+              <button
+                type="button"
+                onClick={() => setShowHiddenSpam(false)}
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Hide {hiddenSpamReplies.length} likely spam {hiddenSpamReplies.length === 1 ? 'reply' : 'replies'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowHiddenSpam(true)}
+                className="w-full flex items-center gap-2 rounded-lg border border-border/60 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-secondary/50 transition-colors"
+              >
+                <ShieldAlert className="size-3.5 shrink-0" />
+                <span>
+                  {hiddenSpamReplies.length} {hiddenSpamReplies.length === 1 ? 'reply' : 'replies'} hidden as likely spam
+                  <span className="text-muted-foreground/70"> · show</span>
+                </span>
+              </button>
+            )}
+          </div>
+        )}
         {repliesLoading ? (
           <div className="divide-y divide-border">
             {Array.from({ length: 3 }).map((_, i) => (

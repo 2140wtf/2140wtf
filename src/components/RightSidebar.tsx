@@ -19,6 +19,7 @@ import { nip19 } from 'nostr-tools';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useCallback, useMemo, useState, useEffect } from 'react';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 const XL_BREAKPOINT = 1280;
 
@@ -215,7 +216,7 @@ function HotPostCard({ event }: { event: NostrEvent }) {
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const encodedId = useMemo(() => nip19.neventEncode({ id: event.id, author: event.pubkey }), [event]);
   const { onClick: openPost, onAuxClick } = useOpenPost(`/${encodedId}`);
 
@@ -260,7 +261,7 @@ function LatestAccountCard({ event, onDismiss }: { event: NostrEvent; onDismiss:
     // Invalid metadata
   }
 
-  const displayName = metadata.name || metadata.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const latestAvatarShape = getAvatarShape(metadata);
   const npub = useMemo(() => nip19.npubEncode(event.pubkey), [event.pubkey]);
 

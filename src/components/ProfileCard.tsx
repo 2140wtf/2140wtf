@@ -18,6 +18,7 @@ import { useBadgeDefinitions } from '@/hooks/useBadgeDefinitions';
 import { BadgeShowcaseGrid } from '@/components/BadgeShowcaseGrid';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 // The emoji picker (emoji-mart + ~420 KB of emoji data) is only needed when
 // the avatar-shape dialog is open; keep it off the profile/note boot path.
@@ -131,7 +132,7 @@ export function ProfileCard({
   const { refs: badgeRefs, isLoading: badgesLoading } = useProfileBadges(pubkey);
   const { badgeMap, isLoading: defsLoading } = useBadgeDefinitions(badgeRefs);
 
-  const displayName = metadata.name || metadata.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const initial = displayName[0]?.toUpperCase() ?? '?';
   const patch = (key: keyof NostrMetadata) => (v: string) => onChange?.({ [key]: v });
 

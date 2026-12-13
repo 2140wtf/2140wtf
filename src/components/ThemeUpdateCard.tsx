@@ -14,6 +14,7 @@ import { parseThemeDefinition } from '@/lib/themeEvent';
 import { hslStringToHex } from '@/lib/colorUtils';
 import { timeAgo, useNow } from '@/lib/timeAgo';
 import { EmojifiedText } from '@/components/CustomEmoji';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 interface ThemeUpdateCardProps {
   event: NostrEvent;
@@ -31,7 +32,7 @@ export function ThemeUpdateCard({ event }: ThemeUpdateCardProps) {
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
   const authorEvent = author.data?.event;
-  const displayName = metadata?.name ?? metadata?.display_name ?? 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const profileUrl = useProfileUrl(event.pubkey, metadata);
 
   const theme = useMemo(() => parseThemeDefinition(event), [event]);

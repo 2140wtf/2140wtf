@@ -12,6 +12,7 @@ import { VideoPlayer } from '@/components/VideoPlayer';
 import { AudioVisualizer } from '@/components/AudioVisualizer';
 import { useAuthor } from '@/hooks/useAuthor';
 import { getAvatarShape } from '@/lib/avatarShape';
+import { getKeyedFallbackName } from '@/lib/getDisplayName';
 
 /** Minimal imeta fields needed for pre-load sizing. */
 interface ImetaDimensions {
@@ -977,7 +978,7 @@ function LightboxSlot({
 }) {
   const author = useAuthor(type === 'audio' ? meta?.pubkey : undefined);
   const authorMeta = author.data?.metadata;
-  const fallback = meta?.pubkey ? 'Anonymous' : '?';
+  const fallback = meta?.pubkey ? getKeyedFallbackName(meta.pubkey) : '?';
 
   if (url === LOADING_SENTINEL) {
     return <div className="size-10 border-2 border-white/20 border-t-white/80 rounded-full animate-spin" />;

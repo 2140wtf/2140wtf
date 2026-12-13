@@ -10,6 +10,7 @@ import { useAuthors } from '@/hooks/useAuthors';
 import { encodeEventAddress } from '@/lib/encodeEvent';
 import { parsePeopleList, getDisplayPubkeys } from '@/lib/packUtils';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /** Max avatars shown in the embedded preview stack. */
 const EMBED_AVATAR_LIMIT = 6;
@@ -101,7 +102,7 @@ export function EmbeddedPeopleListCard({ event, className, disableHoverCards }: 
           <div className="flex -space-x-1.5">
             {previewPubkeys.map((pk) => {
               const member = membersMap?.get(pk);
-              const name = member?.metadata?.name || member?.metadata?.display_name || 'Anonymous';
+              const name = getDisplayName(member?.metadata, pk);
               const shape = getAvatarShape(member?.metadata);
               return (
                 <Avatar

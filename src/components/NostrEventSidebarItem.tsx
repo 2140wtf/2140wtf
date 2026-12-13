@@ -14,6 +14,7 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useNostrEventSidebar } from '@/hooks/useNostrEventSidebar';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /**
  * Icons for well-known kinds that aren't in EXTRA_KINDS.
@@ -65,7 +66,7 @@ function ProfileSidebarLabel({ pubkey }: { pubkey: string }) {
 
   return (
     <span className="truncate">
-      {metadata?.name || metadata?.display_name || 'Anonymous'}
+      {getDisplayName(metadata, pubkey)}
     </span>
   );
 }

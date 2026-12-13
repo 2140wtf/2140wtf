@@ -14,6 +14,7 @@ import { extractOnchainZapRecipients, useVerifiedOnchainZap } from '@/hooks/useO
 import { extractZapAmount, extractZapMessage } from '@/hooks/useEventInteractions';
 
 import { isNostrId } from '@/lib/nostrId';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 interface ZapContentProps {
   /** The zap event itself (kind 9735 Lightning receipt or kind 8333 on-chain). */
@@ -107,7 +108,7 @@ export function ZapContent({ event, recipientPubkey }: ZapContentProps) {
 function ZapRecipientLine({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name ?? metadata?.display_name ?? 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const npubEncoded = useMemo(() => nip19.npubEncode(pubkey), [pubkey]);
 
   return (
