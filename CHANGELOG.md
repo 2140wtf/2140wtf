@@ -8,6 +8,9 @@
 ### Performance
 - Emoji data (~420 KB) and the emoji-mart picker now load only when a picker or the `:shortcode` autocomplete opens, instead of on every launch. Initial JavaScript preloaded by the web/APK shell drops from ~2.96 MB to ~2.49 MB (the 420 KB data set and the 80 KB picker leave the boot path).
 
+### Changed
+- The vendored BAO Court engine is synced to **bao-court v0.22.0**: v2 pseudonymous ballots (per-case round keys, no roster index, host-injected resolver) and the round-key resolver now receiving the dispute context, plus the v2 ballot builders/parsers. The app's vote view is v1-only, so it ignores v2 ballots rather than guessing a roster slot; v1 flows are unchanged. Engine suite 60 files / 1,397 passed.
+
 ### Fixed
 - Chat video attachments are playable before sending: the composer chip is a real `<video>` player (encrypted attachments decrypt first) instead of a paperclip icon.
 - Media-collage tiles show "Unavailable" after every Blossom mirror fails instead of an endless black/skeleton tile, and a failed video explains that the browser may not support its codec.

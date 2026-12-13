@@ -100,6 +100,11 @@ export function parseCommitEvent(e: CourtEvent): FoldedCommit | null {
   if (!verifyCourtEvent(e)) return null;
   const p = parseVoteCommitEvent(e as unknown as Parameters<typeof parseVoteCommitEvent>[0]);
   if (!p || !p.commitHash) return null;
+  // v2 ballots carry NO roster index (the author is a per-case round key) and
+  // this view tallies v1 rows by roster slot. Without a host round-key map a
+  // v2 ballot cannot be placed, so it is ignored here rather than guessed.
+  // (bao-court v0.21 consumer impact; v1 ballots are unchanged.)
+  if (p.v2 || p.jurorIdx === undefined) return null;
   return {
     eventId: e.id,
     disputeId: p.disputeId,
@@ -115,6 +120,8 @@ export function parseRevealEvent(e: CourtEvent): FoldedReveal | null {
   if (!verifyCourtEvent(e)) return null;
   const p = parseVoteRevealEvent(e as unknown as Parameters<typeof parseVoteRevealEvent>[0]);
   if (!p || !p.outcome || !p.salt) return null;
+  // Same v1-only rule as parseCommitEvent: a v2 reveal names no roster index.
+  if (p.v2 || p.jurorIdx === undefined) return null;
   return {
     eventId: e.id,
     disputeId: p.disputeId,
