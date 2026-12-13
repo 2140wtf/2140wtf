@@ -7,11 +7,11 @@ import { ImageGallery } from '@/components/ImageGallery';
 import { VideoPlayer } from '@/components/VideoPlayer';
 import { AudioVisualizer } from '@/components/AudioVisualizer';
 import { useAuthor } from '@/hooks/useAuthor';
-import { getDisplayName } from '@/lib/getDisplayName';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
 import { openUrl } from '@/lib/downloadFile';
 import { cn } from '@/lib/utils';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /** Extract the first value of a tag by name. */
 function getTag(tags: string[][], name: string): string | undefined {
@@ -56,7 +56,7 @@ function AudioFileContent({
 }) {
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
-  const displayName = getDisplayName(metadata, event.pubkey) ?? 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
 
   return (
     <div className="mt-3">

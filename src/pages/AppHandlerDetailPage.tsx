@@ -20,7 +20,7 @@ import { useTabFeed } from '@/hooks/useProfileFeed';
 import { PostDetailShell } from '@/pages/PostDetailPage';
 import { getClientMetricsTags } from '@/lib/appHandlerMetrics';
 import { feedItemKey, shouldHideFeedEvent } from '@/lib/feedUtils';
-import { isEventMuted } from '@/lib/muteHelpers';
+import { filterCommentTreeByMute, isEventMuted } from '@/lib/muteHelpers';
 import { isReplyEvent } from '@/lib/nostrEvents';
 import { publishedAtAction } from '@/lib/publishedAtAction';
 
@@ -222,11 +222,16 @@ function FeedSkeleton() {
 function AppHandlerCommentsTab({ event }: { event: NostrEvent }) {
   const { muteItems } = useMuteList();
   const {
-    data: commentsData,
+    data: rawCommentsData,
     isLoading,
     isError,
     refetch,
   } = useComments(event, 500);
+  // Mute filtering covers nested replies too, not just the top level.
+  const commentsData = useMemo(
+    () => filterCommentTreeByMute(rawCommentsData, muteItems),
+    [rawCommentsData, muteItems],
+  );
 
   const orderedReplies = useMemo(() => {
     const topLevel = commentsData?.topLevelComments ?? [];

@@ -1,5 +1,6 @@
 import { writeClipboardText } from '@/lib/clipboard';
 import { useEffect, useRef, useState } from 'react';
+import { getDisplayName } from '@/lib/getDisplayName';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -185,7 +186,7 @@ function BaoSendPanel({ signer, onSent }: { signer: NostrSigner; onSent: () => v
               ) : recipientResults && recipientResults.length > 0 ? (
                 <div className='max-h-52 overflow-y-auto py-1'>
                   {recipientResults.map((profile) => {
-                    const name = profile.metadata.name || profile.metadata.display_name || 'Anonymous';
+                    const name = getDisplayName(profile.metadata, profile.pubkey);
                     const npub = tryNpubEncode(profile.pubkey);
                     if (!npub) return null;
                     return (

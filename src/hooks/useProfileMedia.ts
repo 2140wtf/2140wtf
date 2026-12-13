@@ -2,6 +2,8 @@ import { useNostr } from '@nostrify/react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { NostrEvent } from '@nostrify/nostrify';
 
+import { shouldHideFeedEvent } from '@/lib/feedUtils';
+
 const PAGE_SIZE = 20;
 
 /** Result page from the profile media query. */
@@ -48,11 +50,13 @@ export function useProfileMedia(pubkey: string | undefined, enabled = true) {
       );
 
       const now = Math.floor(Date.now() / 1000);
-      const valid = events.filter((e) => e.created_at <= now);
+      const valid = events.filter((e) => e.created_at <= now && !shouldHideFeedEvent(e));
       const sorted = valid.sort((a, b) => b.created_at - a.created_at);
 
-      const oldestTimestamp = sorted.length > 0
-        ? sorted[sorted.length - 1].created_at
+      // Pagination must use the raw page so an all-filtered page cannot stall
+      // the cursor.
+      const oldestTimestamp = events.length > 0
+        ? Math.min(...events.map((e) => e.created_at))
         : undefined;
 
       return { events: sorted, oldestTimestamp, count: sorted.length };

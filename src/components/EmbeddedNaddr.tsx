@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
 import { Award, HandHeart, MessageSquareOff } from 'lucide-react';
 import type { NostrEvent } from '@nostrify/nostrify';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 const PetsStateCard = lazy(() => import('@/components/PetsStateCard').then(m => ({ default: m.PetsStateCard })));
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -265,7 +266,7 @@ export function EmbeddedProfileBadgesCard({ event, className }: { event: NostrEv
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const profileUrl = useProfileUrl(event.pubkey, metadata);
 
   const badgeRefs = useMemo(() => parseProfileBadges(event), [event]);

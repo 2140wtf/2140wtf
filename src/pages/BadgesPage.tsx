@@ -2,6 +2,7 @@ import type { NostrEvent } from "@nostrify/nostrify";
 import { useNostr } from "@nostrify/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSeoMeta } from "@unhead/react";
+import { getDisplayName } from '@/lib/getDisplayName';
 import {
   Award,
   Check,
@@ -1171,7 +1172,7 @@ function FollowsFeedTab({ onRefresh }: { onRefresh: () => Promise<void> }) {
 
 function IssuerName({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
-  const name = author.data?.metadata?.name ?? author.data?.metadata?.display_name ?? 'Anonymous';
+  const name = getDisplayName(author.data?.metadata, pubkey);
   return (
     <span className="text-xs text-muted-foreground truncate">by {name}</span>
   );

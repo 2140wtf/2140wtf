@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { getAvatarShape } from '@/lib/avatarShape';
 import { useAuthors } from '@/hooks/useAuthors';
 import { cn } from '@/lib/utils';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 type AvatarSize = 'sm' | 'md' | 'lg';
 
@@ -68,7 +69,7 @@ export function PeopleAvatarStack({
         {previewPubkeys.map((pk) => {
           const member = membersMap?.get(pk);
           const displayName =
-            member?.metadata?.name || member?.metadata?.display_name || 'Anonymous';
+            getDisplayName(member?.metadata, pk);
           const shape = getAvatarShape(member?.metadata);
           return (
             <Tooltip key={pk}>

@@ -2,6 +2,9 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 
 import { genUserName } from '@/lib/genUserName';
 
+/** The only profile fields needed to pick a display name. */
+export type DisplayNameMetadata = Pick<NostrMetadata, 'name' | 'display_name'>;
+
 /**
  * Get a display name for a user.
  * Prefers metadata.name, falls back to metadata.display_name, then a
@@ -10,7 +13,7 @@ import { genUserName } from '@/lib/genUserName';
  * the containing element to avoid breaking NIP-30 custom emoji shortcodes.
  */
 export function getDisplayName(
-  metadata: NostrMetadata | undefined,
+  metadata: DisplayNameMetadata | undefined,
   pubkey?: string,
 ): string {
   return metadata?.name || metadata?.display_name || (pubkey ? genUserName(pubkey) : 'Anonymous');

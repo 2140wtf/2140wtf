@@ -21,6 +21,7 @@ import { useArchiveSearch, type ArchiveSearchResult } from '@/hooks/useArchiveSe
 import { WikipediaIcon } from '@/components/icons/WikipediaIcon';
 import { searchSidebarItems, type SidebarItemDef } from '@/lib/sidebarItems';
 import { cn } from '@/lib/utils';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 interface MobileSearchSheetProps {
   open: boolean;
@@ -427,7 +428,7 @@ function MobileNip05Item({
   const { data: pubkey, isLoading } = useNip05Resolve(identifier);
   const author = useAuthor(pubkey ?? undefined);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name || metadata?.display_name || (pubkey ? 'Anonymous' : identifier);
+  const displayName = pubkey ? getDisplayName(metadata, pubkey) : identifier;
   const tags = author.data?.event?.tags ?? [];
 
   if (isLoading) {
@@ -488,7 +489,7 @@ function MobilePubkeyItem({
 }) {
   const author = useAuthor(pubkey);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const tags = author.data?.event?.tags ?? [];
 
   return (
@@ -543,7 +544,7 @@ function MobileEventItem({
   const { data: event, isLoading } = useEvent(eventId, relays, authorHint);
   const author = useAuthor(event?.pubkey);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name || metadata?.display_name || (event ? 'Anonymous' : undefined);
+  const displayName = event ? getDisplayName(metadata, event.pubkey) : undefined;
 
   return (
     <button
@@ -599,7 +600,7 @@ function MobileAddrItem({
   const { data: event, isLoading } = useAddrEvent(addr, relays);
   const author = useAuthor(event?.pubkey ?? addr.pubkey);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event?.pubkey ?? addr.pubkey);
   const title = event?.tags.find(([t]) => t === 'title')?.[1];
 
   return (
@@ -769,7 +770,7 @@ function SearchProfileItem({
   onClick: (profile: SearchProfile) => void;
 }) {
   const { metadata, pubkey } = profile;
-  const displayName = metadata.name || metadata.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const nip05 = metadata.nip05;
   const { data: nip05Verified } = useNip05Verify(nip05, pubkey);
   const nip05Display = nip05Verified && nip05 ? (nip05.startsWith('_@') ? nip05.slice(2) : nip05) : undefined;

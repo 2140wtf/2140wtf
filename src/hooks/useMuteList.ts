@@ -6,7 +6,6 @@ import { nip19 } from 'nostr-tools';
 import { useCurrentUser } from './useCurrentUser';
 import { useNostrPublish } from './useNostrPublish';
 import { usePublishPreferences } from './usePublishPreferences';
-import { toast } from './useToast';
 import { useNostrStorage } from './useNostrStorage';
 import { useAppContext } from './useAppContext';
 import { fetchFreshEvent } from '@/lib/fetchFreshEvent';
@@ -18,31 +17,28 @@ export interface MuteListItem {
   value: string;
 }
 
-/** Build the localStorage key for cached mute list items. */
+/** Build the in-memory cache key for placeholder mute list items. */
 export function getMuteCacheKey(appId: string): string {
   return getStorageKey(appId, 'muteListCache');
 }
 
-/** Read cached mute items from localStorage for a given user. */
+/**
+ * Decrypted mute items are privacy-sensitive: they say who the user blocked
+ * and which conversations they hid. Persisting that to localStorage would put
+ * it in the clear next to the encrypted relay copy, so the instant-apply
+ * placeholder lives in memory for the session only.
+ */
+const mutedItemsCache = new Map<string, { pubkey: string; items: MuteListItem[] }>();
+
+/** Read cached mute items for a given user. */
 function getCachedMuteItems(cacheKey: string, pubkey: string): MuteListItem[] | undefined {
-  try {
-    const raw = localStorage.getItem(cacheKey);
-    if (!raw) return undefined;
-    const cached = JSON.parse(raw);
-    if (cached.pubkey !== pubkey || !Array.isArray(cached.items)) return undefined;
-    return cached.items;
-  } catch {
-    return undefined;
-  }
+  const cached = mutedItemsCache.get(cacheKey);
+  return cached?.pubkey === pubkey ? cached.items : undefined;
 }
 
-/** Persist decrypted mute items to localStorage. */
+/** Cache decrypted mute items for instant application this session. */
 export function setCachedMuteItems(appId: string, pubkey: string, items: MuteListItem[]): void {
-  try {
-    localStorage.setItem(getMuteCacheKey(appId), JSON.stringify({ pubkey, items }));
-  } catch {
-    // Storage full or unavailable — non-critical
-  }
+  mutedItemsCache.set(getMuteCacheKey(appId), { pubkey, items });
 }
 
 /** Parse decrypted mute list tags into structured items. */
@@ -113,6 +109,7 @@ async function getAllMuteItems(
   event: NostrEvent | null,
   signer: NostrSigner,
   pubkey: string,
+  options: { strict?: boolean } = {},
 ): Promise<MuteListItem[]> {
   if (!event) return [];
 
@@ -123,12 +120,21 @@ async function getAllMuteItems(
   let privateItems: MuteListItem[] = [];
   if (event.content) {
     const decrypted = await decryptContent(event.content, signer, pubkey);
-    if (decrypted) {
+    if (decrypted === null) {
+      // A read failure must not look like "no mutes": mutating from an empty
+      // baseline would publish a list that deletes every existing entry.
+      if (options.strict) {
+        throw new Error('Could not decrypt your mute list — it was left untouched. Try again when your signer is available.');
+      }
+    } else {
       try {
         const tags = JSON.parse(decrypted) as string[][];
         privateItems = parseMuteTags(tags);
       } catch (error) {
         console.error('Failed to parse decrypted mute list content:', error);
+        if (options.strict) {
+          throw new Error('Your mute list could not be read — it was left untouched.');
+        }
       }
     }
   }
@@ -162,7 +168,8 @@ export function useMuteList() {
   const { store } = useNostrStorage();
   const cacheKey = getMuteCacheKey(config.appId);
 
-  // Placeholder from localStorage so mutes apply immediately on page load
+  // Placeholder from the session cache so mutes apply immediately after the
+  // first decrypt of this tab.
   const cachedItems = user ? getCachedMuteItems(cacheKey, user.pubkey) : undefined;
 
   // Query the current mute list
@@ -195,7 +202,8 @@ export function useMuteList() {
 
       const items = await getAllMuteItems(event, user.signer, user.pubkey);
 
-      // Persist to localStorage for next page load
+      // Keep the decrypted list in memory for this session so muting applies
+      // instantly on later mounts. It is deliberately not written to disk.
       setCachedMuteItems(config.appId, user.pubkey, items);
 
       return items;
@@ -204,51 +212,110 @@ export function useMuteList() {
     placeholderData: cachedItems,
   });
 
-  // Add item to mute list
-  const addMute = useMutation({
-    mutationFn: async (item: MuteListItem) => {
-      if (!user) throw new Error('User not logged in');
+  /**
+   * Run one read-modify-write against the mute list, serialized per pubkey.
+   *
+   * Each entry point used to read and publish independently, so two quick
+   * blocks could both start from the same snapshot and the later publish would
+   * silently drop the earlier one. `mutate` returns `null` to mean "no change".
+   */
+  const commitMuteItems = async (
+    mutate: (current: MuteListItem[]) => MuteListItem[] | null,
+  ): Promise<{ added: number; removed: number }> => {
+    if (!user) throw new Error('User not logged in');
+    if (!mutesEnabled) {
+      throw new Error('Mute list publishing is off. Turn on “Mute list” in Settings → Privacy & Publishing.');
+    }
 
-      // Normalize the value based on type. Throw on unrecognisable input
-      // rather than silently storing garbage that would crash renderers.
-      let normalizedValue = item.value;
-
-      if (item.type === 'pubkey') {
-        const np = normalizePubkey(item.value);
-        if (!np) throw new Error(`Invalid pubkey: ${item.value}`);
-        normalizedValue = np;
-      } else if (item.type === 'thread') {
-        const ne = normalizeEventId(item.value);
-        if (!ne) throw new Error(`Invalid event id: ${item.value}`);
-        normalizedValue = ne;
-      }
-
-      // ① Fetch the freshest kind 10000 from relays before mutating, with the
-      // local event store as a fallback floor so a relay miss cannot wipe the
-      // existing mute list.
+    return serializeMuteWrite(user.pubkey, async () => {
       const prev = await fetchFreshEvent(
         nostr,
         { kinds: [10000], authors: [user.pubkey] },
         { store },
       );
-      const currentItems = await getAllMuteItems(prev, user.signer, user.pubkey);
+      // `strict` aborts instead of treating an undecryptable list as empty:
+      // publishing from an empty baseline would delete every existing mute.
+      const current = await getAllMuteItems(prev, user.signer, user.pubkey, { strict: true });
 
-      // ② Add only if not already present (dedup)
-      const alreadyMuted = currentItems.some(
-        (i) => i.type === item.type && i.value === normalizedValue,
+      const next = mutate(current);
+      if (!next) return { added: 0, removed: 0 };
+
+      await updateMuteList(next, prev);
+      // Cache only after the publish lands, so a failed write cannot leave a
+      // phantom block behind.
+      setCachedMuteItems(config.appId, user.pubkey, next);
+
+      const before = new Set(current.map(muteItemKey));
+      const after = new Set(next.map(muteItemKey));
+      return {
+        added: [...after].filter((key) => !before.has(key)).length,
+        removed: [...before].filter((key) => !after.has(key)).length,
+      };
+    });
+  };
+
+  // Add item to mute list
+  const addMute = useMutation({
+    mutationFn: async (item: MuteListItem) => {
+      const normalized = normalizeMuteItem(item);
+      if (!normalized) throw new Error(`Invalid ${item.type} value: ${item.value}`);
+      await commitMuteItems((current) =>
+        current.some((i) => muteItemKey(i) === muteItemKey(normalized))
+          ? null
+          : [...current, normalized],
       );
-      const newItems = alreadyMuted
-        ? currentItems
-        : [...currentItems, { ...item, value: normalizedValue }];
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['muteList', user?.pubkey] });
+    },
+  });
 
-      // Update localStorage immediately so it survives page refresh
-      setCachedMuteItems(config.appId, user.pubkey, newItems);
+  // Bulk-add arbitrary mute items (pubkey, thread, word, hashtag) in a single
+  // publish. Used by the "block" flow so an author + conversation update is
+  // one kind-10000 event, not two racing ones.
+  const addMutes = useMutation<number, Error, MuteListItem[]>({
+    mutationFn: async (items: MuteListItem[]): Promise<number> => {
+      const normalized: MuteListItem[] = [];
+      const seen = new Set<string>();
+      for (const item of items) {
+        const next = normalizeMuteItem(item);
+        if (!next || seen.has(muteItemKey(next))) continue;
+        seen.add(muteItemKey(next));
+        normalized.push(next);
+      }
+      if (normalized.length === 0) return 0;
 
-      // Skip publishing if nothing changed (avoids empty-list publishes when the
-      // baseline is unavailable).
-      if (newItems === currentItems) return;
+      const result = await commitMuteItems((current) => {
+        const existing = new Set(current.map(muteItemKey));
+        const toAdd = normalized.filter((i) => !existing.has(muteItemKey(i)));
+        return toAdd.length === 0 ? null : [...current, ...toAdd];
+      });
 
-      await updateMuteList(newItems, prev);
+      return result.added;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['muteList', user?.pubkey] });
+    },
+  });
+
+  // Bulk-remove mute items in a single publish (undoing a block).
+  const removeMutes = useMutation<number, Error, MuteListItem[]>({
+    mutationFn: async (items: MuteListItem[]): Promise<number> => {
+      const keys = new Set<string>();
+      for (const item of items) {
+        const normalized = normalizeMuteItem(item);
+        if (normalized) keys.add(muteItemKey(normalized));
+        // Tolerate unnormalized values already stored by another client.
+        keys.add(muteItemKey(item));
+      }
+      if (keys.size === 0) return 0;
+
+      const result = await commitMuteItems((current) => {
+        const next = current.filter((i) => !keys.has(muteItemKey(i)));
+        return next.length === current.length ? null : next;
+      });
+
+      return result.removed;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['muteList', user?.pubkey] });
@@ -258,31 +325,13 @@ export function useMuteList() {
   // Remove item from mute list
   const removeMute = useMutation({
     mutationFn: async (item: MuteListItem) => {
-      if (!user) throw new Error('User not logged in');
-
-      // ① Fetch the freshest kind 10000 from relays before mutating, with the
-      // local event store as a fallback floor so a relay miss cannot wipe the
-      // existing mute list.
-      const prev = await fetchFreshEvent(
-        nostr,
-        { kinds: [10000], authors: [user.pubkey] },
-        { store },
-      );
-      const currentItems = await getAllMuteItems(prev, user.signer, user.pubkey);
-
-      // ② Remove the target item
-      const newItems = currentItems.filter(
-        (i) => !(i.type === item.type && i.value === item.value),
-      );
-
-      // Update localStorage immediately so it survives page refresh
-      setCachedMuteItems(config.appId, user.pubkey, newItems);
-
-      // Skip publishing if nothing changed (avoids empty-list publishes when the
-      // baseline is unavailable).
-      if (newItems.length === currentItems.length) return;
-
-      await updateMuteList(newItems, prev);
+      const normalized = normalizeMuteItem(item);
+      const keys = new Set([muteItemKey(item)]);
+      if (normalized) keys.add(muteItemKey(normalized));
+      await commitMuteItems((current) => {
+        const next = current.filter((i) => !keys.has(muteItemKey(i)));
+        return next.length === current.length ? null : next;
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['muteList', user?.pubkey] });
@@ -293,47 +342,23 @@ export function useMuteList() {
   // Returns the count of pubkeys newly muted (excluding ones already muted).
   const muteManyPubkeys = useMutation<number, Error, string[]>({
     mutationFn: async (pubkeys: string[]): Promise<number> => {
-      if (!user) throw new Error('User not logged in');
-
-      // Normalize + dedupe input — drop entries we can't recognise.
       const normalized = new Set<string>();
       for (const pk of pubkeys) {
         if (!pk) continue;
         const np = normalizePubkey(pk);
         if (np) normalized.add(np);
       }
+      if (normalized.size === 0) return 0;
 
-      // ① Fetch the freshest kind 10000 from relays, with the local event store
-      // as a fallback floor so a relay miss cannot wipe the existing mute list.
-      const prev = await fetchFreshEvent(
-        nostr,
-        { kinds: [10000], authors: [user.pubkey] },
-        { store },
-      );
-      const currentItems = await getAllMuteItems(prev, user.signer, user.pubkey);
+      const result = await commitMuteItems((current) => {
+        const existing = new Set(current.filter((i) => i.type === 'pubkey').map((i) => i.value));
+        const toAdd: MuteListItem[] = [...normalized]
+          .filter((pk) => !existing.has(pk))
+          .map((value) => ({ type: 'pubkey', value }));
+        return toAdd.length === 0 ? null : [...current, ...toAdd];
+      });
 
-      // ② Determine which pubkeys are not already muted
-      const alreadyMuted = new Set(
-        currentItems.filter((i) => i.type === 'pubkey').map((i) => i.value),
-      );
-      const toAdd: MuteListItem[] = [];
-      for (const pk of normalized) {
-        if (!alreadyMuted.has(pk)) {
-          toAdd.push({ type: 'pubkey', value: pk });
-        }
-      }
-
-      // Nothing to add — skip the publish to avoid a no-op kind 10000 broadcast
-      if (toAdd.length === 0) return 0;
-
-      const newItems = [...currentItems, ...toAdd];
-
-      // Update localStorage immediately so mutes apply on refresh
-      setCachedMuteItems(config.appId, user.pubkey, newItems);
-
-      await updateMuteList(newItems, prev);
-
-      return toAdd.length;
+      return result.added;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['muteList', user?.pubkey] });
@@ -344,11 +369,10 @@ export function useMuteList() {
   const updateMuteList = async (items: MuteListItem[], prev: NostrEvent | null) => {
     if (!user) throw new Error('User not logged in');
     if (!mutesEnabled) {
-      toast({
-        title: 'Mute list publishing disabled',
-        description: 'Turn on “Mute list” in Settings → Privacy & Publishing to sync mutes.',
-      });
-      return;
+      // Throwing (rather than toasting and returning) keeps callers from
+      // reporting success and writing an optimistic cache for a publish that
+      // never happened.
+      throw new Error('Mute list publishing is off. Turn on “Mute list” in Settings → Privacy & Publishing.');
     }
 
     const tags: string[][] = [];
@@ -368,7 +392,7 @@ export function useMuteList() {
     // NIP-04 for encryption: NIP-04 is weak and we require a modern signer.
     // The decrypt path still supports NIP-04 so legacy lists can be read.
     if (!user.signer.nip44) {
-      throw new Error('NIP-44 encryption not supported by signer');
+      throw new Error('Your signer does not support NIP-44 encryption, which mute lists require.');
     }
     const plaintext = JSON.stringify(tags);
     const content = await user.signer.nip44.encrypt(user.pubkey, plaintext);
@@ -378,6 +402,9 @@ export function useMuteList() {
       content,
       tags: [],
       prev: prev ?? undefined,
+      // Kind 10000 is replaceable. A publish in the same second as `prev` can
+      // tie and relays keep the lower id, silently discarding this update.
+      created_at: Math.max(Math.floor(Date.now() / 1000), (prev?.created_at ?? 0) + 1),
     });
   };
 
@@ -420,6 +447,8 @@ export function useMuteList() {
     addMute,
     removeMute,
     muteManyPubkeys,
+    addMutes,
+    removeMutes,
     isMuted,
     mutedPubkeys,
     mutedHashtags,
@@ -487,4 +516,45 @@ function normalizeEventId(value: string): string | undefined {
   }
 
   return undefined;
+}
+
+/** Stable identity for a mute entry, used for dedup and diffing. */
+function muteItemKey(item: MuteListItem): string {
+  return `${item.type}:${item.value}`;
+}
+
+/**
+ * Normalize a mute entry to the form stored on relays. Returns `undefined` for
+ * values that cannot be represented (invalid pubkey or event id), so callers
+ * can drop them rather than poisoning the list with unrenderable entries.
+ */
+function normalizeMuteItem(item: MuteListItem): MuteListItem | undefined {
+  if (item.type === 'pubkey') {
+    const value = normalizePubkey(item.value);
+    return value ? { type: 'pubkey', value } : undefined;
+  }
+  if (item.type === 'thread') {
+    const value = normalizeEventId(item.value);
+    return value ? { type: 'thread', value } : undefined;
+  }
+  return item.value ? item : undefined;
+}
+
+/**
+ * Serialize mute-list writes per user.
+ *
+ * Every write is a full read-modify-write of a replaceable event. TanStack
+ * Query does not queue mutations, so two quick blocks (or a block plus a
+ * "mute conversation") would both read the same snapshot and the later publish
+ * would silently drop the earlier entry. The chain makes the read+write atomic
+ * across every component that uses this hook.
+ */
+const muteWriteChains = new Map<string, Promise<unknown>>();
+
+function serializeMuteWrite<T>(pubkey: string, fn: () => Promise<T>): Promise<T> {
+  const previous = muteWriteChains.get(pubkey) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(fn);
+  // Keep the chain alive regardless of this write's outcome.
+  muteWriteChains.set(pubkey, next.catch(() => undefined));
+  return next;
 }

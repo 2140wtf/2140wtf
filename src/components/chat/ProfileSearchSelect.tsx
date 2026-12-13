@@ -11,6 +11,7 @@ import { useAuthor } from "@/hooks/useAuthor";
 import { useSearchProfiles, type SearchProfile } from "@/hooks/useSearchProfiles";
 import { getAvatarShape } from "@/lib/avatarShape";
 import { cn } from "@/lib/utils";
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /** Resolve a typed npub/nprofile/hex string to a hex pubkey, or undefined. */
 function resolvePubkey(input: string): string | undefined {
@@ -163,7 +164,7 @@ function ProfileRow({
   onClick: () => void;
 }) {
   const { metadata, pubkey } = profile;
-  const displayName = metadata.name || metadata.display_name || "Anonymous";
+  const displayName = getDisplayName(metadata, pubkey);
   const identifier = metadata.nip05 || nip19.npubEncode(pubkey);
 
   return (

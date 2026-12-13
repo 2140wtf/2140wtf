@@ -13,6 +13,7 @@ import { useAuthors } from '@/hooks/useAuthors';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { FollowAllSplitButton } from '@/components/FollowAllSplitButton';
 import { TEAM_SOAPBOX_PACK } from '@/lib/helpContent';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /**
  * A card that displays the "Team Soapbox" follow pack with a help-oriented CTA.
@@ -100,7 +101,7 @@ export function TeamSoapboxCard({ className }: { className?: string }) {
               <div className="flex -space-x-2">
                 {previewPubkeys.map((pk) => {
                   const member = membersMap?.get(pk);
-                  const name = member?.metadata?.name || member?.metadata?.display_name || 'Anonymous';
+                  const name = getDisplayName(member?.metadata, pk);
                   const shape = getAvatarShape(member?.metadata);
                   return (
                     <Avatar key={pk} shape={shape} className="size-8 ring-2 ring-background">

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getParentEventId } from '@/lib/nostrEvents';
 import { queryWithReachability } from '@/lib/relayQuery';
+import { filterCommentSpamEvents } from '@/lib/feedUtils';
 
 /** Max rounds of recursive fetching to avoid runaway loops. */
 const MAX_FETCH_DEPTH = 5;
@@ -11,11 +12,17 @@ const MAX_FETCH_DEPTH = 5;
 /** Deadline per comment read; the pool resolves partial/empty on timeout. */
 const COMMENTS_TIMEOUT_MS = 5_000;
 
-export function useComments(root: NostrEvent | URL | `#${string}` | undefined, limit?: number) {
+export function useComments(
+  root: NostrEvent | URL | `#${string}` | undefined,
+  limit?: number,
+  options: { protectedPubkeys?: ReadonlySet<string> } = {},
+) {
   const { nostr } = useNostr();
+  const protectedPubkeys = options.protectedPubkeys;
+  const protectedCount = protectedPubkeys?.size ?? 0;
 
   const query = useQuery({
-    queryKey: ['nostr', 'comments', root instanceof URL ? root.toString() : typeof root === 'string' ? root : root?.id, limit],
+    queryKey: ['nostr', 'comments', root instanceof URL ? root.toString() : typeof root === 'string' ? root : root?.id, limit, protectedCount],
     queryFn: async ({ signal }) => {
       if (!root) throw new Error('root is required');
       const limitFilter: Pick<NostrFilter, 'limit'> = {};
@@ -104,8 +111,15 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
         return tag?.[1];
       };
 
+      // Phishing replies and coordinated campaigns must not render just
+      // because a thread queried them directly (feeds pre-filter, replies
+      // don't). Apply the shared spam checks once, before building the tree.
+      const visibleEvents = filterCommentSpamEvents(allEvents, undefined, {
+        protectedPubkeys,
+      });
+
       // Filter top-level comments (those with lowercase tag matching the root)
-      const topLevelComments = allEvents.filter(comment => {
+      const topLevelComments = visibleEvents.filter(comment => {
         if (typeof root === 'string') {
           return getTagValue(comment, 'i') === root;
         } else if (root instanceof URL) {
@@ -128,7 +142,7 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
       // whose `e` tags form a cycle. The old recursive walk had no visited set,
       // so a self-referencing reply hung the tab.
       const childrenByParent = new Map<string, NostrEvent[]>();
-      for (const comment of allEvents) {
+      for (const comment of visibleEvents) {
         const parentId = getParentEventId(comment);
         if (!parentId || parentId === comment.id) continue; // self-reply: drop the edge
         const children = childrenByParent.get(parentId);
@@ -167,7 +181,7 @@ export function useComments(root: NostrEvent | URL | `#${string}` | undefined, l
 
       return {
         result: {
-          allComments: allEvents,
+          allComments: visibleEvents,
           topLevelComments: sortedTopLevel,
           getDescendants: collectDescendants,
           getDirectReplies: (commentId: string) => [

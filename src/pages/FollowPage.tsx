@@ -38,6 +38,7 @@ import LoginDialog from '@/components/auth/LoginDialog';
 import { feedItemKey, type FeedItem } from '@/lib/feedUtils';
 import type { AddressPointer } from 'nostr-tools/nip19';
 import NotFound from './NotFound';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 // ---------------------------------------------------------------------------
 // Theme application
@@ -186,7 +187,7 @@ function FollowView({ pubkey }: { pubkey: string }) {
   const { toast } = useToast();
   const navigate = useNavigate();
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const profileUrl = useProfileUrl(pubkey, metadata);
   const bannerUrl = sanitizeUrl(metadata?.banner);
   const { startSignup } = useOnboarding();
@@ -404,7 +405,7 @@ function FollowPackView({ addr, relays }: { addr: AddrCoords; relays?: string[] 
 
   const author = useAuthor(addr.pubkey);
   const authorMeta = author.data?.metadata;
-  const authorName = authorMeta?.name || authorMeta?.display_name || 'Anonymous';
+  const authorName = getDisplayName(authorMeta, addr.pubkey);
 
   const { title, description, image, pubkeys } = useMemo(
     () => (event ? parsePackEvent(event) : { title: 'Loading...', description: '', image: undefined, pubkeys: [] }),
@@ -498,7 +499,7 @@ function FollowPackView({ addr, relays }: { addr: AddrCoords; relays?: string[] 
             <div className="flex -space-x-3 mb-3">
               {pubkeys.slice(0, 5).map((pk) => {
                 const member = membersMap?.get(pk);
-                const name = member?.metadata?.name || member?.metadata?.display_name || 'Anonymous';
+                const name = getDisplayName(member?.metadata, pk);
                 const shape = getAvatarShape(member?.metadata);
                 return (
                   <Avatar key={pk} shape={shape} className="size-12 border-2 border-background shadow-md">

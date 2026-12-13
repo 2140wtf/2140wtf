@@ -12,7 +12,7 @@ import { useFeedSettings } from '@/hooks/useFeedSettings';
 import { useMuteList } from '@/hooks/useMuteList';
 import { usePageRefresh } from '@/hooks/usePageRefresh';
 import { getEnabledFeedKinds } from '@/lib/extraKinds';
-import { isRepostKind } from '@/lib/feedUtils';
+import { isRepostKind, shouldHideFeedEvent } from '@/lib/feedUtils';
 import { isEventMuted } from '@/lib/muteHelpers';
 import { PageHeader } from '@/components/PageHeader';
 import type { NostrEvent } from '@nostrify/nostrify';
@@ -92,8 +92,10 @@ export function DomainFeedPage() {
   });
 
   const filteredEvents = useMemo(() => {
-    if (!events || muteItems.length === 0) return events;
-    return events.filter((e) => !isEventMuted(e, muteItems));
+    if (!events) return events;
+    const visible = events.filter((e) => !shouldHideFeedEvent(e));
+    if (muteItems.length === 0) return visible;
+    return visible.filter((e) => !isEventMuted(e, muteItems));
   }, [events, muteItems]);
 
   const isLoading = pubkeysLoading || eventsLoading;

@@ -21,9 +21,9 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { useEventStats } from '@/hooks/useTrending';
-import { getDisplayName } from '@/lib/getDisplayName';
 import { formatNumber } from '@/lib/formatNumber';
 import { useFormatMoney } from '@/hooks/useFormatMoney';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 interface PhotoBottomBarProps {
   event: NostrEvent;
@@ -34,7 +34,7 @@ export function PhotoBottomBar({ event }: PhotoBottomBarProps) {
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = getDisplayName(metadata, event.pubkey) ?? 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const profileUrl = useProfileUrl(event.pubkey, metadata);
   const { data: stats } = useEventStats(event.id, event);
   const { format: formatMoney } = useFormatMoney();

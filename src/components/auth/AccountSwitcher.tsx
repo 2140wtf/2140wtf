@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, LogOut, UserIcon, UserPlus } from 'lucide-react';
+import { getDisplayName as sharedDisplayName } from '@/lib/getDisplayName';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,7 +56,7 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
   };
 
   const getDisplayName = (account: Account): string => {
-    return account.metadata.name || account.metadata.display_name || 'Anonymous';
+    return sharedDisplayName(account.metadata, account.pubkey);
   }
 
   return (

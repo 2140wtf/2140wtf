@@ -17,7 +17,7 @@ import { useEventStats } from '@/hooks/useTrending';
 import { useComments } from '@/hooks/useComments';
 import { CommentsReadError } from '@/components/CommentsReadError';
 import { useMuteList } from '@/hooks/useMuteList';
-import { isEventMuted } from '@/lib/muteHelpers';
+import { filterCommentTreeByMute, isEventMuted } from '@/lib/muteHelpers';
 import { getDisplayName } from '@/lib/getDisplayName';
 import { formatTime } from '@/lib/formatTime';
 import { formatNumber } from '@/lib/formatNumber';
@@ -79,7 +79,13 @@ function TrackDetail({ event }: { event: NostrEvent }) {
   const [imgError, setImgError] = useState(false);
 
   // Comments (NIP-22)
-  const { data: commentsData, isLoading: commentsLoading, isError: commentsError, relayReachable: commentsRelayReachable, refetch: refetchComments } = useComments(event, 500);
+  const { data: rawCommentsData, isLoading: commentsLoading, isError: commentsError, relayReachable: commentsRelayReachable, refetch: refetchComments } = useComments(event, 500);
+
+  // Mute filtering covers nested replies too, not just the top level.
+  const commentsData = useMemo(
+    () => filterCommentTreeByMute(rawCommentsData, muteItems),
+    [rawCommentsData, muteItems],
+  );
   const comments = useMemo(() => {
     const top = commentsData?.topLevelComments ?? [];
     if (muteItems.length === 0) return top;

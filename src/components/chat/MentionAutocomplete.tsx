@@ -9,6 +9,7 @@ import { useSearchProfiles, useMemberProfiles, type SearchProfile } from "@/hook
 import { getAvatarShape } from "@/lib/avatarShape";
 import { getCaretCoordinates } from "@/lib/caretCoordinates";
 import { cn } from "@/lib/utils";
+import { getDisplayName } from '@/lib/getDisplayName';
 
 interface MentionAutocompleteProps {
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -236,7 +237,7 @@ function MentionItem({
   onSelect: () => void;
 }) {
   const { metadata, pubkey } = profile;
-  const displayName = metadata.name || metadata.display_name || "Anonymous";
+  const displayName = getDisplayName(metadata, pubkey);
   const identifier = metadata.nip05 || nip19.npubEncode(pubkey);
 
   return (

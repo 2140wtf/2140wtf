@@ -13,6 +13,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBadgeDefinitions } from '@/hooks/useBadgeDefinitions';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
+import { getDisplayName } from '@/lib/getDisplayName';
 import {
   BADGE_DEFINITION_KIND,
   getBadgeRecipients,
@@ -116,7 +117,7 @@ export function BadgeAwardCard({ event }: BadgeAwardCardProps) {
 function RecipientName({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name ?? metadata?.display_name ?? 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const url = useProfileUrl(pubkey, metadata);
 
   if (author.isLoading) {
