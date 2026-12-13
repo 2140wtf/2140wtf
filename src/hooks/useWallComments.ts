@@ -3,6 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 
 import { useMutedAuthorFilter } from './useMutedAuthorFilter';
+import { filterCommentSpamEvents } from '@/lib/feedUtils';
 
 const PAGE_SIZE = 20;
 
@@ -58,11 +59,17 @@ export function useWallComments(pubkey: string | undefined, followList: string[]
 
       const events = await nostr.query([filter], { signal: querySignal });
 
-      // Sort newest-first
-      const sorted = [...events].sort((a, b) => b.created_at - a.created_at);
+      // Wall replies bypass every feed query, so phishing links and
+      // coordinated campaigns must be dropped here.
+      const visible = filterCommentSpamEvents(events);
 
-      const oldestTimestamp = sorted.length > 0
-        ? sorted[sorted.length - 1].created_at
+      // Sort newest-first
+      const sorted = [...visible].sort((a, b) => b.created_at - a.created_at);
+
+      // Pagination uses the raw page: an all-spam page must still move the
+      // cursor back, otherwise it is re-fetched forever.
+      const oldestTimestamp = events.length > 0
+        ? Math.min(...events.map((e) => e.created_at))
         : undefined;
 
       return { comments: sorted, oldestTimestamp };

@@ -1,6 +1,7 @@
 import type { NostrEvent, NostrMetadata } from "@nostrify/nostrify";
 import { useNostr } from "@nostrify/react";
 import { useQueryClient } from "@tanstack/react-query";
+import { getDisplayName } from '@/lib/getDisplayName';
 import {
   Check,
   ChevronRight,
@@ -1399,7 +1400,7 @@ function PackCard({
           <div className="flex gap-1">
             {previewPubkeys.map((pk) => {
               const member = membersMap?.get(pk);
-              const name = member?.metadata?.name || member?.metadata?.display_name || 'Anonymous';
+              const name = getDisplayName(member?.metadata, pk);
               return (
                 <MiniAvatar
                   key={pk}

@@ -6,6 +6,7 @@ import { AudioVisualizer } from '@/components/AudioVisualizer';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useAuthor } from '@/hooks/useAuthor';
 import { getAvatarShape } from '@/lib/avatarShape';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /** Parse NIP-A0 imeta fields from an event's tags. */
 function parseVoiceImeta(tags: string[][]): { waveform?: number[]; duration?: number } {
@@ -50,7 +51,7 @@ export function VoiceMessagePlayer({ event, className }: VoiceMessagePlayerProps
   // Author data only needed for the AudioVisualizer fallback
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name ?? metadata?.display_name ?? 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const avatarUrl = metadata?.picture;
 
   // If no waveform data, fall back to the existing AudioVisualizer

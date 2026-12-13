@@ -29,6 +29,7 @@ import { getKindLabel } from '@/lib/kindLabels';
 import { CONTENT_KIND_ICONS } from '@/lib/sidebarItems';
 import { SafeImage } from '@/components/SafeImage';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 // ---------------------------------------------------------------------------
 // Full-size content headers (used on /i/ page)
@@ -878,7 +879,7 @@ export function ProfilePreview({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name ?? metadata?.display_name ?? 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const profileUrl = useProfileUrl(pubkey, metadata);
 
   if (author.isLoading) {
@@ -968,7 +969,7 @@ export function AddressableEventPreview({ addr }: { addr: { kind: number; pubkey
   const { data: event, isLoading } = useAddrEvent(addr);
   const author = useAuthor(addr.pubkey);
   const authorMeta = author.data?.metadata;
-  const authorName = authorMeta?.name ?? authorMeta?.display_name ?? 'Anonymous';
+  const authorName = getDisplayName(authorMeta, addr.pubkey);
 
   const kindDef = useMemo(
     () => EXTRA_KINDS.find((d) => d.kind === addr.kind || d.subKinds?.some((s) => s.kind === addr.kind)),

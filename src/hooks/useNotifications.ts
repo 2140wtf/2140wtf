@@ -11,6 +11,7 @@ import { useReadNotificationIds, getLocalNotificationsCursor, setLocalNotificati
 import { ALL_NOTIFICATION_KINDS, getEnabledNotificationKinds } from '@/lib/notificationKinds';
 import { queryWithReachability } from '@/lib/relayQuery';
 import { toast } from '@/hooks/useToast';
+import { filterCommentSpamEvents } from '@/lib/feedUtils';
 
 const PAGE_SIZE = 20;
 
@@ -266,14 +267,21 @@ export function useNotifications(): NotificationData {
 
       const rawEvents = Array.isArray(events) ? events : [];
 
-      // Filter out own events and sort
-      const filtered = rawEvents
-        .filter((e) => e.pubkey !== user.pubkey)
-        .sort((a, b) => b.created_at - a.created_at);
+      // Filter out own events, then drop phishing replies and coordinated
+      // campaigns before anything reaches the notification list. This query
+      // asks relays for `#p` mentions directly, so it never passes through a
+      // feed-level filter.
+      const filtered = filterCommentSpamEvents(
+        rawEvents.filter((e) => e.pubkey !== user.pubkey),
+        undefined,
+        { protectedPubkeys: new Set(followedPubkeys) },
+      ).sort((a, b) => b.created_at - a.created_at);
 
-      // Track oldest timestamp from the raw query for pagination
-      const oldestTimestamp = filtered.length > 0
-        ? Math.min(...filtered.map((e) => e.created_at))
+      // Track oldest timestamp from the raw query for pagination. Using the
+      // post-filter page would let an all-spam page report "now" and re-fetch
+      // the same events forever.
+      const oldestTimestamp = rawEvents.length > 0
+        ? Math.min(...rawEvents.map((e) => e.created_at))
         : Math.floor(Date.now() / 1000);
 
       // Collect referenced event IDs for batch fetching

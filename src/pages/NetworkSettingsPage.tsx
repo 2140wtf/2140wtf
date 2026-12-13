@@ -1,5 +1,4 @@
 import { useSeoMeta } from '@unhead/react';
-import { Navigate } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
 import { RelayListManager } from '@/components/RelayListManager';
 import { BlossomSettings } from '@/components/BlossomSettings';
@@ -7,22 +6,16 @@ import { GroupChatRelaySettings } from '@/components/group-chat/GroupChatRelaySe
 import { IntroImage } from '@/components/IntroImage';
 import { HelpTip } from '@/components/HelpTip';
 import { Label } from '@/components/ui/label';
-import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useAppContext } from '@/hooks/useAppContext';
 import { cn } from '@/lib/utils';
 
 export function NetworkSettingsPage() {
-  const { user } = useCurrentUser();
   const { config, updateConfig } = useAppContext();
 
   useSeoMeta({
     title: `Network | Settings | ${config.appName}`,
     description: 'Manage relays and file upload servers',
   });
-
-  if (!user) {
-    return <Navigate to="/settings" replace />;
-  }
 
   return (
     <main className="">

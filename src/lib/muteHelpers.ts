@@ -67,6 +67,41 @@ export function filterMutedEvents(events: NostrEvent[], muteItems: MuteListItem[
   return events.filter((event) => !isEventMuted(event, muteItems));
 }
 
+/** Shape returned by `useComments`; kept structural so callers stay decoupled. */
+export interface CommentTree {
+  allComments: NostrEvent[];
+  topLevelComments: NostrEvent[];
+  getDescendants: (commentId: string) => NostrEvent[];
+  getDirectReplies: (commentId: string) => NostrEvent[];
+}
+
+/**
+ * Apply the mute list to a whole comment tree.
+ *
+ * Detail pages used to filter only `topLevelComments`, so a muted author's
+ * nested sub-replies still rendered. Filtering all four members keeps the tree
+ * consistent: hidden nodes simply drop out of every accessor.
+ */
+export function filterCommentTreeByMute<T extends CommentTree>(
+  tree: T | undefined,
+  muteItems: MuteListItem[],
+): T | undefined {
+  if (!tree || muteItems.length === 0) return tree;
+
+  const visible = new Set(
+    tree.allComments.filter((event) => !isEventMuted(event, muteItems)).map((event) => event.id),
+  );
+  const keep = (event: NostrEvent) => visible.has(event.id);
+
+  return {
+    ...tree,
+    allComments: tree.allComments.filter(keep),
+    topLevelComments: tree.topLevelComments.filter(keep),
+    getDescendants: (commentId: string) => tree.getDescendants(commentId).filter(keep),
+    getDirectReplies: (commentId: string) => tree.getDirectReplies(commentId).filter(keep),
+  };
+}
+
 /**
  * Get a summary of what's being muted
  */

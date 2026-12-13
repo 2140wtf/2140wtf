@@ -1,4 +1,5 @@
 import type { NostrEvent } from "@nostrify/nostrify";
+import { getDisplayName } from '@/lib/getDisplayName';
 import {
   Award,
   Bird,
@@ -122,7 +123,6 @@ import { extractZapMessage } from "@/hooks/useEventInteractions";
 import { getZapAmountSats, getZapSenderPubkey } from "@/lib/zapHelpers";
 import { extractOnchainZapRecipients } from "@/hooks/useOnchainZaps";
 import { getContentWarning } from "@/lib/contentWarning";
-import { getDisplayName } from "@/lib/getDisplayName";
 import { usePollVoteLabel } from "@/hooks/usePollVoteLabel";
 import { getParentEventHints, isReplyEvent } from "@/lib/nostrEvents";
 import { isMediaDominantPost } from "@/lib/noteContent";
@@ -2373,7 +2373,7 @@ export function EventActionHeader({
   extra,
 }: EventActionHeaderProps) {
   const author = useAuthor(pubkey);
-  const name = author.data?.metadata?.name || author.data?.metadata?.display_name || 'Anonymous';
+  const name = getDisplayName(author.data?.metadata, pubkey);
   const url = useProfileUrl(pubkey, author.data?.metadata);
   const actionHref = useMemo(
     () => (actionEvent ? `/${encodeEventAddress(actionEvent)}` : undefined),

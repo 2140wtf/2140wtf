@@ -228,8 +228,12 @@ export function YouTubeEmbed({ videoId, className }: { videoId: string; classNam
       <div className="relative w-full" style={{ paddingBottom: "56.25%" }}>
         {activated ? (
           <iframe
-            src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1`}
+            // Error 153 is YouTube's "invalid player configuration" caused by
+            // a missing referrer/origin. Keep this in step with
+            // components/YouTubeEmbed.tsx.
+            src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&origin=${encodeURIComponent(window.location.origin)}`}
             title="YouTube video"
+            referrerPolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             // Same sandbox as components/YouTubeEmbed.tsx — this inline variant
             // previously shipped without one, so untrusted video URLs got a

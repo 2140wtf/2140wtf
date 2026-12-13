@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import { nip19 } from 'nostr-tools';
 import { Hash, ImageOff } from 'lucide-react';
 import { useAuthor } from '@/hooks/useAuthor';
-import { getDisplayName } from '@/lib/getDisplayName';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { LinkEmbed } from '@/components/LinkEmbed';
@@ -29,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { parseJoinLink } from '@/baofund/community/client.js';
 import { openUrl } from '@/lib/downloadFile';
 import type { AddrCoords } from '@/hooks/useEvent';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 interface NoteContentProps {
   event: NostrEvent;
@@ -641,7 +641,7 @@ export function NoteContent({
   const author = useAuthor(hasMedia ? event.pubkey : undefined);
   const authorMetadata = author.data?.metadata;
   const authorDisplayName = useMemo(
-    () => getDisplayName(authorMetadata, event.pubkey) ?? 'Anonymous',
+    () => getDisplayName(authorMetadata, event.pubkey),
     [authorMetadata, event.pubkey],
   );
 
@@ -1024,7 +1024,7 @@ function InlineImage({ url, onClick }: { url: string; onClick: (e: React.MouseEv
 function NostrMention({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
   const hasRealName = !!(author.data?.metadata?.name || author.data?.metadata?.display_name);
-  const displayName = author.data?.metadata?.name ?? author.data?.metadata?.display_name ?? 'Anonymous';
+  const displayName = getDisplayName(author.data?.metadata, pubkey);
   const profileUrl = useProfileUrl(pubkey, author.data?.metadata);
 
   return (

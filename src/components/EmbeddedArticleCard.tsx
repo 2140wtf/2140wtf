@@ -13,6 +13,7 @@ import { formatReadingTime } from '@/lib/articleHelpers';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
 import { cn } from '@/lib/utils';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /** Extract title / summary / cover image from a long-form article event. */
 function extractArticleMeta(event: NostrEvent): {
@@ -51,7 +52,7 @@ export function EmbeddedArticleCard({ event, className, disableHoverCards, hideA
   const navigate = useNavigate();
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const profileUrl = useProfileUrl(event.pubkey, metadata);
   const avatarShape = getAvatarShape(metadata);
 

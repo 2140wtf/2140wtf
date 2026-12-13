@@ -51,6 +51,7 @@ import { getAvatarShape } from "@/lib/avatarShape";
 import { getContentWarning } from "@/lib/contentWarning";
 import { getExtraKindDef } from "@/lib/extraKinds";
 import type { FeedItem } from "@/lib/feedUtils";
+import { shouldHideFeedEvent } from "@/lib/feedUtils";
 import { getDisplayName } from "@/lib/getDisplayName";
 import { isEventMuted } from "@/lib/muteHelpers";
 import { sidebarItemIcon } from "@/lib/sidebarItems";
@@ -269,9 +270,9 @@ function useAllStreams(): { data: NostrEvent[]; isLoading: boolean } {
   const query = useQuery<NostrEvent[]>({
     queryKey: ["all-streams"],
     queryFn: async ({ signal }) => {
-      const events = await nostr.query([{ kinds: [30311], limit: 200 }], {
+      const events = (await nostr.query([{ kinds: [30311], limit: 200 }], {
         signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-      });
+      })).filter((event) => !shouldHideFeedEvent(event));
 
       // Deduplicate addressable events: keep the newest per pubkey+d-tag.
       const best = new Map<string, NostrEvent>();

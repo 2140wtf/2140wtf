@@ -38,7 +38,7 @@ import { useBookReviews } from '@/hooks/useBookReviews';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { useMuteList } from '@/hooks/useMuteList';
-import { isEventMuted } from '@/lib/muteHelpers';
+import { filterCommentTreeByMute, isEventMuted } from '@/lib/muteHelpers';
 import { useLinkPreview } from '@/hooks/useLinkPreview';
 import { useLayoutOptions } from '@/contexts/LayoutContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -252,7 +252,13 @@ export function ExternalContentView({ uri, focusedEventId }: ExternalContentView
   const commentRoot: URL | `#${string}` | undefined = commentRootUrl ?? commentRootId;
 
   const { muteItems } = useMuteList();
-  const { data: commentsData, isLoading: commentsLoading, isError: commentsError, relayReachable: commentsRelayReachable, refetch: refetchComments } = useComments(commentRoot, 500);
+  const { data: rawCommentsData, isLoading: commentsLoading, isError: commentsError, relayReachable: commentsRelayReachable, refetch: refetchComments } = useComments(commentRoot, 500);
+
+  // Mute filtering covers nested replies too, not just the top level.
+  const commentsData = useMemo(
+    () => filterCommentTreeByMute(rawCommentsData, muteItems),
+    [rawCommentsData, muteItems],
+  );
 
   // Build a reply tree: direct replies each paired with their first sub-reply.
   const orderedReplies = useMemo(() => {

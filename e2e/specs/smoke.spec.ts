@@ -91,9 +91,11 @@ test.describe('smoke', () => {
     // Only assert the chart when a market exists; always require the page to
     // render a graceful state (market cards or the empty state).
     // Outcome labels come from live market data and their casing varies
-    // between catalogs (Yes/YES/...), so match the buy button loosely.
+    // between catalogs (Yes/YES/...); some catalogs also suffix the label with
+    // the outcome description ("Yes - a PQSB-anchored Lightning channel…"),
+    // so match the leading word rather than the whole accessible name.
     const marketCard = page.locator('[data-market-id]').filter({
-      has: page.getByRole('button', { name: /^buy yes$/i }),
+      has: page.getByRole('button', { name: /^buy yes\b/i }),
     }).first();
     const emptyState = page.getByText(/No markets found|markets API is unreachable/);
     await expect(marketCard.or(emptyState).first()).toBeVisible({ timeout: DEFAULT_TIMEOUT });
@@ -109,9 +111,10 @@ test.describe('smoke', () => {
     await expect(dialog).toBeVisible({ timeout: DEFAULT_TIMEOUT });
 
     // The outcome pills render in the dialog's trade module; labels come from
-    // live market data and their casing varies (Yes/YES/...), so match loosely.
-    await expect(dialog.getByRole('button', { name: /^yes$/i })).toBeVisible({ timeout: DEFAULT_TIMEOUT });
-    await expect(dialog.getByRole('button', { name: /^no$/i })).toBeVisible({ timeout: DEFAULT_TIMEOUT });
+    // live market data and may carry a description suffix after the outcome
+    // word ("Yes - …"), so match the leading word.
+    await expect(dialog.getByRole('button', { name: /^yes\b/i })).toBeVisible({ timeout: DEFAULT_TIMEOUT });
+    await expect(dialog.getByRole('button', { name: /^no\b/i })).toBeVisible({ timeout: DEFAULT_TIMEOUT });
 
     monitor.assertNoFailures();
   });

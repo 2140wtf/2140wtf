@@ -1,3 +1,5 @@
+import { isFipsHost } from './meshAddress';
+
 /**
  * Validate that a string is a well-formed HTTPS URL.
  *
@@ -104,8 +106,12 @@ function isLocalhost(hostname: string): boolean {
 /**
  * Validate that a relay URL uses a safe WebSocket scheme.
  *
- * Allows `wss://` everywhere and `ws://` only for localhost/loopback so dev
- * relays still work. Rejects `javascript:`, `data:`, and other non-relay URLs.
+ * Allows `wss://` everywhere and `ws://` only for loopback (dev relays) or a
+ * FIPS mesh address (`*.fips`, `fd00::/8`). A mesh relay has no TLS because
+ * FIPS encrypts and authenticates the link itself, and `.fips` cannot resolve
+ * outside a FIPS node — so this does not open a cleartext path to the public
+ * Internet. Rejects `javascript:`, `data:`, credentials, and other non-relay
+ * URLs.
  */
 export function isAllowedRelayUrl(url: string | undefined | null): boolean {
   if (!url) return false;
@@ -113,7 +119,9 @@ export function isAllowedRelayUrl(url: string | undefined | null): boolean {
     const parsed = new URL(url);
     if (parsed.username || parsed.password) return false;
     if (parsed.protocol === 'wss:') return true;
-    if (parsed.protocol === 'ws:' && isLocalhost(parsed.hostname)) return true;
+    if (parsed.protocol === 'ws:' && (isLocalhost(parsed.hostname) || isFipsHost(parsed.hostname))) {
+      return true;
+    }
     return false;
   } catch {
     return false;

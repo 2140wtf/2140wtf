@@ -47,6 +47,7 @@ import { BadgeContent } from '@/components/BadgeContent';
 import type { BadgeData } from '@/lib/parseBadgeDefinition';
 import { useLayoutOptions } from '@/contexts/LayoutContext';
 import { ARC_OVERHANG_PX } from '@/components/ArcBackground';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 type NotificationTab = 'all' | 'mentions';
 
@@ -703,7 +704,7 @@ function ActorAvatars({ actors }: { actors: NotificationItem[] }) {
 function ActorAvatar({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
   const metadata = author.data?.metadata;
-  const name = metadata?.name ?? metadata?.display_name ?? 'Anonymous';
+  const name = getDisplayName(metadata, pubkey);
   const profileUrl = useProfileUrl(pubkey, metadata);
   const shape = getAvatarShape(metadata);
   const isEmojiShape = !!shape;
@@ -782,7 +783,7 @@ function GroupHeader({
 /** Helper hook to get a display name for a pubkey. */
 function useActorName(pubkey: string): string {
   const author = useAuthor(pubkey || 'dummy');
-  return author.data?.metadata?.name ?? author.data?.metadata?.display_name ?? 'Anonymous';
+  return getDisplayName(author.data?.metadata, pubkey);
 }
 
 function ActorLink({ pubkey, name }: { pubkey: string; name: string }) {
@@ -925,9 +926,7 @@ function ZapRecipientCard({
   const recipient = useAuthor(recipientPubkey);
   const recipientMeta = recipient.data?.metadata;
   const recipientShape = getAvatarShape(recipientMeta);
-  const recipientName = recipientMeta?.name
-    ?? recipientMeta?.display_name
-    ?? 'Anonymous';
+  const recipientName = getDisplayName(recipientMeta, recipientPubkey);
   const recipientUrl = useProfileUrl(recipientPubkey, recipientMeta);
   const recipientNip05 = recipientMeta?.nip05;
   const { data: recipientNip05Verified, isPending: recipientNip05Pending } = useNip05Verify(
@@ -1328,7 +1327,7 @@ function NotificationHeader({
 }) {
   const author = useAuthor(actorPubkey);
   const metadata = author.data?.metadata;
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, actorPubkey);
   const profileUrl = useProfileUrl(actorPubkey, metadata);
 
   if (author.isLoading) {

@@ -20,6 +20,8 @@ import { useCuratorFollowList } from '@/hooks/useCuratorFollowList';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { queryWithReachability } from '@/lib/relayQuery';
 import { timeAgo, useNow } from '@/lib/timeAgo';
+import { getDisplayName } from '@/lib/getDisplayName';
+import { filterCommentSpamEvents } from '@/lib/feedUtils';
 
 /** Deadline for the widget's relay read; the pool resolves empty on timeout. */
 const WIDGET_READ_TIMEOUT_MS = 8_000;
@@ -76,7 +78,11 @@ export function FeedWidget({ kinds, feedPath, feedLabel, limit = 5, emptyMessage
   });
 
   const events = read?.events;
-  const filtered = useMemo(() => (events ?? []).slice(0, limit), [events, limit]);
+  // Widgets query relays directly, so phishing/coordinated spam is dropped here.
+  const filtered = useMemo(
+    () => filterCommentSpamEvents(events ?? []).slice(0, limit),
+    [events, limit],
+  );
 
   if (isLoading) {
     return (
@@ -128,7 +134,7 @@ function CompactEventCard({ event }: { event: NostrEvent }) {
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const encodedId = useMemo(() => nip19.neventEncode({ id: event.id, author: event.pubkey }), [event]);
 
   // Try to get a title from tags (articles, events, etc.)

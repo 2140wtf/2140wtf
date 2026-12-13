@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { IntroImage } from '@/components/IntroImage';
+import { getDisplayName } from '@/lib/getDisplayName';
 import {
   Users, Download, Loader2, X, Pencil, Home, Globe, MapPin,
   Palette, Trash2, Plus, UserX, Hash, MessageSquareOff, ExternalLink, ShieldAlert,
@@ -1184,7 +1185,7 @@ function MutedUserProfile({ pubkey }: { pubkey: string }) {
   const author = useAuthor(pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name ?? metadata?.display_name ?? 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
 
   if (author.isLoading) {
     return (

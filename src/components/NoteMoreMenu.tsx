@@ -2,6 +2,7 @@ import { writeClipboardText } from '@/lib/clipboard';
 import { useState } from 'react';
 import { nip19 } from 'nostr-tools';
 import { useNavigate } from 'react-router-dom';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 import {
   Bookmark,
@@ -20,6 +21,7 @@ import {
   Check,
   Radio,
   RotateCcw,
+  UserX,
 } from 'lucide-react';
 import {
   Dialog,
@@ -73,9 +75,11 @@ interface MenuItemProps {
   label: string;
   onClick: () => void;
   destructive?: boolean;
+  /** Optional second line, e.g. the truncated npub behind a nameless key. */
+  sublabel?: string;
 }
 
-function MenuItem({ icon, label, onClick, destructive }: MenuItemProps) {
+function MenuItem({ icon, label, onClick, destructive, sublabel }: MenuItemProps) {
   return (
     <button
       onClick={(e) => {
@@ -88,9 +92,29 @@ function MenuItem({ icon, label, onClick, destructive }: MenuItemProps) {
       )}
     >
       <span className="shrink-0">{icon}</span>
-      <span>{label}</span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate">{label}</span>
+        {sublabel && (
+          <span className="block truncate font-mono text-[11px] text-muted-foreground/70">
+            {sublabel}
+          </span>
+        )}
+      </span>
     </button>
   );
+}
+
+/**
+ * The root event id of the conversation a reply belongs to.
+ *
+ * NIP-10 marked threads carry `["e", id, relay, "root"]`; legacy positional
+ * threads (still emitted by older clients) have no marker and put the root
+ * first. Falling back to `event.id` would mute only the single reply.
+ */
+function getThreadRootId(event: NostrEvent): string {
+  const eTags = event.tags.filter(([name]) => name === 'e');
+  const markedRoot = eTags.find(([, , , marker]) => marker === 'root')?.[1];
+  return markedRoot ?? eTags[0]?.[1] ?? event.id;
 }
 
 /**
@@ -345,7 +369,12 @@ function NoteMoreMenuContent({ event, open, onOpenChange, onReport, onMention, o
   const isOwnPost = user?.pubkey === event.pubkey;
   const isRestorable = isOwnPost && isReplaceableLikeKind(event.kind);
   const author = useAuthor(event.pubkey);
-  const displayName = author.data?.metadata?.name || author.data?.metadata?.display_name || 'Anonymous';
+  // Use the shared fallback chain so a nameless key reads as "Anon-<npub tail>"
+  // instead of the generic "Anonymous" — these campaigns are exactly the
+  // nameless-key case, and a placeholder label makes them indistinguishable.
+  const displayName = getDisplayName(author.data?.metadata, event.pubkey);
+  const npub = nip19.npubEncode(event.pubkey);
+  const npubShort = `${npub.slice(0, 12)}…${npub.slice(-5)}`;
   const { addMute, removeMute, isMuted } = useMuteList();
   const userMuted = isMuted('pubkey', event.pubkey);
   const { addToSidebar, removeFromSidebar, orderedItems } = useFeedSettings();
@@ -414,16 +443,21 @@ function NoteMoreMenuContent({ event, open, onOpenChange, onReport, onMention, o
 
   const handleMuteConversation = () => {
     impactLight();
-    const rootTag = event.tags.find(([name, , , marker]) => name === 'e' && marker === 'root');
-    const threadId = rootTag?.[1] ?? event.id;
-    addMute.mutate(
+    const threadId = getThreadRootId(event);
+    const threadMuted = isMuted('thread', threadId);
+    const mutation = threadMuted ? removeMute : addMute;
+    mutation.mutate(
       { type: 'thread', value: threadId },
       {
         onSuccess: () => {
-          toast({ title: 'Conversation muted' });
+          toast({ title: threadMuted ? 'Conversation unmuted' : 'Conversation muted' });
         },
-        onError: () => {
-          toast({ title: 'Failed to mute conversation', variant: 'destructive' });
+        onError: (error) => {
+          toast({
+            title: 'Failed to update conversation mute',
+            description: error.message,
+            variant: 'destructive',
+          });
         },
       },
     );
@@ -441,6 +475,53 @@ function NoteMoreMenuContent({ event, open, onOpenChange, onReport, onMention, o
         toast({ title: userMuted ? 'Failed to unmute user' : 'Failed to mute user', variant: 'destructive' });
       },
     });
+    close();
+  };
+
+  /**
+   * Block hides the author everywhere: their replies are muted by pubkey, so
+   * the conversation's own mute is not needed (and would hide the user's own
+   * post, plus everyone else's replies, for that thread).
+   */
+  const handleBlockUser = () => {
+    impactLight();
+    addMute.mutate(
+      { type: 'pubkey', value: event.pubkey },
+      {
+        onSuccess: () => {
+          toast({
+            title: `Blocked @${displayName}`,
+            description: 'Their posts and replies are hidden from you.',
+          });
+        },
+        onError: (error) => {
+          toast({
+            title: 'Failed to block user',
+            description: error.message,
+            variant: 'destructive',
+          });
+        },
+      },
+    );
+    close();
+  };
+
+  const handleUnblockUser = () => {
+    removeMute.mutate(
+      { type: 'pubkey', value: event.pubkey },
+      {
+        onSuccess: () => {
+          toast({ title: `Unblocked @${displayName}` });
+        },
+        onError: (error) => {
+          toast({
+            title: 'Failed to unblock user',
+            description: error.message,
+            variant: 'destructive',
+          });
+        },
+      },
+    );
     close();
   };
 
@@ -543,6 +624,12 @@ function NoteMoreMenuContent({ event, open, onOpenChange, onReport, onMention, o
 
             <div className="py-1">
               <MenuItem
+                icon={<UserX className="size-5" />}
+                label={userMuted ? `Unblock @${displayName}` : `Block @${displayName}`}
+                onClick={userMuted ? handleUnblockUser : handleBlockUser}
+                sublabel={npubShort}
+              />
+              <MenuItem
                 icon={<VolumeX className="size-5" />}
                 label={userMuted ? `Unmute @${displayName}` : `Mute @${displayName}`}
                 onClick={handleMuteUser}
@@ -551,6 +638,7 @@ function NoteMoreMenuContent({ event, open, onOpenChange, onReport, onMention, o
                 icon={<Flag className="size-5" />}
                 label={`Report @${displayName}`}
                 onClick={onReport}
+                sublabel={npubShort}
                 destructive
               />
             </div>

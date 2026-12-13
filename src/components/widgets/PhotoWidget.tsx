@@ -17,6 +17,7 @@ import { getAvatarShape } from '@/lib/avatarShape';
 import { queryWithReachability } from '@/lib/relayQuery';
 import { timeAgo, useNow } from '@/lib/timeAgo';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
+import { getDisplayName } from '@/lib/getDisplayName';
 
 /** Deadline for the widget's relay read; the pool resolves empty on timeout. */
 const WIDGET_READ_TIMEOUT_MS = 8_000;
@@ -107,7 +108,7 @@ function PhotoCard({ event }: { event: NostrEvent }) {
   const author = useAuthor(event.pubkey);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, event.pubkey);
   const encodedId = useMemo(() => nip19.neventEncode({ id: event.id, author: event.pubkey }), [event]);
 
   const photo = useMemo(() => parseFirstPhoto(event.tags), [event.tags]);

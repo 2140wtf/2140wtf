@@ -1,4 +1,3 @@
-import data from "@emoji-mart/data";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CustomEmojiImg } from "@/components/chat/CustomEmoji";
@@ -12,6 +11,24 @@ interface EmojiData {
   name: string;
   keywords?: string[];
   skins: Array<{ native: string }>;
+}
+
+interface EmojiMartData {
+  emojis: Record<string, EmojiData>;
+  aliases: Record<string, string>;
+}
+
+/**
+ * The emoji set is ~420 KB of data and is only needed while the shortcode
+ * dropdown is open. Load it on demand instead of pulling it into the boot
+ * bundle through the chat composer.
+ */
+let emojiDataPromise: Promise<EmojiMartData> | null = null;
+function loadEmojiData(): Promise<EmojiMartData> {
+  emojiDataPromise ??= import("@emoji-mart/data").then(
+    (module) => module.default as EmojiMartData,
+  );
+  return emojiDataPromise;
 }
 
 interface EmojiShortcodeAutocompleteProps {
@@ -38,9 +55,9 @@ interface EmojiResult {
 }
 
 /** Build a flat searchable list of emojis from emoji-mart data. */
-function buildEmojiIndex(): Array<{ id: string; name: string; native: string; keywords: string[] }> {
-  const emojis = (data as { emojis: Record<string, EmojiData> }).emojis;
-  const aliases = (data as { aliases: Record<string, string> }).aliases;
+function buildEmojiIndex(data: EmojiMartData): Array<{ id: string; name: string; native: string; keywords: string[] }> {
+  const emojis = data.emojis;
+  const aliases = data.aliases;
 
   const results: Array<{ id: string; name: string; native: string; keywords: string[] }> = [];
 
@@ -66,12 +83,9 @@ function buildEmojiIndex(): Array<{ id: string; name: string; native: string; ke
   return results;
 }
 
-/** Lazily initialized emoji index. */
+/** Lazily initialized emoji index (null until the data module has loaded). */
 let emojiIndex: ReturnType<typeof buildEmojiIndex> | null = null;
 function getEmojiIndex() {
-  if (!emojiIndex) {
-    emojiIndex = buildEmojiIndex();
-  }
   return emojiIndex;
 }
 
@@ -93,20 +107,23 @@ function searchEmojis(query: string, customEmojis: CustomEmoji[]): EmojiResult[]
     }
   }
 
+  // Search native emojis (skipped until the data module finishes loading).
   const index = getEmojiIndex();
-  for (const emoji of index) {
-    if (emoji.id === q) {
-      results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 2 });
-    } else if (emoji.id.startsWith(q)) {
-      results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 3 });
-    } else if (emoji.id.includes(q)) {
-      results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 4 });
-    } else if (emoji.name.toLowerCase().startsWith(q)) {
-      results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 5 });
-    } else if (emoji.name.toLowerCase().includes(q)) {
-      results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 6 });
-    } else if (emoji.keywords?.some((kw: string) => kw.startsWith(q) || kw.includes(q))) {
-      results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 7 });
+  if (index) {
+    for (const emoji of index) {
+      if (emoji.id === q) {
+        results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 2 });
+      } else if (emoji.id.startsWith(q)) {
+        results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 3 });
+      } else if (emoji.id.includes(q)) {
+        results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 4 });
+      } else if (emoji.name.toLowerCase().startsWith(q)) {
+        results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 5 });
+      } else if (emoji.name.toLowerCase().includes(q)) {
+        results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 6 });
+      } else if (emoji.keywords?.some((kw: string) => kw.startsWith(q) || kw.includes(q))) {
+        results.push({ id: emoji.id, name: emoji.name, native: emoji.native, score: 7 });
+      }
     }
   }
 
@@ -132,7 +149,24 @@ export function EmojiShortcodeAutocomplete({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [dropdownPos, setDropdownPos] = useState<{ bottom: number; left: number } | null>(null);
+  const [emojiDataReady, setEmojiDataReady] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+
+  // Fetch the (large) emoji set only once the shortcode dropdown is used.
+  useEffect(() => {
+    if (!isOpen || emojiDataReady) return;
+    let cancelled = false;
+    loadEmojiData()
+      .then((data) => {
+        if (cancelled) return;
+        if (!emojiIndex) emojiIndex = buildEmojiIndex(data);
+        setEmojiDataReady(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, emojiDataReady]);
 
   const handleClose = useCallback(() => setIsOpen(false), []);
   const { computeBottomPosition, renderPortal } = usePortalDropdown({
@@ -142,7 +176,11 @@ export function EmojiShortcodeAutocomplete({
     dropdownHeight: 280, // must match max-h-[280px] below
   });
 
-  const results = useMemo(() => searchEmojis(query, customEmojis), [query, customEmojis]);
+  const results = useMemo(() => {
+    // `emojiDataReady` re-runs the search once the lazy emoji index exists.
+    void emojiDataReady;
+    return searchEmojis(query, customEmojis);
+  }, [query, customEmojis, emojiDataReady]);
 
   // Detect :shortcode query at cursor
   const detectShortcode = useCallback((text?: string, cursorPos?: number | null) => {

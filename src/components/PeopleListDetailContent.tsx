@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useInView } from 'react-intersection-observer';
+import { getDisplayName } from '@/lib/getDisplayName';
 import {
   Users,
   UserPlus,
@@ -58,7 +59,7 @@ import { useTabFeed } from '@/hooks/useProfileFeed';
 import { useMuteList } from '@/hooks/useMuteList';
 import { useUserLists } from '@/hooks/useUserLists';
 
-import { isEventMuted } from '@/lib/muteHelpers';
+import { filterCommentTreeByMute, isEventMuted } from '@/lib/muteHelpers';
 import { feedItemKey, shouldHideFeedEvent } from '@/lib/feedUtils';
 import { isReplyEvent } from '@/lib/nostrEvents';
 import { getDisplayPubkeys, parsePeopleList } from '@/lib/packUtils';
@@ -325,7 +326,7 @@ export function PeopleListDetailContent({ event }: { event: NostrEvent }) {
   const author = useAuthor(event.pubkey);
   const authorMetadata = author.data?.metadata;
   const authorAvatarShape = getAvatarShape(authorMetadata);
-  const authorName = authorMetadata?.name || authorMetadata?.display_name || 'Anonymous';
+  const authorName = getDisplayName(authorMetadata, event.pubkey);
   const authorNpub = useMemo(() => nip19.npubEncode(event.pubkey), [event.pubkey]);
 
   // Parsed list (kind 3 uses author metadata as fallback; kind 15683 love
@@ -356,11 +357,16 @@ export function PeopleListDetailContent({ event }: { event: NostrEvent }) {
   // Comments (NIP-22 kind 1111, indexed by #A for replaceable / addressable roots)
   const { muteItems } = useMuteList();
   const {
-    data: commentsData,
+    data: rawCommentsData,
     isLoading: commentsLoading,
     isError: commentsError,
     refetch: refetchComments,
   } = useComments(event, 500);
+  // Mute filtering covers nested replies too, not just the top level.
+  const commentsData = useMemo(
+    () => filterCommentTreeByMute(rawCommentsData, muteItems),
+    [rawCommentsData, muteItems],
+  );
   const orderedReplies = useMemo(() => {
     const topLevel = commentsData?.topLevelComments ?? [];
     const filtered = muteItems.length > 0
@@ -648,7 +654,7 @@ export function MemberCard({
 }: MemberCardProps) {
   const navigate = useNavigate();
   const npub = useMemo(() => nip19.npubEncode(pubkey), [pubkey]);
-  const displayName = metadata?.name || metadata?.display_name || 'Anonymous';
+  const displayName = getDisplayName(metadata, pubkey);
   const about = metadata?.about;
   const avatarShape = getAvatarShape(metadata);
   const { follow, unfollow, isPending } = useFollowActions();

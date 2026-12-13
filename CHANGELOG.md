@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- FIPS mesh relay support: relay URLs of the form `ws://<npub>.fips[:port]` (and `fd00::/8` literals) are accepted wherever relays are configured, shown with a FIPS badge, and normalised to `ws://` because the mesh encrypts and authenticates the link itself. **Settings → Mesh Networks** is its own page (no account required) with the opt-in **Allow ws:// FIPS relays** switch on Android that relaxes WebView mixed-content blocking; the APK's cleartext exception is scoped to `.fips` and localhost. The client stays transport-agnostic — a local FIPS node (fips2go or the daemon) carries the connection over Wi-Fi, Ethernet, Bluetooth, or a LoRa gateway. Network settings also work without an account now, so mesh relay entries can be added before login.
+
+### Performance
+- Emoji data (~420 KB) and the emoji-mart picker now load only when a picker or the `:shortcode` autocomplete opens, instead of on every launch. Initial JavaScript preloaded by the web/APK shell drops from ~2.96 MB to ~2.49 MB (the 420 KB data set and the 80 KB picker leave the boot path).
+
 ### Changed
 - The vendored BAO Court engine is synced to **bao-court v0.22.0**: v2 pseudonymous ballots (per-case round keys, no roster index, host-injected resolver) and the round-key resolver now receiving the dispute context, plus the v2 ballot builders/parsers. The app's vote view is v1-only, so it ignores v2 ballots rather than guessing a roster slot; v1 flows are unchanged. Engine suite 60 files / 1,397 passed.
 

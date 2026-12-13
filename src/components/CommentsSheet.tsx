@@ -11,8 +11,11 @@ import { useQuery } from '@tanstack/react-query';
 import { PortalContainerProvider } from '@/hooks/usePortalContainer';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useMuteList } from '@/hooks/useMuteList';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { getDisplayName } from '@/lib/getDisplayName';
+import { filterCommentSpamEvents } from '@/lib/feedUtils';
+import { isEventMuted } from '@/lib/muteHelpers';
 import { timeAgo, useNow } from '@/lib/timeAgo';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { getAvatarShape } from '@/lib/avatarShape';
@@ -84,7 +87,9 @@ function useEventComments(event: NostrEvent | undefined) {
         }
       }
 
-      return allEvents
+      // Phishing replies and coordinated campaigns reached this list straight
+      // from the relay, so apply the shared spam checks before returning.
+      return filterCommentSpamEvents(allEvents)
         .sort((a, b) => b.created_at - a.created_at);
     },
     enabled: !!event,
@@ -159,15 +164,22 @@ interface CommentsModalProps {
 
 export function CommentsSheet({ event, open, onClose }: CommentsModalProps) {
   const { data: rawComments = [], isLoading, isError, refetch, dataUpdatedAt } = useEventComments(event);
+  const { muteItems } = useMuteList();
   const [portalContainer, setPortalContainer] = useState<HTMLElement | undefined>(undefined);
 
   // Only show comments once the query has actually fetched for this event.
   // `dataUpdatedAt === 0` means the query has never resolved — show nothing.
+  // Muted authors / words / hashtags are dropped here too: this modal queries
+  // replies directly, so it does not inherit a feed-level mute filter.
   const comments = useMemo(() => {
     if (dataUpdatedAt === 0) return [];
     const seen = new Set<string>();
-    return rawComments.filter((e) => seen.has(e.id) ? false : (seen.add(e.id), true));
-  }, [rawComments, dataUpdatedAt]);
+    return rawComments.filter((e) => {
+      if (seen.has(e.id)) return false;
+      seen.add(e.id);
+      return muteItems.length === 0 || !isEventMuted(e, muteItems);
+    });
+  }, [rawComments, dataUpdatedAt, muteItems]);
 
   // Replies outside the Web of Trust start collapsed; the root's author always passes.
   const wotExempt = useMemo(() => (event ? [event.pubkey] : []), [event]);

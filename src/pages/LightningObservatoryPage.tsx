@@ -15,7 +15,7 @@ import { useComments } from '@/hooks/useComments';
 import { useLightningNetworkStats } from '@/hooks/useLightningObservatory';
 import { useMuteList } from '@/hooks/useMuteList';
 import { LIGHTNING_OBSERVATORY_URL } from '@/lib/lightningObservatory';
-import { isEventMuted } from '@/lib/muteHelpers';
+import { filterCommentTreeByMute, isEventMuted } from '@/lib/muteHelpers';
 import { formatNumber } from '@/lib/formatNumber';
 
 /** Format a satoshi amount as a compact BTC string (e.g. 146666332527 -> "1,466.7 BTC"). */
@@ -60,12 +60,17 @@ export function LightningObservatoryPage() {
   const commentRoot = useMemo(() => new URL(LIGHTNING_OBSERVATORY_URL), []);
   const { muteItems } = useMuteList();
   const {
-    data: commentsData,
+    data: rawCommentsData,
     isLoading: commentsLoading,
     isError: commentsError,
     relayReachable: commentsRelayReachable,
     refetch: refetchComments,
   } = useComments(commentRoot, 500);
+  // Mute filtering covers nested replies too, not just the top level.
+  const commentsData = useMemo(
+    () => filterCommentTreeByMute(rawCommentsData, muteItems),
+    [rawCommentsData, muteItems],
+  );
   const orderedReplies = useMemo(() => {
     const topLevel = commentsData?.topLevelComments ?? [];
     const filtered = muteItems.length > 0
