@@ -161,7 +161,7 @@ export function PredictionMarketsWidget() {
       );
     }
     return (
-      <div className="p-1 text-xs text-muted-foreground">
+      <div className="p-1 text-xs text-foreground/70">
         No markets found right now.
         {' '}
         <Link to="/bao/markets" className="text-primary hover:underline">
@@ -200,9 +200,9 @@ export function PredictionMarketsWidget() {
               'hover:bg-secondary/70 transition-colors',
             )}
           >
-            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
               <span className="truncate">{formatCategory(market.category)}</span>
-              <span className="shrink-0 font-normal normal-case tracking-normal text-muted-foreground">
+              <span className="shrink-0 font-normal normal-case tracking-normal text-foreground/70">
                 {formatTimeLeft(market.endTime, nowSeconds)}
               </span>
             </div>
@@ -214,10 +214,10 @@ export function PredictionMarketsWidget() {
             {market.oddsAvailable && isBinary ? (
               <div className="mt-2 space-y-1">
                 <div className="flex justify-between text-[11px] font-semibold tabular-nums">
-                  <span className="text-amber-600 dark:text-amber-400">
+                  <span className="text-amber-800 dark:text-amber-300">
                     {yesOutcome?.label ?? 'YES'} {yesPct}%
                   </span>
-                  <span className="text-muted-foreground">
+                  <span className="text-foreground/70">
                     {noOutcome?.label ?? 'NO'} {noPct}%
                   </span>
                 </div>
@@ -234,19 +234,19 @@ export function PredictionMarketsWidget() {
                 {topOutcomes.map((outcome) => (
                   <div key={outcome.id} className="flex items-center gap-2 text-[11px]">
                     <span className="min-w-0 flex-1 truncate">{outcome.label}</span>
-                    <span className="tabular-nums text-muted-foreground">
+                    <span className="tabular-nums text-foreground/70">
                       {Math.round(outcome.probability * 100)}%
                     </span>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="mt-2 text-[11px] italic text-muted-foreground">
+              <p className="mt-2 text-[11px] italic text-foreground/70">
                 Odds pending
               </p>
             )}
 
-            <div className="mt-2 flex items-center justify-between gap-2 text-[10px] tabular-nums text-muted-foreground">
+            <div className="mt-2 flex items-center justify-between gap-2 text-[10px] tabular-nums text-foreground/70">
               <span className="truncate">
                 {market.totalVolumeSats === undefined
                   // Relay fallback definitions carry no volume at all; saying
@@ -271,11 +271,11 @@ export function PredictionMarketsWidget() {
         <button
           type="button"
           onClick={() => void refetch()}
-          className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-primary transition-colors"
+          className="flex items-center gap-1.5 text-[11px] text-foreground/70 hover:text-primary transition-colors"
           aria-label="Refresh markets"
         >
           {isFetching ? (
-            <RefreshCw className="size-3 animate-spin text-amber-500" />
+            <RefreshCw className="size-3 animate-spin text-amber-700 dark:text-amber-400" />
           ) : (
             <span className="size-1.5 rounded-full bg-emerald-500" />
           )}
@@ -283,7 +283,7 @@ export function PredictionMarketsWidget() {
         </button>
         <Link
           to="/bao/markets"
-          className="text-[11px] text-muted-foreground hover:text-primary transition-colors"
+          className="text-[11px] text-foreground/70 hover:text-primary transition-colors"
         >
           View all →
         </Link>
