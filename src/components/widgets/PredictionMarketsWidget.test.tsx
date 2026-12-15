@@ -78,10 +78,27 @@ describe('PredictionMarketsWidget truthfulness', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('1 trade')).toBeInTheDocument();
+    expect(screen.getByText(/^1 trade$/)).toBeInTheDocument();
     expect(screen.queryByText('1 trades')).not.toBeInTheDocument();
     expect(screen.getByText('Volume unavailable')).toBeInTheDocument();
     expect(screen.queryByText('No volume yet')).not.toBeInTheDocument();
+  });
+
+  it('uses readable light-mode contrast for the category, YES side and secondary stats', () => {
+    mocks.top.data = [market({ tradeCount: 1, totalVolumeSats: 1000 })];
+    render(
+      <MemoryRouter>
+        <PredictionMarketsWidget />
+      </MemoryRouter>,
+    );
+
+    // #d97706 (amber-600) was only ~2.6:1 on the light card background;
+    // amber-800 is ~5.8:1, and foreground/70 is ~5.8:1 for muted stats.
+    expect(screen.getByText(/crypto/i).parentElement?.className).toContain('text-amber-800');
+    expect(screen.getByText('YES 70%').className).toContain('text-amber-800');
+    expect(screen.getByText('NO 30%').className).toContain('text-foreground/70');
+    expect(screen.getByText(/sats vol/).parentElement?.className).toContain('text-foreground/70');
+    expect(screen.getByText(/^1 trade$/).parentElement?.className).toContain('text-foreground/70');
   });
 
   it('shows a retry state instead of "No markets found" when the read failed', () => {
