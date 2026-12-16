@@ -193,6 +193,7 @@ import { useMuteList } from "@/hooks/useMuteList";
 import { useProfileUrl } from "@/hooks/useProfileUrl";
 import { useReplies } from "@/hooks/useReplies";
 import { useShareOrigin } from "@/hooks/useShareOrigin";
+import { buildShareUrl } from "@/lib/shareLinks";
 import { toast } from "@/hooks/useToast";
 import { useEventStats } from "@/hooks/useTrending";
 import { useFormatMoney } from "@/hooks/useFormatMoney";
@@ -1140,7 +1141,7 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
   const encodedEventId = useMemo(() => encodeEventAddress(event), [event]);
 
   const handleShare = useCallback(async () => {
-    const url = `${shareOrigin}/${encodedEventId}`;
+    const url = buildShareUrl(shareOrigin, `/${encodedEventId}`);
     const result = await shareOrCopy(url);
     if (result === "copied") toast({ title: "Link copied to clipboard" });
   }, [encodedEventId, shareOrigin]);

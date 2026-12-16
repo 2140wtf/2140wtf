@@ -69,6 +69,7 @@ import { VideoPlayer } from '@/components/VideoPlayer';
 
 import { useActiveProfileTheme } from '@/hooks/useActiveProfileTheme';
 import { useShareOrigin } from '@/hooks/useShareOrigin';
+import { buildShareUrl } from '@/lib/shareLinks';
 import { useTheme } from '@/hooks/useTheme';
 import { useUserStatus } from '@/hooks/useUserStatus';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
@@ -164,7 +165,7 @@ function ProfileMoreMenu({ pubkey, displayName, open, onOpenChange, isOwnProfile
   const shortLink = useMemo(() => {
     if (!metadataNip05) return '';
     const path = metadataNip05.startsWith('_@') ? metadataNip05.slice(2) : metadataNip05;
-    return `${shareOrigin}/${path}`;
+    return buildShareUrl(shareOrigin, path);
   }, [metadataNip05, shareOrigin]);
   const { addMute, removeMute, isMuted } = useMuteList();
   const userMuted = isMuted('pubkey', pubkey);
@@ -205,7 +206,7 @@ function ProfileMoreMenu({ pubkey, displayName, open, onOpenChange, isOwnProfile
   };
 
   const handleCopyLongLink = () => {
-    const url = `${shareOrigin}/${npubEncoded}`;
+    const url = buildShareUrl(shareOrigin, `/${npubEncoded}`);
     writeClipboardText(url);
     toast({ title: 'Long profile link copied to clipboard' });
     close();
@@ -1158,10 +1159,16 @@ export function FollowersListModal({ pubkey, open, onOpenChange, displayName }: 
   );
 }
 
-export function ProfilePage() {
+export function ProfilePage({
+  identifierOverride,
+  relayHints,
+}: {
+  identifierOverride?: string;
+  relayHints?: readonly string[];
+} = {}) {
   const { config } = useAppContext();
   const params = useParams();
-  const npub = params.npub ?? params.nip19;
+  const npub = identifierOverride ?? params.npub ?? params.nip19;
   const { nostr } = useNostr();
   const { user } = useCurrentUser();
   const { toast } = useToast();
@@ -1408,7 +1415,8 @@ type EditableTab = { label: string; isCore: boolean; tab?: ProfileTab };
   );
 
   // Kind 0 — resolved from the author cache (seeded by the feed query above).
-  const author = useAuthor(pubkey);
+  // NIP-19 nprofile links can carry relay hints; query those when present.
+  const author = useAuthor(pubkey, relayHints);
   const metadata = author.data?.metadata;
   const avatarShape = getAvatarShape(metadata);
   const isEmojiShape = !!avatarShape && isEmoji(avatarShape);

@@ -56,7 +56,7 @@ function HexIdentifierPage({ hex }: { hex: string }) {
   }
 
   if (resolved === 'pubkey') {
-    return <ProfilePage />;
+    return <ProfilePage identifierOverride={hex} />;
   }
 
   return <PostDetailPage eventId={hex} />;
@@ -70,8 +70,9 @@ function HexIdentifierPage({ hex }: { hex: string }) {
  * - NIP-05 (`user@domain.com`) → profile
  * - Raw 64-char hex → event ID or pubkey (resolved via relay query)
  */
-export function NIP19Page() {
-  const { nip19: identifier } = useParams<{ nip19: string }>();
+export function NIP19Page({ identifierOverride }: { identifierOverride?: string } = {}) {
+  const { nip19: routeIdentifier } = useParams<{ nip19: string }>();
+  const identifier = identifierOverride ?? routeIdentifier;
 
   if (!identifier) {
     return <NotFound />;
@@ -79,7 +80,7 @@ export function NIP19Page() {
 
   // NIP-05 identifier (user@domain.com) → profile
   if (isNip05Like(identifier)) {
-    return <ProfilePage />;
+    return <ProfilePage identifierOverride={identifier} />;
   }
 
   // Raw 64-char hex — could be event ID or pubkey, need to resolve
@@ -99,8 +100,14 @@ export function NIP19Page() {
 
   switch (type) {
     case 'npub':
-    case 'nprofile':
-      return <ProfilePage />;
+      return <ProfilePage identifierOverride={identifier} />;
+
+    case 'nprofile': {
+      // NIP-19 profile links may embed relay hints; use them for the kind-0
+      // lookup instead of silently dropping them.
+      const data = decoded.data as { pubkey: string; relays?: string[] };
+      return <ProfilePage identifierOverride={identifier} relayHints={data.relays} />;
+    }
 
     case 'note':
       return <PostDetailPage eventId={decoded.data as string} />;

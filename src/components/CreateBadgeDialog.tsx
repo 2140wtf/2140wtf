@@ -26,6 +26,7 @@ import { useUploadFile } from '@/hooks/useUploadFile';
 import { useToast } from '@/hooks/useToast';
 import { MAX_PREVIEW_DATA_URL_SIZE, describeUploadRejection, validateUploadFile } from '@/lib/fileValidation';
 import { useShareOrigin } from '@/hooks/useShareOrigin';
+import { buildShareUrl } from '@/lib/shareLinks';
 import { BADGE_DEFINITION_KIND } from '@/lib/badgeUtils';
 
 /** Convert a badge name into a URL-safe slug for the d-tag identifier. */
@@ -186,7 +187,7 @@ export function CreateBadgeDialog({ open, onOpenChange }: CreateBadgeDialogProps
       pubkey: createdBadge.pubkey,
       identifier: dTag,
     });
-    writeClipboardText(`${shareOrigin}/${naddr}`);
+    writeClipboardText(buildShareUrl(shareOrigin, `/${naddr}`));
     setCopied(true);
     toast({ title: 'Link copied to clipboard!' });
     setTimeout(() => setCopied(false), 2000);

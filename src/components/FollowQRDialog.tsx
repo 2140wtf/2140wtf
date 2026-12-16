@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useShareOrigin } from '@/hooks/useShareOrigin';
+import { buildShareUrl } from '@/lib/shareLinks';
 import { getThemedQRColors } from '@/lib/qrColors';
 import { getDisplayName } from '@/lib/getDisplayName';
 
@@ -29,7 +30,7 @@ export function FollowQRDialog({ open, onOpenChange }: FollowQRDialogProps) {
   const displayName = user ? getDisplayName(metadata, user.pubkey) : '';
 
   const npub = user ? nip19.npubEncode(user.pubkey) : '';
-  const followUrl = npub ? `${shareOrigin}/follow/${npub}` : '';
+  const followUrl = npub ? buildShareUrl(shareOrigin, `/follow/${npub}`) : '';
 
   useEffect(() => {
     if (!followUrl || !open) return;
