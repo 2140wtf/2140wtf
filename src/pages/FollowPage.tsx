@@ -1,6 +1,6 @@
 import { writeClipboardText } from '@/lib/clipboard';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useInView } from 'react-intersection-observer';
 import { nip19 } from 'nostr-tools';
 import { UserPlus, Loader2, CheckCircle2, Copy, Check } from 'lucide-react';
@@ -653,8 +653,11 @@ function FollowPackView({ addr, relays }: { addr: AddrCoords; relays?: string[] 
 /** Kinds accepted as follow packs/sets at /follow URLs. */
 const FOLLOW_PACK_SET_KINDS = new Set([30000, 39089]);
 
-export function FollowPage() {
-  const { npub } = useParams<{ npub: string }>();
+export function FollowPage({ paramOverride }: { paramOverride?: string } = {}) {
+  const { npub: routeNpub } = useParams<{ npub: string }>();
+  const [search] = useSearchParams();
+  // Query form (/follow?npub=…) keeps the static route at HTTP 200.
+  const npub = paramOverride ?? routeNpub ?? search.get('npub') ?? undefined;
 
   if (!npub) return <NotFound />;
 

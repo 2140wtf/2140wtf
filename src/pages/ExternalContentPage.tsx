@@ -167,22 +167,24 @@ function ExternalActionBar({ content, onComment, commentCount }: ExternalActionB
 // Main page component
 // ---------------------------------------------------------------------------
 
-export function ExternalContentPage() {
+export function ExternalContentPage({ identifierOverride }: { identifierOverride?: string } = {}) {
   const { '*': rawUri } = useParams();
   const location = useLocation();
 
-  // Support both encoded URLs (/i/https%3A%2F%2F...) and bare URLs (/i/https://...?q=x).
-  // For bare URLs the browser splits the target's query string into location.search,
-  // so we reattach it. For encoded URLs we decode the whole thing.
+  // Support both encoded URLs (/i/https%3A%2F%2F...) and bare URLs (/i/https://...?q=x),
+  // plus the static-host query form (/?i=...). For bare URLs the browser splits
+  // the target's query string into location.search, so we reattach it. For
+  // encoded URLs we decode the whole thing.
   const uri = useMemo(() => {
-    if (!rawUri) return '';
+    const raw = identifierOverride ?? rawUri;
+    if (!raw) return '';
     // If the wildcard param looks already encoded (no "://" present), decode it.
-    if (!rawUri.includes('://')) {
-      try { return decodeURIComponent(rawUri); } catch { return rawUri; }
+    if (!raw.includes('://')) {
+      try { return decodeURIComponent(raw); } catch { return raw; }
     }
     // Otherwise it's a bare URL — reattach any query string the browser separated out.
-    return rawUri + location.search;
-  }, [rawUri, location.search]);
+    return identifierOverride !== undefined ? raw : raw + location.search;
+  }, [rawUri, identifierOverride, location.search]);
 
   return <ExternalContentView uri={uri} />;
 }

@@ -56,6 +56,7 @@ import { useMuteList } from '@/hooks/useMuteList';
 import { useDeleteEvent } from '@/hooks/useDeleteEvent';
 import { useFeedSettings } from '@/hooks/useFeedSettings';
 import { useShareOrigin } from '@/hooks/useShareOrigin';
+import { buildShareUrl } from '@/lib/shareLinks';
 import { encodeEventAddress } from '@/lib/encodeEvent';
 import { isReplaceableLikeKind } from '@/lib/eventKinds';
 import { getNsiteSubdomain } from '@/lib/nsiteSubdomain';
@@ -401,7 +402,7 @@ function NoteMoreMenuContent({ event, open, onOpenChange, onReport, onMention, o
     // Hints go only into the LEAVING-the-app URL: the sidebar URI above stays
     // hint-free (it's persisted in settings), but a copied link must resolve
     // for someone whose relays never saw the event.
-    const url = `${shareOrigin}/${encodeEventNip19(event, relayHints)}`;
+    const url = buildShareUrl(shareOrigin, `/${encodeEventNip19(event, relayHints)}`);
     writeClipboardText(url);
     toast({ title: 'Link copied to clipboard' });
     close();

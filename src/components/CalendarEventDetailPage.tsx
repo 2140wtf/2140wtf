@@ -35,6 +35,7 @@ import { useMyRSVP } from '@/hooks/useMyRSVP';
 import { usePublishRSVP } from '@/hooks/usePublishRSVP';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { useShareOrigin } from '@/hooks/useShareOrigin';
+import { buildShareUrl } from '@/lib/shareLinks';
 import { useToast } from '@/hooks/useToast';
 import { SafeImage } from '@/components/SafeImage';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
@@ -215,7 +216,7 @@ export function CalendarEventDetailPage({ event }: { event: NostrEvent }) {
       pubkey: event.pubkey,
       identifier: d,
     });
-    const url = `${shareOrigin}/${naddr}`;
+    const url = buildShareUrl(shareOrigin, `/${naddr}`);
     try {
       await writeClipboardText(url);
       toast({ title: 'Link copied to clipboard' });

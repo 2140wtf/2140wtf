@@ -3,7 +3,7 @@ import { Box, LayoutList, Plus, Search } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { AudioNavigationGuard } from "@/components/AudioNavigationGuard";
 import { BackButtonHandler } from "@/components/BackButtonHandler";
 import { InitialSyncGate } from "@/components/InitialSyncGate";
@@ -236,6 +236,21 @@ function ProfileRedirect() {
   return <Navigate to={profileUrl} replace />;
 }
 
+/**
+ * Static-host share links (`/?id=…`, `/?i=…`) stay on `/` so GitHub Pages
+ * answers HTTP 200 without a rewrite server. Path routes keep working too.
+ */
+function SharedLinkRoute() {
+  const [params] = useSearchParams();
+  const id = params.get("id");
+  if (id) return <NIP19Page identifierOverride={id} />;
+  const external = params.get("i");
+  if (external) return <ExternalContentPage identifierOverride={external} />;
+  const follow = params.get("follow");
+  if (follow) return <FollowPage paramOverride={follow} />;
+  return <HomePage />;
+}
+
 export function AppRouter() {
   return (
     <BrowserRouter>
@@ -251,11 +266,12 @@ export function AppRouter() {
           <ChunkErrorBoundary>
             <Routes>
             {/* Auto-follow deep link: fullscreen immersive (no sidebars/nav) */}
+            <Route path="/follow" element={<FollowPage />} />
             <Route path="/follow/:npub" element={<FollowPage />} />
 
             {/* All routes share the persistent MainLayout (sidebar + nav) */}
             <Route element={<MainLayout />}>
-              <Route path="/" element={<HomePage />} />
+              <Route path="/" element={<SharedLinkRoute />} />
               <Route path="/feed" element={<Index />} />
               <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/search" element={<SearchPage />} />
