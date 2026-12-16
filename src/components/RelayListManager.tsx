@@ -19,6 +19,7 @@ import { useEncryptedSettings } from '@/hooks/useEncryptedSettings';
 import { useToast } from '@/hooks/useToast';
 import { APP_RELAYS } from '@/lib/appRelays';
 import { isMeshRelayUrl } from '@/lib/meshAddress';
+import { checkNip65WriteRelays } from '@/lib/nip65WriteGuard';
 import { normalizeRelayUrl } from '@/lib/platform';
 import { getStorageKey } from '@/lib/storageKey';
 import { cn } from '@/lib/utils';
@@ -250,6 +251,18 @@ export function RelayListManager() {
       toast({
         title: 'Relay list publishing disabled',
         description: 'Turn on “Publish relay list” in Settings → Privacy & Publishing to sync your relays.',
+      });
+      return;
+    }
+    // A FIPS mesh relay is an island: never let it replace the public write
+    // relays in NIP-65 (docs/FIPS/NOSTR-MODE.md). Keep at least one public
+    // wss:// write relay, or make the mesh relay read-only.
+    const writeVerdict = checkNip65WriteRelays(relayList);
+    if (!writeVerdict.ok) {
+      toast({
+        title: 'Mesh relay cannot be your only write relay',
+        description: 'A FIPS mesh relay is only reachable over the mesh. Add a public wss:// write relay, or turn write off on the mesh relay.',
+        variant: 'destructive',
       });
       return;
     }
