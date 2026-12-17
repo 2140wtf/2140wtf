@@ -92,13 +92,13 @@ describe('PredictionMarketsWidget truthfulness', () => {
       </MemoryRouter>,
     );
 
-    // #d97706 (amber-600) was only ~2.6:1 on the light card background;
-    // amber-800 is ~5.8:1, and foreground/70 is ~5.8:1 for muted stats.
-    expect(screen.getByText(/crypto/i).parentElement?.className).toContain('text-amber-800');
-    expect(screen.getByText('YES 70%').className).toContain('text-amber-800');
-    expect(screen.getByText('NO 30%').className).toContain('text-foreground/70');
-    expect(screen.getByText(/sats vol/).parentElement?.className).toContain('text-foreground/70');
-    expect(screen.getByText(/^1 trade$/).parentElement?.className).toContain('text-foreground/70');
+    // The user requested black/dark text instead of amber on the widget;
+    // text-foreground is black in light mode and adapts in dark mode.
+    expect(screen.getByText(/crypto/i).parentElement?.className).toContain('text-foreground');
+    expect(screen.getByText('YES 70%').className).toContain('text-foreground');
+    expect(screen.getByText('NO 30%').className).toContain('text-foreground/80');
+    expect(screen.getByText(/sats vol/).parentElement?.className).toContain('text-foreground/80');
+    expect(screen.getByText(/^1 trade$/).parentElement?.className).toContain('text-foreground/80');
   });
 
   it('shows a retry state instead of "No markets found" when the read failed', () => {
