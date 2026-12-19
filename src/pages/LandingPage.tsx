@@ -318,6 +318,18 @@ function AndroidCertBlock() {
         <code className="font-[family-name:var(--font-mono)]">apksigner verify --print-certs app.apk</code>{' '}
         — if the fingerprint doesn't match, the app didn't come from us.
       </p>
+      <p className="mt-2 text-xs leading-relaxed">
+        Download the latest APK from{' '}
+        <a
+          href="https://github.com/2140wtf/2140wtf/releases/tag/v0.26.0-fips"
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-2 hover:text-[var(--2140-fg)]"
+        >
+          GitHub Releases
+        </a>
+        .
+      </p>
     </div>
   );
 }
