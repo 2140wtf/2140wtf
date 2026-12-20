@@ -9,7 +9,7 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useEncryptedSettings } from '@/hooks/useEncryptedSettings';
 import { getEffectiveRelays } from '@/lib/appRelays';
-import { isAllowedRelayUrl } from '@/lib/sanitizeUrl';
+import { normalizeRelayUrl } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 
 interface RelayPickerProps {
@@ -18,8 +18,8 @@ interface RelayPickerProps {
   className?: string;
 }
 
-function normalizeRelayUrl(url: string): string {
-  return url.toLowerCase().replace(/\/+$/, '');
+function relayKey(url: string): string {
+  return normalizeRelayUrl(url) ?? url.toLowerCase().replace(/\/+$/, '');
 }
 
 export function RelayPicker({ selected, onChange, className }: RelayPickerProps) {
@@ -43,10 +43,10 @@ export function RelayPicker({ selected, onChange, className }: RelayPickerProps)
   };
 
   const toggle = (url: string) => {
-    const normalized = normalizeRelayUrl(url);
-    const exists = selected.some((s) => normalizeRelayUrl(s) === normalized);
+    const key = relayKey(url);
+    const exists = selected.some((s) => relayKey(s) === key);
     if (exists) {
-      onChange(selected.filter((s) => normalizeRelayUrl(s) !== normalized));
+      onChange(selected.filter((s) => relayKey(s) !== key));
     } else {
       onChange([...selected, url]);
     }
@@ -54,30 +54,30 @@ export function RelayPicker({ selected, onChange, className }: RelayPickerProps)
 
   const handleAdd = () => {
     const trimmed = newRelay.trim();
-    if (!isAllowedRelayUrl(trimmed)) return;
-
     const normalized = normalizeRelayUrl(trimmed);
-    const allExisting = [...effectiveUrls, ...customUrls].map(normalizeRelayUrl);
+    if (!normalized) return;
+
+    const allExisting = [...effectiveUrls, ...customUrls].map(relayKey);
     if (allExisting.includes(normalized)) {
       setNewRelay('');
       return;
     }
 
-    const next = [...customUrls, trimmed];
+    const next = [...customUrls, normalized];
     persistCustomRelays(next);
-    onChange([...selected, trimmed]);
+    onChange([...selected, normalized]);
     setNewRelay('');
   };
 
   const handleRemove = (url: string) => {
-    const normalized = normalizeRelayUrl(url);
-    onChange(selected.filter((s) => normalizeRelayUrl(s) !== normalized));
-    const next = customUrls.filter((u) => normalizeRelayUrl(u) !== normalized);
+    const key = relayKey(url);
+    onChange(selected.filter((s) => relayKey(s) !== key));
+    const next = customUrls.filter((u) => relayKey(u) !== key);
     persistCustomRelays(next);
   };
 
   const RelayRow = ({ url, removable }: { url: string; removable?: boolean }) => {
-    const checked = selected.some((s) => normalizeRelayUrl(s) === normalizeRelayUrl(url));
+    const checked = selected.some((s) => relayKey(s) === relayKey(url));
     return (
       <div key={url} className="flex items-start gap-2">
         <Checkbox
@@ -149,7 +149,7 @@ export function RelayPicker({ selected, onChange, className }: RelayPickerProps)
           variant="outline"
           size="sm"
           onClick={handleAdd}
-          disabled={!isAllowedRelayUrl(newRelay.trim())}
+          disabled={!normalizeRelayUrl(newRelay.trim())}
         >
           <Plus className="size-4 mr-1" />
           Add

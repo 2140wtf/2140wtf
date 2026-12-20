@@ -7,11 +7,11 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useEncryptedSettings } from '@/hooks/useEncryptedSettings';
 import { getEffectiveRelays } from '@/lib/appRelays';
-import { isAllowedRelayUrl } from '@/lib/sanitizeUrl';
+import { normalizeRelayUrl } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 
-function normalizeRelayUrl(url: string): string {
-  return url.toLowerCase().replace(/\/+$/, '');
+function relayKey(url: string): string {
+  return normalizeRelayUrl(url) ?? url.toLowerCase().replace(/\/+$/, '');
 }
 
 export function GroupChatRelaySettings() {
@@ -37,23 +37,23 @@ export function GroupChatRelaySettings() {
 
   const handleAdd = () => {
     const trimmed = input.trim();
-    if (!isAllowedRelayUrl(trimmed)) return;
-
     const normalized = normalizeRelayUrl(trimmed);
-    const existing = [...effectiveUrls, ...customUrls].map(normalizeRelayUrl);
+    if (!normalized) return;
+
+    const existing = [...effectiveUrls, ...customUrls].map(relayKey);
     if (existing.includes(normalized)) {
       setInput('');
       return;
     }
 
-    const next = [...customUrls, trimmed];
+    const next = [...customUrls, normalized];
     persist(next);
     setInput('');
   };
 
   const handleRemove = (url: string) => {
-    const normalized = normalizeRelayUrl(url);
-    const next = customUrls.filter((u) => normalizeRelayUrl(u) !== normalized);
+    const key = relayKey(url);
+    const next = customUrls.filter((u) => relayKey(u) !== key);
     persist(next);
   };
 
@@ -123,7 +123,7 @@ export function GroupChatRelaySettings() {
           variant="outline"
           size="sm"
           onClick={handleAdd}
-          disabled={!isAllowedRelayUrl(input.trim())}
+          disabled={!normalizeRelayUrl(input.trim())}
         >
           <Plus className="size-4 mr-1" />
           Add

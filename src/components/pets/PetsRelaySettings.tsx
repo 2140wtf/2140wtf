@@ -7,10 +7,10 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useEncryptedSettings } from '@/hooks/useEncryptedSettings';
 import { getEffectiveRelays } from '@/lib/appRelays';
-import { isAllowedRelayUrl } from '@/lib/sanitizeUrl';
+import { normalizeRelayUrl } from '@/lib/platform';
 
-function normalizeRelayUrl(url: string): string {
-  return url.toLowerCase().replace(/\/+$/, '');
+function relayKey(url: string): string {
+  return normalizeRelayUrl(url) ?? url.toLowerCase().replace(/\/+$/, '');
 }
 
 /**
@@ -44,22 +44,22 @@ export function PetsRelaySettings() {
 
   const handleAdd = () => {
     const trimmed = input.trim();
-    if (!isAllowedRelayUrl(trimmed)) return;
-
     const normalized = normalizeRelayUrl(trimmed);
-    const existing = [...effectiveUrls, ...extraUrls].map(normalizeRelayUrl);
+    if (!normalized) return;
+
+    const existing = [...effectiveUrls, ...extraUrls].map(relayKey);
     if (existing.includes(normalized)) {
       setInput('');
       return;
     }
 
-    persist([...extraUrls, trimmed]);
+    persist([...extraUrls, normalized]);
     setInput('');
   };
 
   const handleRemove = (url: string) => {
-    const normalized = normalizeRelayUrl(url);
-    persist(extraUrls.filter((u) => normalizeRelayUrl(u) !== normalized));
+    const key = relayKey(url);
+    persist(extraUrls.filter((u) => relayKey(u) !== key));
   };
 
   return (
@@ -112,7 +112,7 @@ export function PetsRelaySettings() {
           variant="outline"
           size="sm"
           onClick={handleAdd}
-          disabled={!isAllowedRelayUrl(input.trim())}
+          disabled={!normalizeRelayUrl(input.trim())}
         >
           <Plus className="size-4 mr-1" />
           Add
