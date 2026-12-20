@@ -31,8 +31,13 @@ function storage(): Storage | null {
   }
 }
 
-/** True when the user has enabled cleartext mesh relays in the Android app. */
+/**
+ * True when the user has enabled cleartext mesh relays in the Android app.
+ * Stored state alone is not enough: a browser on https:// cannot open a
+ * cleartext ws:// socket, so only the Android WebView can ever be opted in.
+ */
 export function isFipsMixedContentEnabled(): boolean {
+  if (!canToggleFipsMixedContent()) return false;
   try {
     return storage()?.getItem(STORAGE_KEY) === "1";
   } catch {
