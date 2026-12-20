@@ -10,7 +10,8 @@ import { parseBlossomServerList } from "@/lib/appBlossom";
 import { isVerifiedOwnEvent } from "@/lib/nostrEvents";
 import { getStorageKey } from "@/lib/storageKey";
 import { DEFAULT_SIDEBAR_WIDGETS } from "@/lib/sidebarWidgets";
-import { isAllowedHttpsUrl, isAllowedRelayUrl, isAllowedUrlTemplate } from "@/lib/sanitizeUrl";
+import { isAllowedHttpsUrl, isAllowedUrlTemplate } from "@/lib/sanitizeUrl";
+import { parseInboundNip65Relays } from "@/lib/fipsInboundRelayList";
 
 
 /**
@@ -132,14 +133,14 @@ export function NostrSync() {
 
     // Only update if the event is newer than our stored data
     if (relayListEvent.created_at > config.relayMetadata.updatedAt) {
-      const fetchedRelays = relayListEvent.tags
-        .filter(([name]) => name === "r")
-        .map(([, url, marker]) => ({
-          url: url.replace(/\/+$/, ""),
-          read: !marker || marker === "read",
-          write: !marker || marker === "write",
-        }))
-        .filter((relay) => isAllowedRelayUrl(relay.url));
+      const parsed = parseInboundNip65Relays(relayListEvent.tags);
+      if (!parsed.ok) {
+        console.warn(
+          "Ignoring synced kind-10002 relay list: a FIPS mesh relay cannot be the only write relay",
+        );
+        return;
+      }
+      const fetchedRelays = parsed.relays;
 
       if (fetchedRelays.length > 0) {
         console.log("Syncing relay list from Nostr:", fetchedRelays);
