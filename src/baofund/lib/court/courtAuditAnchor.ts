@@ -2,17 +2,20 @@
  * courtAuditAnchor - the HONEST head-anchor receipt for the BAO Court audit
  * chain.
  *
- * The host keeps the authoritative kind-39009 audit chain in Postgres and does
- * NOT publish it. What it publishes is a kind-31337 head ANCHOR: a signed
- * statement of the form "chain <id> is at sequence N with head hash H as of T".
- * This module verifies that statement and nothing more.
+ * The host keeps the authoritative kind-39009 audit chain in Postgres and
+ * publishes the chain through the read-only audit-chain API
+ * (`GET /v1/court/audit-chain`). On the relay it publishes a kind-31337 head
+ * ANCHOR: a signed statement of the form "chain <id> is at sequence N with
+ * head hash H as of T". This module verifies that statement and nothing more.
  *
  * ## What a verified anchor proves, and what it does not
  *
  * It proves: a pinned auditor key signed, for this network, "the chain was at
  * (N, H) at time T". It does NOT prove the chain itself, its history, or any
- * individual entry: those bytes are not on the relay. The UI therefore says
- * "head anchored · seq N" and "receipt only" - never "chain verified".
+ * individual entry: those bytes are not on the relay; the full chain is
+ * verified separately through the host audit-chain API. The UI therefore says
+ * "head anchored · seq N" and "receipt only" - never "chain verified" from the
+ * anchor alone.
  *
  * The anchor's kinds and tags are the host's wire contract (verified live for
  * testnet on 2026-12-04): kind 31337, `l=bao-court-audit-head`, `n=<network>`,

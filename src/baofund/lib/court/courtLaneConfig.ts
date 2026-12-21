@@ -21,8 +21,8 @@
  *   - the AUDIT CHAIN ID of the PUBLISHED HEAD ANCHOR is derived from the
  *     network (`sha256("BAO-Court/AuditChain/v1\0" + network)`), never
  *     configured - see `courtAuditAnchor.ts`. The env chain id below only pins
- *     an optional local copy of kind-39009 entries, which the host keeps
- *     private and does not publish.
+ *     an optional local relay copy of kind-39009 entries; the host publishes
+ *     the authoritative chain through its read-only audit-chain API.
  *
  * No policy tags and no event kind are invented here. Unset or malformed means
  * "not configured", and the UI says that instead of guessing. Fail-closed on
@@ -102,10 +102,11 @@ export function courtAuditAnchorSigners(network: BaoNetworkId): readonly string[
 /**
  * The optional chain id pin for a LOCAL copy of kind-39009 entries.
  *
- * The authoritative chain is host-side and unpublished; the head anchor's chain
- * id is DERIVED (`courtAuditAnchor.ts`), not read here. This env var only pins
- * an optional local mirror: `verifyCourtAuditChain` otherwise takes the chain id
- * from the first observed entry (self-consistency), while the signer pin is what
+ * The authoritative chain is host-side and published read-only through
+ * /v1/court/audit-chain; the head anchor's chain id is DERIVED
+ * (`courtAuditAnchor.ts`), not read here. This env var only pins an optional
+ * local relay mirror: `verifyCourtAuditChain` otherwise takes the chain id from
+ * the first observed entry (self-consistency), while the signer pin is what
  * stops a stranger's well-formed chain from counting. Pinning the id is still
  * stronger - it also refuses a replay of a different deployment's chain.
  *
