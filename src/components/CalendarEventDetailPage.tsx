@@ -37,6 +37,9 @@ import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { useShareOrigin } from '@/hooks/useShareOrigin';
 import { buildShareUrl } from '@/lib/shareLinks';
 import { useToast } from '@/hooks/useToast';
+import { useNostrPublish } from '@/hooks/useNostrPublish';
+import { useQueryClient } from '@tanstack/react-query';
+import { buildLegacyCalendarEndFix } from '@/lib/calendarLegacyFix';
 import { SafeImage } from '@/components/SafeImage';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
 import { formatCalendarDateRange } from '@/lib/nip29';
@@ -185,6 +188,9 @@ export function CalendarEventDetailPage({ event }: { event: NostrEvent }) {
   const rsvps = useEventRSVPs(eventCoord);
   const myRsvp = useMyRSVP(eventCoord);
   const publishRSVP = usePublishRSVP();
+  const { mutateAsync: publishEvent, isPending: isPublishingFix } = useNostrPublish();
+  const queryClient = useQueryClient();
+  const [confirmLegacyFix, setConfirmLegacyFix] = useState(false);
 
   const [selectedStatus, setSelectedStatus] = useState<'accepted' | 'declined' | 'tentative' | null>(null);
   const [rsvpNote, setRsvpNote] = useState('');
@@ -227,6 +233,35 @@ export function CalendarEventDetailPage({ event }: { event: NostrEvent }) {
 
   const isAuthor = user?.pubkey === event.pubkey;
   const showRSVP = !!user && !isAuthor;
+  const legacyFix = useMemo(
+    () => (isAuthor ? buildLegacyCalendarEndFix(event, user?.pubkey) : null),
+    [event, isAuthor, user?.pubkey],
+  );
+
+  const handleLegacyFix = useCallback(async () => {
+    if (!legacyFix) return;
+    try {
+      const published = await publishEvent({
+        kind: event.kind,
+        content: event.content,
+        tags: legacyFix.tags,
+        prev: event,
+      });
+      const d = getTag(event.tags, 'd') ?? '';
+      queryClient.setQueryData(['addr-event', event.kind, event.pubkey, d], published);
+      setConfirmLegacyFix(false);
+      toast({
+        title: 'Event republished',
+        description: `The exclusive end date is now ${legacyFix.end}.`,
+      });
+    } catch (err) {
+      toast({
+        title: 'Failed to republish event',
+        description: err instanceof Error ? err.message : undefined,
+        variant: 'destructive',
+      });
+    }
+  }, [event, legacyFix, publishEvent, queryClient, toast]);
 
   return (
     <div className="max-w-2xl mx-auto pb-16">
@@ -291,6 +326,32 @@ export function CalendarEventDetailPage({ event }: { event: NostrEvent }) {
             </div>
           )}
         </div>
+
+        {/* Author-only repair for legacy inclusive end dates. Never automatic:
+            stored events cannot tell whether the author meant inclusive or exclusive. */}
+        {legacyFix && (
+          <div className="rounded-lg border border-border bg-secondary/40 p-3 text-xs space-y-2" data-testid="legacy-calendar-fix">
+            <p className="text-muted-foreground">
+              All-day end dates are exclusive in NIP-52. If this event should
+              include the stored last day, republish it with the end one day later:
+              <span className="font-medium text-foreground"> {legacyFix.end}</span>.
+            </p>
+            {confirmLegacyFix ? (
+              <div className="flex items-center gap-2">
+                <Button size="sm" onClick={() => void handleLegacyFix()} disabled={isPublishingFix}>
+                  {isPublishingFix ? 'Republishing…' : `Republish with end ${legacyFix.end}`}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmLegacyFix(false)} disabled={isPublishingFix}>
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => setConfirmLegacyFix(true)}>
+                Fix legacy end date (+1 day)
+              </Button>
+            )}
+          </div>
+        )}
 
         {/* Hashtags */}
         {hashtags.length > 0 && (
