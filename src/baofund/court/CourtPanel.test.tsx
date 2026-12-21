@@ -8,7 +8,7 @@ import {
   courtEscalationRequestSignedContent,
 } from '@/baofund/court-core/courtEscalationRequest';
 import { resetFundNetwork, setFundNetwork } from '@/baofund/lib/fundNetworkStore';
-import type { CourtAuditAnchorView } from '@/baofund/lib/court/courtAuditAnchor';
+import { deriveCourtAuditChainId, type CourtAuditAnchorView } from '@/baofund/lib/court/courtAuditAnchor';
 import { CourtPanel } from './CourtPanel';
 
 // The head anchor is fetched by a React Query hook. It is mocked here so the
@@ -347,8 +347,8 @@ it('shows observed kind-39009 entries as an unpublished local copy, never as a v
   // The host keeps the full chain in Postgres; a local copy is not that chain.
   expect(text).not.toContain('Signed audit chain verified');
   const badge = container.querySelector('[data-testid="court-audit"] .court-audit-badge');
-  expect(badge?.textContent).toBe('not published');
-  expect(badge?.getAttribute('data-state')).toBe('empty');
+  expect(badge?.textContent).toBe('relay copy');
+  expect(badge?.getAttribute('data-state')).toBe('warn');
 });
 
 it('reports a local copy signed by an unpinned key as failed, not verified', async () => {
@@ -401,7 +401,7 @@ it('renders a verified head anchor as a receipt, never as chain verification', a
 
   expect(text).toContain('Head anchored · seq 81');
   expect(text).toContain('Receipt only');
-  expect(text).toContain('the host holds the full audit chain; it is not published');
+  expect(text).toContain('the host publishes the full chain through its read-only');
   expect(text).not.toContain('chain verified');
   expect(text).not.toContain('Chain verified');
 
@@ -470,16 +470,61 @@ it('says no auditor key is pinned when this build has no anchor pin', async () =
   expect(badge?.getAttribute('data-state')).toBe('unconfigured');
 });
 
-it('keeps the existing audit-full-chain card labelled as not published', async () => {
+it('points the audit-full-chain card at the host API verifier instead of "not published"', async () => {
   vi.stubEnv('VITE_FUND_COURT_AUDIT_PUBKEYS', ME_PUB);
   await render();
   const text = container.textContent ?? '';
   expect(text).toContain('Court audit full chain');
   expect(text).toContain('No kind-39009 entries on this relay');
-  expect(text).toContain('publishes only head anchors');
+  expect(text).toContain('publishes the chain via its');
+  expect(text).toContain('read-only audit-chain API');
+  expect(text).toContain('Verify full chain from host API');
   expect(text).not.toContain('Signed audit chain verified');
   const badge = container.querySelector('[data-testid="court-audit"] .court-audit-badge');
-  expect(badge?.textContent).toBe('not published');
+  expect(badge?.textContent).toBe('not on relay');
+  expect(container.querySelector('[data-testid="court-audit-verify"]')).toBeTruthy();
+});
+
+it('verifies the full chain through the host API when the button is clicked', async () => {
+  setFundNetwork('testnet');
+  vi.stubEnv('VITE_FUND_COURT_AUDIT_PUBKEYS', ME_PUB);
+  const chainId = deriveCourtAuditChainId('testnet');
+  const events = auditChain(2, chainId);
+  const entries = events.map((event) => ({
+    sequence: Number(event.tags.find((t) => t[0] === 'seq')?.[1]),
+    eventId: event.id,
+    hash: event.id,
+    previousHash: event.tags.find((t) => t[0] === 'prev')?.[1],
+    signerPubkey: event.pubkey,
+    action: event.tags.find((t) => t[0] === 'action')?.[1],
+    subject: event.tags.find((t) => t[0] === 'subject')?.[1],
+    createdAt: new Date(event.created_at * 1000).toISOString(),
+  }));
+  const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
+    data: {
+      chainId,
+      network: 'testnet',
+      head: { sequence: 2, eventId: events[1].id, hash: events[1].id },
+      entries,
+      eventsIncluded: false,
+      pagination: { from: 1, limit: 1000, returned: 2, nextFrom: null },
+    },
+  }), { status: 200, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetchMock);
+  await render();
+
+  const button = container.querySelector('[data-testid="court-audit-verify"]') as HTMLButtonElement;
+  expect(button).toBeTruthy();
+  await act(async () => {
+    button.click();
+    await new Promise((r) => setTimeout(r, 10));
+  });
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/court/audit-chain?network=testnet&from=1&limit=1000');
+  const text = container.textContent ?? '';
+  expect(text).toContain('Host API chain verified · 2 entries · head #2');
+  expect(text).toContain('signatures were not verified');
 });
 
 it('renders a verified escalation row with ids kept in the title', async () => {

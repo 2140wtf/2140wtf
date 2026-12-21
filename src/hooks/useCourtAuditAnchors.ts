@@ -1,8 +1,9 @@
 /**
  * useCourtAuditAnchors - read the BAO Court audit HEAD ANCHOR for a network.
  *
- * The host keeps the authoritative kind-39009 audit chain in Postgres and does
- * not publish it. It publishes one kind-31337 anchor per batch instead, tagged
+ * The host keeps the authoritative kind-39009 audit chain in Postgres and
+ * publishes it through the read-only audit-chain API (`/v1/court/audit-chain`).
+ * On the relay it publishes one kind-31337 anchor per batch instead, tagged
  * `l=bao-court-audit-head`, `n=<network>`, `chain=<derived chain id>`. This hook
  * fetches that anchor from the MARKETS relay for the network (demo
  * `relay.bao.markets`, testnet `relay-testnet.bao.markets` - the fund relay does
