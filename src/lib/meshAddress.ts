@@ -20,7 +20,13 @@
 /** True for a `.fips` hostname (`npub1….fips`, `relay.fips`, trailing dot ok). */
 export function isFipsHostname(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/\.$/, "");
-  return host.endsWith(".fips");
+  if (!host.endsWith(".fips")) return false;
+  // The suffix must be preceded by at least one non-empty label: a bare
+  // ".fips" (or "a..fips") is not a resolvable mesh host.
+  const prefix = host.slice(0, -".fips".length);
+  if (prefix.length === 0) return false;
+  if (prefix.split(".").some((label) => label.length === 0)) return false;
+  return true;
 }
 
 /** True for an IPv6 literal inside FIPS's `fd00::/8` overlay range. */
