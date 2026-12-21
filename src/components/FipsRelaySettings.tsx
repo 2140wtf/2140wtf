@@ -72,6 +72,12 @@ export function FipsRelaySettings() {
         This app only needs a mesh route to the relay&apos;s npub.
       </p>
 
+      <p className="text-xs text-muted-foreground leading-relaxed">
+        FIPS is not a privacy network by itself: the payload is encrypted, but
+        peers on the mesh can see traffic metadata — the fact that you are
+        communicating.
+      </p>
+
       {canToggle ? (
         <div className="flex items-start justify-between gap-3 rounded-md border border-border/60 bg-background/40 px-3 py-2.5">
           <div className="min-w-0">
