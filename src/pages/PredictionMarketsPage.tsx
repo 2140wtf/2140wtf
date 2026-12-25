@@ -101,6 +101,13 @@ function RailChips({ rails }: { rails?: string[] }) {
   );
 }
 
+/**
+ * Market action buttons can hold full-sentence outcome labels. Let them wrap
+ * onto multiple lines and grow vertically instead of overflowing their column.
+ */
+const cardActionButtonClass =
+  'h-auto min-w-0 whitespace-normal break-words px-2 py-2 text-center leading-snug';
+
 const MarketCard = memo(function MarketCard({
   market,
   onSelect,
@@ -152,12 +159,14 @@ const MarketCard = memo(function MarketCard({
         <div className="mt-auto space-y-1.5 pt-1">
           {isBinary && market.oddsAvailable ? (
             <>
-              <div className="flex justify-between text-xs font-semibold tabular-nums">
-                <span className="text-amber-600 dark:text-amber-400">
-                  {yesOutcome?.label ?? 'YES'} {yesPct}%
+              <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs font-semibold tabular-nums">
+                <span className="min-w-0 break-words text-amber-600 dark:text-amber-400">
+                  {yesOutcome?.label ?? 'YES'}{' '}
+                  <span className="whitespace-nowrap">{yesPct}%</span>
                 </span>
-                <span className="text-muted-foreground">
-                  {noOutcome?.label ?? 'NO'} {noPct}%
+                <span className="min-w-0 break-words text-right text-muted-foreground">
+                  {noOutcome?.label ?? 'NO'}{' '}
+                  <span className="whitespace-nowrap">{noPct}%</span>
                 </span>
               </div>
               <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -198,34 +207,43 @@ const MarketCard = memo(function MarketCard({
 
         {!market.viaRelay && <MarketMiniSparkline market={market} />}
 
-        {/* Actions — Details / Buy Yes / Buy No (bao.markets row) */}
-        <div className="grid grid-cols-3 gap-2 pt-1">
-          <Button variant="outline" size="sm" onClick={() => onSelect(market)}>
+        {/* Actions — Details / Buy Yes / Buy No (bao.markets row). Outcome
+            labels can be full sentences, so let every button wrap and grow
+            instead of overflowing its column into the neighbouring button. */}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-2 pt-1">
+          <Button variant="outline" size="sm" className="h-auto px-3 py-2" onClick={() => onSelect(market)}>
             Details
           </Button>
           {!open ? (
             // "Show resolved" intentionally reveals closed markets. They must
             // not still advertise Buy buttons for a market that cannot trade.
-            <Button variant="outline" size="sm" className="col-span-2" disabled>
+            <Button variant="outline" size="sm" className={cn(cardActionButtonClass, "col-span-2")} disabled>
               {marketStatusLabel(market)}
             </Button>
           ) : isBinary ? (
             <>
               <Button
                 size="sm"
-                className="bg-amber-500 text-black hover:bg-amber-400"
+                className={cn(cardActionButtonClass, "bg-amber-500 text-black hover:bg-amber-400")}
+                title={`Buy ${yesOutcome?.label ?? ''}`}
                 onClick={() => onSelect(market, yesOutcome?.label)}
               >
                 Buy {yesOutcome?.label}
               </Button>
-              <Button variant="outline" size="sm" onClick={() => onSelect(market, noOutcome?.label)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className={cardActionButtonClass}
+                title={`Buy ${noOutcome?.label ?? ''}`}
+                onClick={() => onSelect(market, noOutcome?.label)}
+              >
                 Buy {noOutcome?.label}
               </Button>
             </>
           ) : (
             <Button
               size="sm"
-              className="col-span-2 bg-amber-500 text-black hover:bg-amber-400"
+              className={cn(cardActionButtonClass, "col-span-2 bg-amber-500 text-black hover:bg-amber-400")}
               onClick={() => onSelect(market)}
             >
               Trade
