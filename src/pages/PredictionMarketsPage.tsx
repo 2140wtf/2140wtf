@@ -102,6 +102,17 @@ function RailChips({ rails }: { rails?: string[] }) {
 }
 
 /**
+ * Drop explanatory suffixes from outcome labels ("Yes - a merged BIP..." →
+ * "YES") for the compact odds row; custom labels (e.g. "Up"/"Down") stay as-is.
+ */
+function compactOutcomeLabel(label: string | undefined, fallback: 'YES' | 'NO'): string {
+  const text = (label ?? '').trim();
+  if (!text) return fallback;
+  const yesNo = text.match(/^(yes|no)\b/i);
+  return yesNo ? yesNo[1].toUpperCase() : text;
+}
+
+/**
  * Market action buttons can hold full-sentence outcome labels. Let them wrap
  * onto multiple lines and grow vertically instead of overflowing their column.
  */
@@ -161,11 +172,11 @@ const MarketCard = memo(function MarketCard({
             <>
               <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs font-semibold tabular-nums">
                 <span className="min-w-0 break-words text-amber-600 dark:text-amber-400">
-                  {yesOutcome?.label ?? 'YES'}{' '}
+                  {compactOutcomeLabel(yesOutcome?.label, 'YES')}{' '}
                   <span className="whitespace-nowrap">{yesPct}%</span>
                 </span>
                 <span className="min-w-0 break-words text-right text-muted-foreground">
-                  {noOutcome?.label ?? 'NO'}{' '}
+                  {compactOutcomeLabel(noOutcome?.label, 'NO')}{' '}
                   <span className="whitespace-nowrap">{noPct}%</span>
                 </span>
               </div>
