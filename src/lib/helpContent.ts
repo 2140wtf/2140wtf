@@ -127,10 +127,10 @@ const FAQ_TEMPLATE: FAQCategory[] = [
     items: [
       {
         id: 'download-app',
-        question: 'Can I download this on the App Store or Google Play?',
+        question: 'Can I install this as an app?',
         answer: [
-          'Yes! {appName} is available as a native app on the App Store and Google Play, and as an APK through [Zapstore](https://zapstore.dev/).',
-          'You can also use it right from your browser \u2014 no download needed \u2014 or "Add to Home Screen" for an app-like experience.',
+          'Yes! {appName} is an installable web app: use "Install app" or "Add to Home Screen" in your mobile browser for a full-screen, app-like experience with no download.',
+          'On Android you can also download the latest APK directly from [GitHub Releases](https://github.com/2140wtf/2140wtf/releases/latest).',
         ],
       },
       {

@@ -10,6 +10,7 @@ import { sunsetPreset } from "@/themes";
 import { NativeNotifications } from "@/components/NativeNotifications";
 import NostrProvider from "@/components/NostrProvider";
 import { NostrSync } from "@/components/NostrSync";
+import { RemoteLoginResumer } from "@/components/auth/RemoteLoginResumer";
 import { PlausibleProvider } from "@/components/PlausibleProvider";
 import { SentryProvider } from "@/components/SentryProvider";
 
@@ -30,7 +31,6 @@ import { DEFAULT_ESPLORA_APIS } from "@/lib/esplora";
 import { APP_RELAYS } from "@/lib/platform";
 import { DEFAULT_SIDEBAR_WIDGETS, SIDEBAR_WIDGETS_VERSION } from "@/lib/sidebarWidgets";
 import { EmotionDevProvider } from "@/pets/dev/EmotionDevContext";
-import { RemoteBattleProvider } from "@/pets/battle";
 import { DecryptConsentDialog } from "@/components/DecryptConsentDialog";
 import AppRouter from "./AppRouter";
 
@@ -265,20 +265,19 @@ export function App() {
               <NostrLoginProvider storageKey="nostr:login" storage={encryptedLoginStorage}>
                 <NostrProvider>
                   <NostrSync />
+                  <RemoteLoginResumer />
                   <NativeNotifications />
                     <NWCProvider>
                       <EmotionDevProvider>
                         <TooltipProvider>
                           <DmInboxProvider>
                             <CashuWalletProvider>
-                                <RemoteBattleProvider>
-                                  <GroupChatProvider>
-                                    <AppRouter />
-                                  </GroupChatProvider>
-                                {/* ₿AO chat: the one-time bulk-decrypt consent prompt,
-                                    mounted app-wide so any surface can trigger it. */}
-                                <DecryptConsentDialog />
-                              </RemoteBattleProvider>
+                              <GroupChatProvider>
+                                <AppRouter />
+                              </GroupChatProvider>
+                              {/* ₿AO chat: the one-time bulk-decrypt consent prompt,
+                                  mounted app-wide so any surface can trigger it. */}
+                              <DecryptConsentDialog />
                             </CashuWalletProvider>
                           </DmInboxProvider>
                         </TooltipProvider>

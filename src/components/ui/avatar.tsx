@@ -82,7 +82,7 @@ Avatar.displayName = "Avatar"
 const AvatarImage = React.forwardRef<
   HTMLImageElement,
   React.ImgHTMLAttributes<HTMLImageElement>
->(({ className, onError, src: rawSrc, ...props }, ref) => {
+>(({ className, onError, src: rawSrc, loading = 'lazy', decoding = 'async', ...props }, ref) => {
   const [hasError, setHasError] = React.useState(false)
   const hasSrcRef = React.useContext(AvatarHasSrcContext)
   const src = React.useMemo(() => sanitizeUrl(rawSrc as string | undefined), [rawSrc])
@@ -109,6 +109,8 @@ const AvatarImage = React.forwardRef<
       src={src}
       ref={ref}
       alt=""
+      loading={loading}
+      decoding={decoding}
       className={cn("absolute inset-0 h-full w-full object-cover", className)}
       onError={(e) => {
         setHasError(true)

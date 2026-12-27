@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
+import { ANDROID_APK_DOWNLOAD_URL } from '@/components/ApkDownloadLink';
 import { cn } from '@/lib/utils';
 
 interface PwaInstallButtonProps {
@@ -90,6 +91,19 @@ export function PwaInstallButton({ className, variant = 'drawer', onAction }: Pw
               <span className="font-medium text-foreground">Add to Home screen</span>.
             </p>
           )}
+          <div className="border-t border-border pt-3">
+            <p className="text-xs text-muted-foreground">
+              Prefer the native Android app?{' '}
+              <a
+                href={ANDROID_APK_DOWNLOAD_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-primary hover:underline underline-offset-2"
+              >
+                Download the APK
+              </a>
+            </p>
+          </div>
         </DialogContent>
       </Dialog>
     </>

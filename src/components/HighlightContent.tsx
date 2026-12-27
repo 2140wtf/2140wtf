@@ -4,9 +4,7 @@ import { ExternalLink, Quote } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import type { NostrEvent } from '@nostrify/nostrify';
 
-import { EmbeddedNote } from '@/components/EmbeddedNote';
-import { EmbeddedNaddr } from '@/components/EmbeddedNaddr';
-import { LinkEmbed } from '@/components/LinkEmbed';
+import { EmbeddedNote, EmbeddedNaddr, LinkEmbed } from '@/components/LazyEmbedded';
 import { isNostrId } from '@/lib/nostrId';
 import { parseAddr, type ParsedAddr } from '@/lib/parseAddr';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';

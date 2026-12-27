@@ -11,7 +11,7 @@ import { ProfileHoverCard } from '@/components/ProfileHoverCard';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useFormatMoney } from '@/hooks/useFormatMoney';
 import { extractOnchainZapRecipients, useVerifiedOnchainZap } from '@/hooks/useOnchainZaps';
-import { extractZapAmount, extractZapMessage } from '@/hooks/useEventInteractions';
+import { extractZapAmount, extractZapMessage } from '@/lib/zapEvents';
 
 import { isNostrId } from '@/lib/nostrId';
 import { getDisplayName } from '@/lib/getDisplayName';

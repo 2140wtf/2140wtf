@@ -101,6 +101,7 @@ vi.mock('@unhead/react', () => ({
 }));
 
 vi.mock('@/pets/battle', () => ({
+  RemoteBattleProvider: ({ children }: { children?: ReactNode }) => children,
   BattleArena: () => null,
   BattleControlsHelp: () => null,
   BattleSetup: () => null,

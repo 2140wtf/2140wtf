@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { extractZapAmount } from '@/hooks/useEventInteractions';
+import { extractZapAmount } from '@/lib/zapEvents';
 
 /**
  * Extracts the zap amount in sats from either a kind 9735 Lightning zap

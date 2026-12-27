@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { IDLE_PRELOAD_ROUTES, preloadRoute } from '@/lib/routePreload';
+import { IDLE_PRELOAD_ROUTES, MOBILE_IDLE_PRELOAD_ROUTES, preloadRoute } from '@/lib/routePreload';
 
 function internalPath(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) return null;
@@ -22,23 +22,41 @@ export function RoutePreloader() {
 
     let cancelled = false;
     let index = 0;
+    let delayTimer: ReturnType<typeof setTimeout> | undefined;
+
+    // Mobile browsers pay for every preloaded route in bundle bytes and main
+    // thread parse time. Only warm a couple of light, likely-next pages there
+    // (and skip on save-data / slow connections) so the feed stays responsive.
+    const narrow = typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 767px)').matches;
+    const connection = (navigator as unknown as {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    const slowConnection = connection?.saveData === true
+      || /(^|-)2g$/.test(connection?.effectiveType ?? '');
+    const routes = narrow ? MOBILE_IDLE_PRELOAD_ROUTES : IDLE_PRELOAD_ROUTES;
+    const startDelayMs = narrow ? 1_800 : 0;
+
     const scheduleNext = () => {
-      if (cancelled || index >= IDLE_PRELOAD_ROUTES.length) return;
+      if (cancelled || index >= routes.length) return;
       const run = () => {
         if (cancelled) return;
-        const path = IDLE_PRELOAD_ROUTES[index++];
+        const path = routes[index++];
         void preloadRoute(path)?.catch(() => undefined).finally(scheduleNext);
       };
       if ('requestIdleCallback' in window) {
-        window.requestIdleCallback(run, { timeout: 2_000 });
+        window.requestIdleCallback(run, { timeout: 3_000 });
       } else {
         globalThis.setTimeout(run, 250);
       }
     };
-    scheduleNext();
+    if (!slowConnection) {
+      delayTimer = globalThis.setTimeout(scheduleNext, startDelayMs);
+    }
 
     return () => {
       cancelled = true;
+      if (delayTimer) globalThis.clearTimeout(delayTimer);
       document.removeEventListener('pointerover', preloadTarget, true);
       document.removeEventListener('focusin', preloadTarget, true);
       document.removeEventListener('touchstart', preloadTarget, true);

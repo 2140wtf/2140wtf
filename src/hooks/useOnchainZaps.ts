@@ -2,7 +2,6 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useNostr } from '@nostrify/react';
 import type { NostrEvent } from '@nostrify/nostrify';
 
-import { fetchTxDetail, nostrPubkeyToBitcoinAddress } from '@/lib/bitcoin';
 import { useAppContext } from '@/hooks/useAppContext';
 import { isNostrId } from '@/lib/nostrId';
 /** A single verified on-chain zap, with the amount that actually paid the recipient on-chain. */
@@ -116,6 +115,10 @@ export async function verifyOnchainZap(
   // Reject self-zaps — the sender's pubkey appearing in ANY p tag means
   // they're paying themselves, which is trivial to fabricate.
   if (recipientPubkeys.includes(event.pubkey)) return null;
+
+  // The bitcoin helpers pull the heavy PSBT/signing bundle; load them only
+  // when a zap card actually verifies on-chain (never on initial feed paint).
+  const { fetchTxDetail, nostrPubkeyToBitcoinAddress } = await import('@/lib/bitcoin');
 
   // Derive the expected Taproot address for each recipient, plus the
   // sender's so we can exclude change outputs.

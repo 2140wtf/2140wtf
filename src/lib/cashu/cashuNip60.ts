@@ -27,7 +27,8 @@ export const TOKEN_KIND = 7375;
 export const HISTORY_KIND = 7376;
 export const QUOTE_KIND = 7374;
 export const DELETE_KIND = 5;
-export const NUTZAP_INFO_KIND = 10019;
+import { NUTZAP_INFO_KIND } from './nutzapInfo';
+export { NUTZAP_INFO_KIND } from './nutzapInfo';
 export const NUTZAP_KIND = 9321;
 
 const UNIT = 'sat';
@@ -689,35 +690,7 @@ export async function buildNutzapInfoEvent(
 /** Parse a kind:10019 Nutzap info event into the recipient's trusted mints/relays/P2PK pubkey.
  *  When `expectedAuthor` is provided, the event must be authored by that pubkey.
  */
-export function parseNutzapInfoEvent(
-  event: NostrEvent,
-  expectedAuthor?: string,
-): { pubkey: string; mints: string[]; relays: string[] } | null {
-  if (event.kind !== NUTZAP_INFO_KIND) return null;
-  if (!verifyEvent(event)) return null;
-  if (expectedAuthor && event.pubkey.toLowerCase() !== expectedAuthor.toLowerCase()) return null;
-  const relays: string[] = [];
-  const mints: string[] = [];
-  let pubkey: string | null = null;
-  for (const tag of event.tags) {
-    if (!Array.isArray(tag) || tag.length < 2) continue;
-    const [name, value] = tag;
-    if (name === 'relay' && typeof value === 'string' && value.trim()) {
-      relays.push(value.trim());
-    } else if (name === 'mint' && typeof value === 'string') {
-      const normalized = normalizeMintUrl(value);
-      if (normalized) mints.push(normalized);
-    } else if (name === 'pubkey' && typeof value === 'string') {
-      const cleaned = value.trim().toLowerCase();
-      // Accept both x-only (64) and compressed secp256k1 (66) pubkeys.
-      if (/^[0-9a-f]{64}$/.test(cleaned) || /^0[23][0-9a-f]{64}$/.test(cleaned)) {
-        pubkey = cleaned;
-      }
-    }
-  }
-  if (!pubkey || mints.length === 0) return null;
-  return { pubkey, mints: [...new Set(mints)], relays: [...new Set(relays)] };
-}
+export { parseNutzapInfoEvent } from './nutzapInfo';
 
 /** Build a kind:9321 Nutzap event. Signed by the sender's identity key. */
 export async function buildNutzapEvent(

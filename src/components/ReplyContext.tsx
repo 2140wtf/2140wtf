@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-import { EmbeddedNote } from '@/components/EmbeddedNote';
+import { EmbeddedNote } from '@/components/LazyEmbedded';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ProfileHoverCard } from '@/components/ProfileHoverCard';

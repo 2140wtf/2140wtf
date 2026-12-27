@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 
 import { useAppContext } from '@/hooks/useAppContext';
 import { useBtcPrice } from '@/hooks/useBtcPrice';
-import { satsToUSD } from '@/lib/bitcoin';
+import { satsToUSD } from '@/lib/bitcoinFormat';
 import { formatNumber } from '@/lib/formatNumber';
 import type { CurrencyDisplay } from '@/contexts/AppContext';
 

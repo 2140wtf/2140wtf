@@ -1,23 +1,8 @@
-import { createContext, useMemo, useCallback } from 'react';
+import { createContext, lazy, Suspense, useEffect, useState } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useAppContext } from '@/hooks/useAppContext';
-import { useCashuSeed } from '@/hooks/useCashuSeed';
-import { useNip60Sync } from '@/hooks/useNip60Sync';
-import { useNutzapReceiver } from '@/hooks/useNutzapReceiver';
-import {
-  useCashuWallet,
-  type CashuWalletState,
-  type CashuWalletActions,
-} from '@/hooks/useCashuWallet';
-import {
-  syncCashuState,
-  restoreCashuState as fetchCashuBackup,
-  type CashuBackupPayload,
-} from '@/lib/cashu/cashuBackup';
-import { usePublishPreferences } from '@/hooks/usePublishPreferences';
-import { useToast } from '@/hooks/useToast';
-import { devLog } from '@/lib/cashu/devLog';
+import type { CashuWalletState, CashuWalletActions } from '@/hooks/useCashuWallet';
+import type { CashuBackupPayload } from '@/lib/cashu/cashuBackup';
 
 export interface CashuWalletContextValue extends CashuWalletState, CashuWalletActions {
   /** True while the encrypted BIP39 seed is being loaded or generated. */
@@ -36,97 +21,133 @@ export interface CashuWalletContextValue extends CashuWalletState, CashuWalletAc
 
 const CashuWalletContext = createContext<CashuWalletContextValue | null>(null);
 
+const CashuWalletRuntime = lazy(() =>
+  import('./CashuWalletRuntime').then((m) => ({ default: m.CashuWalletRuntime })),
+);
+
+/** Safe read-only value rendered until the lazy wallet runtime mounts. */
+function createPendingWalletValue(): CashuWalletContextValue {
+  return {
+    wallet: null,
+    mintUrl: '',
+    allMints: [],
+    mintInfo: null,
+    balances: {},
+    totalBalance: 0,
+    transactions: [],
+    seedPhrase: '',
+    isNewWallet: false,
+    showSeedBackup: false,
+    loading: false,
+    error: '',
+    success: '',
+    backupStatus: 'idle',
+    nip60Status: 'idle',
+    lastBackupAt: null,
+    nutzaps: [],
+    seedLoading: false,
+    seedError: null,
+    seedAvailable: false,
+    retrySeed: () => {},
+    regenerateSeed: () => {},
+    fetchBackup: async () => null,
+    setMintUrl: () => {},
+    addCustomMint: () => {},
+    removeCustomMint: async () => ({ status: 'rejected' }),
+    handleSeedBackupConfirm: async () => {},
+    calculateAllBalances: async () => {},
+    receiveToken: async () => 0,
+    sendToken: async () => null,
+    sendTokenToOutbox: async () => null,
+    wasLastSendAmbiguous: () => false,
+    sendLockedToken: async () => null,
+    sendMultisigLockedToken: async () => null,
+    receiveLockedToken: async () => 0,
+    sweepWalletLockedToken: async () => 0,
+    getWalletP2pkPubkey: () => null,
+    requestInvoice: async () => null,
+    requestBolt12Offer: async () => null,
+    mintFromQuote: async () => false,
+    watchMintQuote: async () => () => {},
+    payInvoice: async () => ({ success: false, amount: 0 }),
+    prepareMultiPathPayment: async () => null,
+    executeMultiPathPayment: async () => ({ success: false, amount: 0 }),
+    payBolt12: async () => ({ success: false, amount: 0 }),
+    sendNutzap: async () => ({ status: 'failed' }),
+    receiveNutzap: async () => {},
+    checkMintQuote: async () => null,
+    checkMeltQuote: async () => null,
+    clearError: () => {},
+    clearSuccess: () => {},
+    restoreFromBackup: async () => {},
+    recoverFromMints: async () => 0,
+  };
+}
+
 /**
  * Global Cashu wallet provider.
  *
- * - Loads or creates the per-account encrypted BIP39 seed once per login.
- * - Initializes `useCashuWallet` once so the wallet is ready from any screen.
- * - Subscribes to incoming NIP-61 Nutzaps (kind 9321) in the background.
- * - Publishes/restores NIP-60 wallet state via the user's relays.
+ * The heavy wallet runtime (seed derivation, NIP-60 sync, Nutzap receiver) is
+ * code-split and mounted after the first paint / idle, except on wallet- and
+ * payment-focused routes which load it immediately. Consumers always get a
+ * safe context object; event handlers swap in the live value once mounted.
  *
  * Place this provider inside `NostrProvider`, `AppProvider`, and
  * `DmInboxProvider` so it can use Nostr, config, and NIP-17 DM context.
  */
 export function CashuWalletProvider({ children }: { children: React.ReactNode }) {
   const { user } = useCurrentUser();
-  const { config } = useAppContext();
-  const { toast } = useToast();
-  const { isEnabled } = usePublishPreferences();
-  const nip60Sync = useNip60Sync();
+  const [runtimeReady, setRuntimeReady] = useState(false);
+  const [value, setValue] = useState<CashuWalletContextValue>(createPendingWalletValue);
 
-  const {
-    seedPhrase,
-    loading: seedLoading,
-    error: seedError,
-    available: seedAvailable,
-    retry,
-    regenerate,
-  } = useCashuSeed();
+  useEffect(() => {
+    if (!user) {
+      setRuntimeReady(false);
+      setValue(createPendingWalletValue());
+      return;
+    }
+    if (runtimeReady) return;
 
-  const relayUrls = useMemo(
-    () =>
-      (config.relayMetadata?.relays ?? [])
-        .filter((r) => r.read !== false || r.write !== false)
-        .map((r) => r.url)
-        .filter((url): url is string => typeof url === 'string' && url.length > 0),
-    [config.relayMetadata?.relays],
-  );
+    let cancelled = false;
+    const load = () => {
+      if (!cancelled) setRuntimeReady(true);
+    };
 
-  const backupCashuState = useCallback(
-    (payload: CashuBackupPayload) => {
-      if (!isEnabled('encryptedSettings')) {
-        toast({
-          title: 'Encrypted backups disabled',
-          description:
-            'Turn on “Encrypted settings” in Settings → Privacy & Publishing to back up your Cashu wallet.',
-        });
-        return Promise.resolve<string | null>(null);
+    const path = typeof window !== 'undefined' ? window.location.pathname : '';
+    if (/^\/(?:wallet|bao|market|mints|pets\/battle)/.test(path)) {
+      load();
+      return () => { cancelled = true; };
+    }
+
+    let idleId: number | undefined;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      if ('requestIdleCallback' in window) {
+        idleId = window.requestIdleCallback(load, { timeout: 2_500 });
+      } else {
+        load();
       }
-      if (!user) return Promise.resolve<string | null>(null);
-      return syncCashuState(payload, user, relayUrls);
-    },
-    [user, relayUrls, isEnabled, toast],
+    }, 600);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (idleId !== undefined && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+    };
+  }, [user, runtimeReady]);
+
+  return (
+    <CashuWalletContext.Provider value={value}>
+      {runtimeReady && user && (
+        <Suspense fallback={null}>
+          <CashuWalletRuntime onChange={setValue} />
+        </Suspense>
+      )}
+      {children}
+    </CashuWalletContext.Provider>
   );
-
-  const restoreCashuState = useCallback(
-    () => (user ? fetchCashuBackup(user, relayUrls) : Promise.resolve(null)),
-    [user, relayUrls],
-  );
-
-  const walletEnabled = !!user && !!seedPhrase && !!user.signer?.nip44;
-
-  const wallet = useCashuWallet(seedPhrase, {
-    backupCashuState,
-    restoreCashuState,
-    nip60Sync,
-    enabled: walletEnabled,
-    preferenceScope: user?.pubkey,
-  });
-
-  useNutzapReceiver(seedPhrase ?? '', wallet.allMints, wallet.receiveNutzap);
-
-  const value = useMemo<CashuWalletContextValue>(
-    () => ({
-      ...wallet,
-      seedLoading,
-      seedError,
-      seedAvailable,
-      retrySeed: retry,
-      regenerateSeed: regenerate,
-      fetchBackup: restoreCashuState,
-    }),
-    [wallet, seedLoading, seedError, seedAvailable, retry, regenerate, restoreCashuState],
-  );
-
-  if (user && !user.signer?.nip44) {
-    // Render children without a wallet when the signer lacks NIP-44. The
-    // context consumer will see seedAvailable=false and can show a helpful
-    // message rather than crashing.
-    devLog.warn('Current signer does not support NIP-44; Cashu wallet disabled.');
-  }
-
-  return <CashuWalletContext.Provider value={value}>{children}</CashuWalletContext.Provider>;
 }
 
 export { CashuWalletContext };
-

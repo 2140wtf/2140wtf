@@ -48,7 +48,7 @@ export function WotContentFilterSection({
                 <h2 id="wot-content-filter-title" className="text-sm font-semibold">
                   Content filter
                 </h2>
-                <p className="text-xs text-muted-foreground">Web of Trust · on by default</p>
+                <p className="text-xs text-muted-foreground">Web of Trust · on by default at score 21</p>
               </div>
               <Switch
                 checked={wot.enabled}
@@ -80,7 +80,7 @@ export function WotContentFilterSection({
                     max={100}
                     step={1}
                     aria-label="Minimum Web of Trust score"
-                    className="mt-2"
+                    className="mt-2 h-9 [&_[role=slider]]:size-6"
                   />
                   <p className="mt-1 text-[11px] text-muted-foreground">
                     0 turns scoring off. Scores come from NIP-85 GrapeRank assertions and

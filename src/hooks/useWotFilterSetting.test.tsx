@@ -30,14 +30,14 @@ describe('useWotFilterSetting', () => {
     mockAccount();
   });
 
-  it('protects a new account with an enabled score of 40', async () => {
+  it('protects a new account with an enabled score of 21', async () => {
     const { result } = renderHook(() => useWotFilterSetting(), { wrapper: TestApp });
 
     await waitFor(() => expect(result.current).not.toBeNull());
     expect(result.current.enabled).toBe(true);
     expect(result.current.threshold).toBe(DEFAULT_WOT_THRESHOLD);
     expect(result.current.replies).toBe(true);
-    expect(DEFAULT_WOT_THRESHOLD).toBe(40);
+    expect(DEFAULT_WOT_THRESHOLD).toBe(21);
   });
 
   it('respects the account setting restored from encrypted NIP-78 storage', async () => {

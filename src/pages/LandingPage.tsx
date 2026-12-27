@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react';
 import { CalendarEventContent } from '@/components/CalendarEventContent';
 import { ClassifiedListingContent } from '@/components/ClassifiedListingContent';
 import { PwaInstallButton } from '@/components/PwaInstallButton';
+import { ANDROID_APK_DOWNLOAD_URL, ANDROID_APK_RELEASES_URL, ApkDownloadLink } from '@/components/ApkDownloadLink';
 import { useToast } from '@/hooks/useToast';
 import { dedupeNip99Listings, isArtListing, NIP99_CLASSIFIED_KIND } from '@/lib/nip99';
 import {
@@ -190,6 +191,13 @@ export function LandingPage() {
               className="border-[var(--2140-border)] text-[var(--2140-fg)] hover:bg-[var(--2140-raised)]"
             />
           </div>
+          <div className="mt-3">
+            <ApkDownloadLink
+              variant="inline"
+              alwaysShow
+              className="text-[var(--2140-muted)] hover:text-[var(--2140-fg)]"
+            />
+          </div>
         </div>
       </section>
 
@@ -319,9 +327,17 @@ function AndroidCertBlock() {
         — if the fingerprint doesn't match, the app didn't come from us.
       </p>
       <p className="mt-2 text-xs leading-relaxed">
-        Download the latest APK from{' '}
         <a
-          href="https://github.com/2140wtf/2140wtf/releases/tag/v0.26.0-fips"
+          href={ANDROID_APK_DOWNLOAD_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium underline underline-offset-2 hover:text-[var(--2140-fg)]"
+        >
+          Download app-release.apk
+        </a>{' '}
+        or browse{' '}
+        <a
+          href={ANDROID_APK_RELEASES_URL}
           target="_blank"
           rel="noreferrer"
           className="underline underline-offset-2 hover:text-[var(--2140-fg)]"

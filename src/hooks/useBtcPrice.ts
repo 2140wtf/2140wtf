@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 
 import { useAppContext } from '@/hooks/useAppContext';
-import { fetchBtcPrice } from '@/lib/bitcoin';
+import { fetchBtcPrice } from '@/lib/btcPrice';
 
 /** Fiat currencies the marketplace can price and convert (see lib/marketplace). */
 export const SUPPORTED_FIAT_CURRENCIES = [

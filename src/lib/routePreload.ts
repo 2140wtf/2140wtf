@@ -107,3 +107,13 @@ export const IDLE_PRELOAD_ROUTES = [
   '/trends',
   '/settings',
 ] as const;
+
+/**
+ * Lighter idle-preload set for narrow/mobile viewports. Heavy routes (Pets 3D,
+ * wallet/cashu, media feeds) are left to on-demand loading so mobile data and
+ * CPU stay focused on the feed.
+ */
+export const MOBILE_IDLE_PRELOAD_ROUTES = [
+  '/notifications',
+  '/settings',
+] as const;

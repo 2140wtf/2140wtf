@@ -528,12 +528,19 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
   // viewer explicitly chose, so a missing rank must never hide them (and
   // filtering a list of follows by "do I trust my follows" is circular).
   const wotFilter = useWotFilterSetting();
+  const wotTabExempt = activeTab === 'follows' || activeTab === 'loved';
   const wotActive =
     !!user &&
     !kinds &&
     wotFilter.enabled &&
-    activeTab !== 'follows' &&
-    activeTab !== 'loved';
+    !wotTabExempt;
+  // Keep the WoT score control visible whenever the filter is on (including
+  // on the Follows/Loved tabs, which are exempt), so it is discoverable and
+  // adjustable on mobile instead of hiding behind a tab-bar button.
+  const wotBarVisible = !!user && !kinds && wotFilter.enabled;
+  const wotExemptNotice = wotTabExempt
+    ? (activeTab === 'follows' ? 'Follows are never filtered' : 'Loved is never filtered')
+    : undefined;
   const wotAuthors = useMemo(
     () => (wotActive ? visibleItems.map((item) => item.event.pubkey) : []),
     [wotActive, visibleItems],
@@ -765,7 +772,7 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
 
       {/* Feed content — saved feed tab gets its own stream */}
       {user && <div style={{ height: ARC_OVERHANG_PX }} />}
-      {wotActive && wotAuthors.length > 0 && (
+      {wotBarVisible && (
         <WotFilterBar
           threshold={wotFilter.threshold}
           onThresholdChange={wotFilter.setThreshold}
@@ -773,9 +780,10 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
           hiddenCount={wotHiddenCount}
           scoredCount={wotScored}
           totalCount={wotTotal}
-          isLoading={wotLoading}
-          isError={wotError}
+          isLoading={wotActive && wotLoading}
+          isError={wotActive && wotError}
           onRetry={() => wotRefetch()}
+          exemptNotice={wotExemptNotice}
         />
       )}
       {activeHashtag ? (
@@ -803,7 +811,7 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
                     reactedBy={item.reactedBy}
                     zappedBy={item.zappedBy}
                     profileZapRecipient={item.profileZapRecipient}
-                    className="border rounded-lg"
+                    className="feed-card border rounded-lg"
                   />
                 ))}
               </div>
@@ -818,6 +826,7 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
                     reactedBy={item.reactedBy}
                     zappedBy={item.zappedBy}
                     profileZapRecipient={item.profileZapRecipient}
+                    className="feed-card"
                   />
                 ))}
               </div>

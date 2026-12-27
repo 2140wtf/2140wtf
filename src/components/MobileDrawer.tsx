@@ -30,6 +30,7 @@ import { useToast } from '@/hooks/useToast';
 import { Input } from '@/components/ui/input';
 import { ProfileSearchDropdown } from '@/components/ProfileSearchDropdown';
 import { PwaInstallButton } from '@/components/PwaInstallButton';
+import { ApkDownloadLink } from '@/components/ApkDownloadLink';
 import { resolveTheme, resolveThemeConfig } from '@/themes';
 import { getDisplayName as sharedDisplayName } from '@/lib/getDisplayName';
 
@@ -331,8 +332,9 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
                 />
               </div>
 
-              {/* Install as a home-screen app (PWA) — no store/APK needed */}
+              {/* Install as a home-screen app (PWA), with the Android APK below it */}
               <PwaInstallButton />
+              <ApkDownloadLink variant="drawer" onAction={handleClose} />
 
               {/* Nav items — scrollable */}
               <nav
@@ -400,8 +402,9 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
                 />
               </div>
 
-              {/* Install as a home-screen app (PWA) — no store/APK needed */}
+              {/* Install as a home-screen app (PWA), with the Android APK below it */}
               <PwaInstallButton />
+              <ApkDownloadLink variant="drawer" onAction={handleClose} />
 
               {/* Nav items — scrollable */}
               <nav className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-1">
