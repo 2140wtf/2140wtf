@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useAppContext } from '@/hooks/useAppContext';
@@ -21,7 +21,7 @@ import type { CashuWalletContextValue } from '@/contexts/CashuWalletContext';
  * Loaded lazily by CashuWalletProvider after first paint so plain feed
  * visitors do not parse/execute the cashu stack on startup.
  */
-export function CashuWalletRuntime({
+export const CashuWalletRuntime = memo(function CashuWalletRuntime({
   onChange,
 }: {
   onChange: (value: CashuWalletContextValue) => void;
@@ -105,4 +105,4 @@ export function CashuWalletRuntime({
   }
 
   return null;
-}
+});

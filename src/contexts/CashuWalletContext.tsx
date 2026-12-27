@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useEffect, useState } from 'react';
+import { createContext, useEffect, useState, type ComponentType } from 'react';
 
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import type { CashuWalletState, CashuWalletActions } from '@/hooks/useCashuWallet';
@@ -21,9 +21,9 @@ export interface CashuWalletContextValue extends CashuWalletState, CashuWalletAc
 
 const CashuWalletContext = createContext<CashuWalletContextValue | null>(null);
 
-const CashuWalletRuntime = lazy(() =>
-  import('./CashuWalletRuntime').then((m) => ({ default: m.CashuWalletRuntime })),
-);
+type CashuWalletRuntimeComponent = ComponentType<{
+  onChange: (value: CashuWalletContextValue) => void;
+}>;
 
 /** Safe read-only value rendered until the lazy wallet runtime mounts. */
 function createPendingWalletValue(): CashuWalletContextValue {
@@ -97,20 +97,26 @@ function createPendingWalletValue(): CashuWalletContextValue {
  */
 export function CashuWalletProvider({ children }: { children: React.ReactNode }) {
   const { user } = useCurrentUser();
-  const [runtimeReady, setRuntimeReady] = useState(false);
+  const [Runtime, setRuntime] = useState<CashuWalletRuntimeComponent | null>(null);
   const [value, setValue] = useState<CashuWalletContextValue>(createPendingWalletValue);
 
   useEffect(() => {
     if (!user) {
-      setRuntimeReady(false);
       setValue(createPendingWalletValue());
       return;
     }
-    if (runtimeReady) return;
+    if (Runtime) return;
 
     let cancelled = false;
     const load = () => {
-      if (!cancelled) setRuntimeReady(true);
+      if (cancelled) return;
+      import('./CashuWalletRuntime')
+        .then((m) => {
+          if (!cancelled) setRuntime(() => m.CashuWalletRuntime);
+        })
+        .catch((error) => {
+          console.warn('Failed to load Cashu wallet runtime:', error);
+        });
     };
 
     const path = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -136,15 +142,11 @@ export function CashuWalletProvider({ children }: { children: React.ReactNode })
         window.cancelIdleCallback(idleId);
       }
     };
-  }, [user, runtimeReady]);
+  }, [user, Runtime]);
 
   return (
     <CashuWalletContext.Provider value={value}>
-      {runtimeReady && user && (
-        <Suspense fallback={null}>
-          <CashuWalletRuntime onChange={setValue} />
-        </Suspense>
-      )}
+      {Runtime && user && <Runtime key={user.pubkey} onChange={setValue} />}
       {children}
     </CashuWalletContext.Provider>
   );
