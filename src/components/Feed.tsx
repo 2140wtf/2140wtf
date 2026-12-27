@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { usePageRefresh } from '@/hooks/usePageRefresh';
 import { ComposeBox } from '@/components/ComposeBox';
 import { LandingHero } from '@/components/LandingHero';
+import { HomeEventNotice } from '@/components/HomeEventNotice';
 import { NoteCard } from '@/components/NoteCard';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { FeedEmptyState } from '@/components/FeedEmptyState';
@@ -663,6 +664,9 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
 
   return (
     <main className="flex-1 min-w-0 min-h-dvh">
+      {/* Upcoming-event notice — home feed only, for guests and logged-in users alike. */}
+      {!kinds && feedId === 'home' && <HomeEventNotice />}
+
       {/* CTA (logged out, main feed only) */}
       {!user && !kinds && (
         <LandingHero
