@@ -697,7 +697,7 @@ export function Feed({ kinds, tagFilters, header, hideCompose, emptyMessage, fee
             const tab = id === 'follows' ? (
               <TabButton key={id} label="Follows" active={activeTab === id} onClick={() => handleSetActiveTab(id)} />
             ) : id === 'app' ? (
-              <TabButton key={id} label={config.appName} active={activeTab === id} onClick={() => handleSetActiveTab(id)} />
+              <TabButton key={id} label={config.appName} active={activeTab === id} onClick={() => handleSetActiveTab(id)} brand />
             ) : id === 'all' ? (
               <TabButton key={id} label="ALL" active={activeTab === id} onClick={() => handleSetActiveTab(id)} />
             ) : topic ? (
