@@ -4,7 +4,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { redactSecrets } from '@/lib/redactSecrets';
 import { isAllowedRelayUrl } from '@/lib/sanitizeUrl';
-import { LN } from '@getalby/sdk';
+import type { LN } from '@getalby/sdk';
 
 export interface NWCConnection {
   connectionString: string;
@@ -120,6 +120,9 @@ export function useNWCInternal(userPubkey?: string) {
     }
 
     try {
+      // Load the NWC SDK only when a connection is actually added; the feed
+      // and every regular Nostr session should not pay for it up front.
+      const { LN } = await import('@getalby/sdk');
       let timeoutId: NodeJS.Timeout | undefined;
       const testPromise = new Promise((resolve, reject) => {
         try {
@@ -226,6 +229,7 @@ export function useNWCInternal(userPubkey?: string) {
 
     let client: LN;
     try {
+      const { LN } = await import('@getalby/sdk');
       let clientTimeoutId: NodeJS.Timeout | undefined;
       const clientPromise = new Promise<LN>((resolve, reject) => {
         try {

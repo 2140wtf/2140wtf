@@ -284,6 +284,7 @@ function GridImage({
             loaded ? 'opacity-100' : 'opacity-0',
           )}
           loading="lazy"
+          decoding="async"
           onLoad={(e) => {
             setLoaded(true);
             setFailed(false);

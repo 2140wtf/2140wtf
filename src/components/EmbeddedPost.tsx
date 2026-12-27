@@ -1,7 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 
-import { EmbeddedNote } from '@/components/EmbeddedNote';
-import { EmbeddedNaddr } from '@/components/EmbeddedNaddr';
+import { EmbeddedNote, EmbeddedNaddr } from '@/components/LazyEmbedded';
 import { ProfilePreview } from '@/components/ExternalContentHeader';
 import { cn } from '@/lib/utils';
 

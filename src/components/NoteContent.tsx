@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { useMemo, useState, useCallback, useEffect, lazy, Suspense, type ReactNode } from 'react';
 import { type NostrEvent } from '@nostrify/nostrify';
 import { Link } from 'react-router-dom';
 import { nip19 } from 'nostr-tools';
@@ -6,13 +6,17 @@ import { Hash, ImageOff } from 'lucide-react';
 import { useAuthor } from '@/hooks/useAuthor';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { useProfileUrl } from '@/hooks/useProfileUrl';
-import { LinkEmbed } from '@/components/LinkEmbed';
-import { EmbeddedNote } from '@/components/EmbeddedNote';
-import { EmbeddedNaddr } from '@/components/EmbeddedNaddr';
-import { LightningInvoiceCard } from '@/components/LightningInvoiceCard';
 import { VideoPlayer } from '@/components/VideoPlayer';
-import { AudioVisualizer } from '@/components/AudioVisualizer';
-import { Lightbox, ImageGallery } from '@/components/ImageGallery';
+
+// Heavy embed renderers load only when a post actually contains that token.
+// A plain text feed no longer downloads the markdown/embed/image/video bundles.
+const LinkEmbed = lazy(() => import('@/components/LinkEmbed').then((m) => ({ default: m.LinkEmbed })));
+const EmbeddedNote = lazy(() => import('@/components/EmbeddedNote').then((m) => ({ default: m.EmbeddedNote })));
+const EmbeddedNaddr = lazy(() => import('@/components/EmbeddedNaddr').then((m) => ({ default: m.EmbeddedNaddr })));
+const LightningInvoiceCard = lazy(() => import('@/components/LightningInvoiceCard').then((m) => ({ default: m.LightningInvoiceCard })));
+const AudioVisualizer = lazy(() => import('@/components/AudioVisualizer').then((m) => ({ default: m.AudioVisualizer })));
+const ImageGallery = lazy(() => import('@/components/ImageGallery').then((m) => ({ default: m.ImageGallery })));
+const Lightbox = lazy(() => import('@/components/ImageGallery').then((m) => ({ default: m.Lightbox })));
 import { ProfileHoverCard } from '@/components/ProfileHoverCard';
 import { EmojifiedText, CustomEmojiImg } from '@/components/CustomEmoji';
 import { buildEmojiMap } from '@/lib/customEmoji';
@@ -754,29 +758,38 @@ export function NoteContent({
                 ? lightboxIndex - galleryStartIndex
                 : null;
             return (
-              <ImageGallery
-                key={i}
-                images={token.urls}
-                maxVisible={4}
-                maxGridHeight="480px"
-                imetaMap={imetaMap}
-                lightboxIndex={galleryLightboxIndex}
-                onLightboxOpen={(idx) => { setLightboxIndex(galleryStartIndex + idx); }}
-                onLightboxClose={closeLightbox}
-              />
+              <Suspense key={i} fallback={<div className="my-2 h-40 rounded-lg bg-muted" />}>
+                <ImageGallery
+                  images={token.urls}
+                  maxVisible={4}
+                  maxGridHeight="480px"
+                  imetaMap={imetaMap}
+                  lightboxIndex={galleryLightboxIndex}
+                  onLightboxOpen={(idx) => { setLightboxIndex(galleryStartIndex + idx); }}
+                  onLightboxClose={closeLightbox}
+                />
+              </Suspense>
             );
           }
           case 'link-embed':
             if (disableEmbeds) {
               return <PlainLinkFallback key={i} url={token.url} />;
             }
-            return <LinkEmbed key={i} url={token.url} className="my-2.5" hideImage={hideEmbedImages} />;
+            return (
+              <Suspense key={i} fallback={<PlainLinkFallback url={token.url} />}>
+                <LinkEmbed url={token.url} className="my-2.5" hideImage={hideEmbedImages} />
+              </Suspense>
+            );
           case 'inline-link':
             // Always render a rich preview card — compact mode for inline (mid-sentence) URLs.
             if (disableEmbeds) {
               return <PlainLinkFallback key={i} url={token.url} />;
             }
-            return <LinkEmbed key={i} url={token.url} compact hideImage={hideEmbedImages} className="my-1" />;
+            return (
+              <Suspense key={i} fallback={<PlainLinkFallback url={token.url} />}>
+                <LinkEmbed url={token.url} compact hideImage={hideEmbedImages} className="my-1" />
+              </Suspense>
+            );
           case 'media-embed': {
             if (disableEmbeds) {
               return <span key={i}> <PlainLinkFallback url={token.url} /> </span>;
@@ -789,15 +802,16 @@ export function NoteContent({
             const isAudio = mime.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac|opus)(\?[^\s]*)?$/i.test(token.url);
             if (isAudio) {
               return (
-                <AudioVisualizer
-                  key={i}
-                  src={token.url}
-                  mime={imeta?.mime}
-                  avatarUrl={authorMetadata?.picture}
-                  avatarFallback={authorDisplayName[0]?.toUpperCase() ?? '?'}
-                  avatarShape={getAvatarShape(authorMetadata)}
-                  event={event}
-                />
+                <Suspense key={i} fallback={<div className="my-2 h-20 rounded-lg bg-muted" />}>
+                  <AudioVisualizer
+                    src={token.url}
+                    mime={imeta?.mime}
+                    avatarUrl={authorMetadata?.picture}
+                    avatarFallback={authorDisplayName[0]?.toUpperCase() ?? '?'}
+                    avatarShape={getAvatarShape(authorMetadata)}
+                    event={event}
+                  />
+                </Suspense>
               );
             }
             // Default: video
@@ -827,7 +841,11 @@ export function NoteContent({
                 </Link>
               );
             }
-            return <EmbeddedNote key={i} eventId={token.eventId} relays={token.relays} authorHint={token.author} className="my-2.5" />;
+            return (
+              <Suspense key={i} fallback={<div className="my-2.5 h-24 rounded-xl border border-border bg-muted/40" />}>
+                <EmbeddedNote eventId={token.eventId} relays={token.relays} authorHint={token.author} className="my-2.5" />
+              </Suspense>
+            );
           case 'naddr-embed':
             if (disableNoteEmbeds) {
               const naddrId = nip19.naddrEncode({ kind: token.addr.kind, pubkey: token.addr.pubkey, identifier: token.addr.identifier });
@@ -847,7 +865,11 @@ export function NoteContent({
             // shown above it — the card itself links to the content, matching
             // how nevent/link embeds behave. When the naddr came from a
             // non-2140 URL the card surfaces an "Open" button via `sourceUrl`.
-            return <EmbeddedNaddr key={i} addr={token.addr} className="my-2.5" sourceUrl={token.url} />;
+            return (
+              <Suspense key={i} fallback={<div className="my-2.5 h-24 rounded-xl border border-border bg-muted/40" />}>
+                <EmbeddedNaddr addr={token.addr} className="my-2.5" sourceUrl={token.url} />
+              </Suspense>
+            );
           case 'mention':
             return <NostrMention key={i} pubkey={token.pubkey} />;
           case 'nostr-link':
@@ -889,7 +911,11 @@ export function NoteContent({
             if (disableEmbeds) {
               return <span key={i} className="text-primary break-all">{token.invoice}</span>;
             }
-            return <LightningInvoiceCard key={i} invoice={token.invoice} />;
+            return (
+              <Suspense key={i} fallback={<div className="my-2 h-16 rounded-xl border border-border bg-muted/40" />}>
+                <LightningInvoiceCard invoice={token.invoice} />
+              </Suspense>
+            );
         }
       })}
 
@@ -900,13 +926,15 @@ export function NoteContent({
           lightboxIndex >= (tokenImageIndex.get(i) ?? 0) &&
           lightboxIndex < (tokenImageIndex.get(i) ?? 0) + t.urls.length,
       ) && (
-        <Lightbox
-          images={allImages}
-          currentIndex={lightboxIndex}
-          onClose={closeLightbox}
-          onNext={goNext}
-          onPrev={goPrev}
-        />
+        <Suspense fallback={null}>
+          <Lightbox
+            images={allImages}
+            currentIndex={lightboxIndex}
+            onClose={closeLightbox}
+            onNext={goNext}
+            onPrev={goPrev}
+          />
+        </Suspense>
       )}
     </Wrapper>
   );
@@ -1004,6 +1032,7 @@ function InlineImage({ url, onClick }: { url: string; onClick: (e: React.MouseEv
           alt=""
           className="block w-full h-auto rounded-lg hover:opacity-90 transition-opacity"
           loading="lazy"
+          decoding="async"
           onLoad={() => { setLoaded(true); setFailed(false); }}
           onError={() => {
             // Try the next Blossom mirror; when all candidates fail, replace

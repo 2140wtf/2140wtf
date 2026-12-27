@@ -39,8 +39,7 @@ import { Link } from "react-router-dom";
 /** Lazy-loaded markdown-heavy components — keeps react-markdown + unified pipeline out of the main feed bundle. */
 const EmbeddedArticleCard = lazy(() => import("@/components/EmbeddedArticleCard").then(m => ({ default: m.EmbeddedArticleCard })));
 const PetsStateCard = lazy(() => import("@/components/PetsStateCard").then(m => ({ default: m.PetsStateCard })));
-const PetsSocialActions = lazy(() => import("@/components/PetsSocialActions").then(m => ({ default: m.PetsSocialActions })));
-import { parsePetsEvent } from "@/pets/core/lib/pets";
+const PetsFeedSocialActions = lazy(() => import("@/components/PetsFeedSocialActions").then(m => ({ default: m.PetsFeedSocialActions })));
 import { useInteractionReaction, INVENTORY_TO_REACTION } from '@/pets/ui/hooks/useInteractionReaction';
 import type { InventoryAction } from '@/pets/actions/lib/pets-action-utils';
 import {
@@ -71,7 +70,6 @@ import { BirdexContent } from "@/components/BirdexContent";
 import { ConstellationContent } from "@/components/ConstellationContent";
 import { GitRepoCard } from "@/components/GitRepoCard";
 import { HighlightContent } from "@/components/HighlightContent";
-import { CampaignContent } from "@/components/CampaignContent";
 import { ZapContent } from "@/components/ZapContent";
 import { NsiteCard } from "@/components/NsiteCard";
 import { ImageGallery } from "@/components/ImageGallery";
@@ -82,11 +80,17 @@ import { NoteContent } from "@/components/NoteContent";
 import { NoteMoreMenu } from "@/components/NoteMoreMenu";
 import { PatchCard } from "@/components/PatchCard";
 import { SafeImage } from "@/components/SafeImage";
-import { PollContent } from "@/components/PollContent";
 import { ProfileBadgesContent } from "@/components/ProfileBadgesContent";
 import { ProfileCard } from "@/components/ProfileCard";
 import { ProfileHoverCard } from "@/components/ProfileHoverCard";
 const PullRequestCard = lazy(() => import("@/components/PullRequestCard").then(m => ({ default: m.PullRequestCard })));
+const ZapDialog = lazy(() => import("@/components/ZapDialog").then(m => ({ default: m.ZapDialog })));
+const ZapPollVoteButton = lazy(() => import("@/components/ZapPollVoteButton").then(m => ({ default: m.ZapPollVoteButton })));
+const PollContent = lazy(() => import("@/components/PollContent").then(m => ({ default: m.PollContent })));
+const CampaignContent = lazy(() => import("@/components/CampaignContent").then(m => ({ default: m.CampaignContent })));
+const ZapstoreAppContent = lazy(() => import("@/components/ZapstoreAppContent").then(m => ({ default: m.ZapstoreAppContent })));
+const ZapstoreReleaseContent = lazy(() => import("@/components/ZapstoreReleaseContent").then(m => ({ default: m.ZapstoreReleaseContent })));
+const ZapstoreAssetContent = lazy(() => import("@/components/ZapstoreReleaseContent").then(m => ({ default: m.ZapstoreAssetContent })));
 import { ReactionButton } from "@/components/ReactionButton";
 import { ReplyComposeModal } from "@/components/ReplyComposeModal";
 import { ReplyContext } from "@/components/ReplyContext";
@@ -95,8 +99,6 @@ import { ThemeContent } from "@/components/ThemeContent";
 import { UnknownKindContent } from "@/components/UnknownKindContent";
 import { LoveListContent } from "@/components/LoveListContent";
 import { VanishCardCompact } from "@/components/VanishEventContent";
-import { ZapstoreAppContent } from "@/components/ZapstoreAppContent";
-import { ZapstoreReleaseContent, ZapstoreAssetContent } from "@/components/ZapstoreReleaseContent";
 import { AppHandlerContent } from "@/components/AppHandlerContent";
 import { GroupChatCard } from "@/components/group-chat/GroupChatCard";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -106,8 +108,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { VoiceMessagePlayer } from "@/components/VoiceMessagePlayer";
-import { ZapDialog } from "@/components/ZapDialog";
-import { ZapPollVoteButton } from "@/components/ZapPollVoteButton";
+
 import { useAppContext } from "@/hooks/useAppContext";
 import { useAuthor } from "@/hooks/useAuthor";
 import { useCanReceiveZaps } from "@/hooks/useCanReceiveZaps";
@@ -119,14 +120,14 @@ import { useProfileUrl } from "@/hooks/useProfileUrl";
 import { useEventStats } from "@/hooks/useTrending";
 import { useVideoThumbnail } from "@/hooks/useVideoThumbnail";
 import { useFormatMoney } from "@/hooks/useFormatMoney";
-import { extractZapMessage } from "@/hooks/useEventInteractions";
+import { extractZapMessage } from "@/lib/zapEvents";
 import { getZapAmountSats, getZapSenderPubkey } from "@/lib/zapHelpers";
 import { extractOnchainZapRecipients } from "@/hooks/useOnchainZaps";
 import { getContentWarning } from "@/lib/contentWarning";
 import { usePollVoteLabel } from "@/hooks/usePollVoteLabel";
 import { getParentEventHints, isReplyEvent } from "@/lib/nostrEvents";
 import { isMediaDominantPost } from "@/lib/noteContent";
-import { timeAgo, useNow } from "@/lib/timeAgo";
+import { RelativeTime } from "@/components/RelativeTime";
 import { formatNumber } from "@/lib/formatNumber";
 import { publishedAtAction } from "@/lib/publishedAtAction";
 import { parseBadgeSet } from "@/lib/parseBadgeSet";
@@ -232,8 +233,8 @@ export interface ActorRowProps {
   label: string;
   /** Extra inline elements after the label (e.g. zap amount). */
   extra?: ReactNode;
-  /** Formatted timestamp string (e.g. timeAgo or full date). */
-  timestampLabel: string;
+  /** Formatted timestamp content (e.g. RelativeTime or a fixed date). */
+  timestampLabel: ReactNode;
 }
 
 export function ActorRow({ pubkey, profileUrl, avatarShape, picture, displayName, authorEvent, isLoading, label, extra, timestampLabel }: ActorRowProps) {
@@ -363,8 +364,6 @@ export const NoteCard = memo(function NoteCard({
 }: NoteCardProps) {
   const { config } = useAppContext();
   const { user } = useCurrentUser();
-  // Shared 30s tick so relative timestamps ("3m", "2h") don't freeze.
-  const now = useNow();
   const author = useAuthor(event.pubkey);
   // Love List membership — shows a small heart next to loved authors' names.
   const { isLoved } = useLoveList();
@@ -413,6 +412,8 @@ export const NoteCard = memo(function NoteCard({
   const { data: stats } = useEventStats(event.id, event);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [replyOpen, setReplyOpen] = useState(false);
+  // Mount the wallet-heavy zap dialog only after the user taps Zap.
+  const [zapTarget, setZapTarget] = useState<NostrEvent | null>(null);
   // Separate modal state for the profile-zap action bar, which targets the
   // recipient's kind-0 profile event rather than the zap event itself.
   const [recipientMoreMenuOpen, setRecipientMoreMenuOpen] = useState(false);
@@ -523,12 +524,17 @@ export const NoteCard = memo(function NoteCard({
   );
   const isProfile = event.kind === 0;
   const isPetsState = event.kind === 31124;
-  const petsCompanion = useMemo(() => isPetsState ? parsePetsEvent(event) : null, [event, isPetsState]);
+  // Cheap tag peek for the feed card; the full Pets parser loads lazily only
+  // when the social-action popover or state card actually renders.
+  const petsStage = isPetsState ? event.tags.find((tag) => tag[0] === 'stage')?.[1] : undefined;
+  const petsSocialOpen = isPetsState
+    ? event.tags.some((tag) => tag[0] === 'social' && tag[1] === 'open')
+    : false;
   const showPetsInteract = isPetsState
     && !!user
     && user.pubkey !== event.pubkey
-    && !!petsCompanion?.socialOpen
-    && petsCompanion?.stage !== 'egg';
+    && petsSocialOpen
+    && petsStage !== 'egg';
   const isDevKind = isGitRepo || isPatch || isPullRequest || isCustomNip || isNsite;
   const isTextNote =
     !isShortVideo &&
@@ -695,7 +701,9 @@ export const NoteCard = memo(function NoteCard({
             <ShortVideoMedia imeta={imeta} hashtags={hashtags} />
           </>
         ) : isPoll ? (
-          <PollContent event={event} />
+          <Suspense fallback={<div className="mt-2 h-24 rounded-xl border border-border bg-muted/40" />}>
+            <PollContent event={event} />
+          </Suspense>
         ) : isBirdDetection ? (
           <BirdDetectionContent event={event} />
         ) : isBirdex ? (
@@ -755,19 +763,25 @@ export const NoteCard = memo(function NoteCard({
         ) : isZapstoreApp ? (
           <div className="mt-2 rounded-xl border border-border overflow-hidden transition-all duration-300 hover:shadow-md hover:border-primary/20">
             <div className="px-3.5 pb-3.5 pt-3">
-              <ZapstoreAppContent event={event} compact />
+              <Suspense fallback={<Skeleton className="h-24 w-full rounded-lg" />}>
+                <ZapstoreAppContent event={event} compact />
+              </Suspense>
             </div>
           </div>
         ) : isZapstoreRelease ? (
           <div className="mt-2 rounded-xl border border-border overflow-hidden transition-all duration-300 hover:shadow-md hover:border-primary/20">
             <div className="px-3.5 pb-3.5 pt-3">
-              <ZapstoreReleaseContent event={event} compact />
+              <Suspense fallback={<Skeleton className="h-24 w-full rounded-lg" />}>
+                <ZapstoreReleaseContent event={event} compact />
+              </Suspense>
             </div>
           </div>
         ) : isZapstoreAsset ? (
           <div className="mt-2 rounded-xl border border-border overflow-hidden transition-all duration-300 hover:shadow-md hover:border-primary/20">
             <div className="px-3.5 pb-3.5 pt-3">
-              <ZapstoreAssetContent event={event} compact />
+              <Suspense fallback={<Skeleton className="h-24 w-full rounded-lg" />}>
+                <ZapstoreAssetContent event={event} compact />
+              </Suspense>
             </div>
           </div>
         ) : isAppHandler ? (
@@ -777,7 +791,9 @@ export const NoteCard = memo(function NoteCard({
         ) : isHighlight ? (
           <HighlightContent event={event} />
         ) : isCampaign ? (
-          <CampaignContent event={event} />
+          <Suspense fallback={<div className="mt-2 h-24 rounded-xl border border-border bg-muted/40" />}>
+            <CampaignContent event={event} />
+          </Suspense>
         ) : isRoadstrReport ? (
           <Suspense fallback={<Skeleton className="h-24 w-full rounded-lg" />}>
             <RoadstrReportContent event={event} />
@@ -853,9 +869,10 @@ export const NoteCard = memo(function NoteCard({
           <Nip05Badge nip05={nip05} pubkey={event.pubkey} />
         )}
         {nip05 && nip05Verified && <span className="shrink-0">·</span>}
-        <span className="shrink-0 hover:underline whitespace-nowrap">
-          {timeAgo(event.created_at, now)}
-        </span>
+        <RelativeTime
+          timestamp={event.created_at}
+          className="shrink-0 hover:underline whitespace-nowrap"
+        />
       </div>
     </div>
   );
@@ -945,12 +962,12 @@ export const NoteCard = memo(function NoteCard({
 
         {showPetsInteract && (
           <Suspense fallback={null}>
-            <PetsSocialActions event={t} source="pets-feed" companion={petsCompanion} onInteractionSuccess={handlePetsInteractionSuccess} />
+            <PetsFeedSocialActions event={t} onInteractionSuccess={handlePetsInteractionSuccess} />
           </Suspense>
         )}
 
         {cz && (
-          <ZapDialog target={t}>
+          <>
             <button
               type="button"
               className={cn(
@@ -959,6 +976,10 @@ export const NoteCard = memo(function NoteCard({
                 showPetsInteract ? "p-1.5 sm:p-2" : "p-2",
               )}
               title="Zap"
+              onClick={(e) => {
+                e.stopPropagation();
+                setZapTarget(t);
+              }}
             >
               <Zap
                 className={showPetsInteract ? "size-[18px] sm:size-5" : "size-5"}
@@ -970,11 +991,22 @@ export const NoteCard = memo(function NoteCard({
                 </span>
               ) : null}
             </button>
-          </ZapDialog>
+            {zapTarget && (
+              <Suspense fallback={null}>
+                <ZapDialog
+                  target={zapTarget}
+                  open
+                  onOpenChange={(open) => { if (!open) setZapTarget(null); }}
+                />
+              </Suspense>
+            )}
+          </>
         )}
 
         {t.kind === 6969 && user && (
-          <ZapPollVoteButton event={t} compact={showPetsInteract} />
+          <Suspense fallback={null}>
+            <ZapPollVoteButton event={t} compact={showPetsInteract} />
+          </Suspense>
         )}
 
         <button
@@ -1016,7 +1048,7 @@ export const NoteCard = memo(function NoteCard({
               )}
             </div>
             <div className={cn("flex-1 min-w-0", threaded && "pb-3")}>
-              <VanishCardCompact event={event} timestamp={timeAgo(event.created_at, now)} />
+              <VanishCardCompact event={event} timestamp={<RelativeTime timestamp={event.created_at} />} />
               {!compact && (
                 <>
                   {actionButtons}
@@ -1204,9 +1236,10 @@ export const NoteCard = memo(function NoteCard({
                   <Nip05Badge nip05={recipientNip05} pubkey={profileZapRecipient} />
                 )}
                 {recipientNip05 && recipientNip05Verified && <span className="shrink-0">·</span>}
-                <span className="shrink-0 hover:underline whitespace-nowrap">
-                  {timeAgo(event.created_at, now)}
-                </span>
+                <RelativeTime
+                  timestamp={event.created_at}
+                  className="shrink-0 hover:underline whitespace-nowrap"
+                />
               </div>
             </div>
           )}
@@ -1249,7 +1282,7 @@ export const NoteCard = memo(function NoteCard({
         }
         actorRow={
           <ActorRow pubkey={event.pubkey} profileUrl={profileUrl} avatarShape={avatarShape} picture={metadata?.picture}
-            displayName={displayName} authorEvent={author.data?.event} isLoading={author.isLoading} label="reacted" timestampLabel={timeAgo(event.created_at, now)} />
+            displayName={displayName} authorEvent={author.data?.event} isLoading={author.isLoading} label="reacted" timestampLabel={<RelativeTime timestamp={event.created_at} />} />
         }
         threaded={threaded} threadedLast={threadedLast} threadedLineClassName={threadedLineClassName}
         className={className} onClick={handleCardClick} onAuxClick={handleAuxClick}
@@ -1270,7 +1303,7 @@ export const NoteCard = memo(function NoteCard({
         }
         actorRow={
           <ActorRow pubkey={event.pubkey} profileUrl={profileUrl} avatarShape={avatarShape} picture={metadata?.picture}
-            displayName={displayName} authorEvent={author.data?.event} isLoading={author.isLoading} label="reposted" timestampLabel={timeAgo(event.created_at, now)} />
+            displayName={displayName} authorEvent={author.data?.event} isLoading={author.isLoading} label="reposted" timestampLabel={<RelativeTime timestamp={event.created_at} />} />
         }
         threaded={threaded} threadedLast={threadedLast} threadedLineClassName={threadedLineClassName}
         className={className} onClick={handleCardClick} onAuxClick={handleAuxClick}
@@ -1309,7 +1342,7 @@ export const NoteCard = memo(function NoteCard({
           <ActorRow pubkey={zapSenderPubkey} profileUrl={zapSenderUrl} avatarShape={zapSenderShape} picture={zapSenderMeta?.picture}
             displayName={zapSenderName} authorEvent={zapSender.data?.event} isLoading={zapSender.isLoading}
             label={isMultiRecipientOnchainZap ? `zapped ${zapRecipients.length} people` : "zapped"}
-            timestampLabel={timeAgo(event.created_at, now)}
+            timestampLabel={<RelativeTime timestamp={event.created_at} />}
             extra={zapAmountSats > 0 ? (
               <span className="text-sm font-semibold text-amber-500 shrink-0">
                 {formatMoney(zapAmountSats)}
@@ -1354,7 +1387,7 @@ export const NoteCard = memo(function NoteCard({
               </Link>
             </ProfileHoverCard>
             <span className="text-sm text-muted-foreground shrink-0">voted</span>
-            <span className="text-xs text-muted-foreground ml-auto shrink-0">{timeAgo(event.created_at, now)}</span>
+            <RelativeTime timestamp={event.created_at} className="text-xs text-muted-foreground ml-auto shrink-0" />
           </div>
         }
         threaded={threaded} threadedLast={threadedLast} threadedLineClassName={threadedLineClassName}

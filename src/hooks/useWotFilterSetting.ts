@@ -5,8 +5,12 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useEncryptedSettings } from '@/hooks/useEncryptedSettings';
 import { getStorageKey } from '@/lib/storageKey';
 
-/** Default protection for every account, including accounts without synced settings. */
-export const DEFAULT_WOT_THRESHOLD = 40;
+/**
+ * Default protection for every account, including accounts without synced
+ * settings. Kept low enough that new accounts still see real conversation
+ * (cover cut-off: 21) while filtering the obvious low-trust spam.
+ */
+export const DEFAULT_WOT_THRESHOLD = 21;
 const DEFAULT_WOT_FILTER: WotFilterSetting = {
   enabled: true,
   threshold: DEFAULT_WOT_THRESHOLD,

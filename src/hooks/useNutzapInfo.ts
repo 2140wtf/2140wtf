@@ -1,7 +1,7 @@
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 
-import { NUTZAP_INFO_KIND, parseNutzapInfoEvent } from '@/lib/cashu/cashuNip60';
+import { NUTZAP_INFO_KIND, parseNutzapInfoEvent } from '@/lib/cashu/nutzapInfo';
 
 /**
  * How long a recipient's NIP-61 receive info may take before the pane falls

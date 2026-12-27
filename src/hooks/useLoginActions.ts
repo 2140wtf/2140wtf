@@ -13,6 +13,10 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { toast } from '@/hooks/useToast';
 import { APP_RELAYS } from '@/lib/appRelays';
 import { NConnectSignerBtc } from '@/lib/bitcoin-signers';
+import {
+  clearPendingNostrConnect,
+  connectNostrConnect,
+} from '@/lib/nostrConnectSession';
 import { clearConcordQueryMemory, purgeConcordStorage } from '@/lib/purgeConcordStorage';
 
 // NOTE: This file should not be edited except for adding new login methods.
@@ -220,9 +224,15 @@ export function useLoginActions() {
       params: NostrConnectParams,
       signal?: AbortSignal,
       onStatus?: (status: NostrConnectStatus) => void,
+      opts?: { recoverSince?: number },
     ): Promise<void> {
-      const login = await NLogin.fromNostrConnect(params, nostr, { signal, onStatus });
+      const login = await connectNostrConnect(params, nostr, {
+        signal,
+        onStatus,
+        recoverSince: opts?.recoverSince,
+      });
       addAndActivate(login);
+      clearPendingNostrConnect(config.appId);
     },
     // Get the relay URLs for NIP-46 nostrconnect communication
     getRelayUrls(): string[] {

@@ -9,6 +9,7 @@ import { ExternalFavicon } from '@/components/ExternalFavicon';
 import { EmojifiedText } from '@/components/CustomEmoji';
 import { BioContent } from '@/components/BioContent';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useIsTouch } from '@/hooks/useIsMobile';
 import { useUserStatus } from '@/hooks/useUserStatus';
 import { formatNip05Display, getNip05Domain } from '@/lib/nip05';
 import { useNip05Verify } from '@/hooks/useNip05Verify';
@@ -162,6 +163,11 @@ function ProfileHoverCardBody({ pubkey }: { pubkey: string }) {
  * Shows avatar, display name, NIP-05, and bio on hover.
  */
 export function ProfileHoverCard({ pubkey, children, asChild }: ProfileHoverCardProps) {
+  const isTouch = useIsTouch();
+  // Hover previews are dead weight on touch-first phones; every card mounts
+  // several triggers, so skip the Radix wrapper entirely there.
+  if (isTouch) return <>{children}</>;
+
   return (
     <HoverCard openDelay={300} closeDelay={150}>
       <HoverCardTrigger asChild={asChild}>

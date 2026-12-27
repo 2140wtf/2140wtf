@@ -30,6 +30,12 @@ import {
   type NostrConnectStatus,
 } from '@/hooks/useLoginActions';
 import { getNsecCredential } from '@/lib/credentialManager';
+import {
+  clearPendingNostrConnect,
+  loadPendingNostrConnect,
+  markDialogNostrConnectActive,
+  savePendingNostrConnect,
+} from '@/lib/nostrConnectSession';
 import { DialogTitle } from '@radix-ui/react-dialog';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -111,63 +117,135 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
 
   const generateConnectSession = useCallback(() => {
     const relayUrls = login.getRelayUrls();
-    const params = generateNostrConnectParams(relayUrls);
     const isMobileDevice = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const callback = isMobileDevice ? `${shareOrigin}/remoteloginsuccess` : undefined;
+
+    // Reuse a still-pending pairing so a reload, retry, or reopened dialog
+    // keeps the same client key instead of asking Amber to replace a brand-new
+    // connection for the same app name.
+    const saved = loadPendingNostrConnect(config.appId);
+    const canReuse = !!saved
+      && saved.name === config.appName
+      && saved.callback === callback;
+
+    const params = canReuse ? saved.params : generateNostrConnectParams(relayUrls);
+    if (!canReuse) {
+      savePendingNostrConnect(config.appId, {
+        params,
+        name: config.appName,
+        callback,
+        createdAt: Date.now(),
+      });
+    }
     const uri = generateNostrConnectURI(params, {
       name: config.appName,
-      callback: isMobileDevice ? `${shareOrigin}/remoteloginsuccess` : undefined,
+      callback,
     });
     setNostrConnectParams(params);
     setNostrConnectUri(uri);
     setConnectError(null);
-  }, [login, config.appName, shareOrigin]);
+    if (canReuse) {
+      setHasOpenedSigner(saved.opened === true);
+    }
+  }, [login, config.appName, config.appId, shareOrigin]);
 
   useEffect(() => {
     if (!nostrConnectParams) return;
 
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+    const pending = loadPendingNostrConnect(config.appId);
+    const recoverSince = pending && pending.params.clientPubkey === nostrConnectParams.clientPubkey
+      ? Math.floor(pending.createdAt / 1000)
+      : Math.floor(Date.now() / 1000);
+    const releaseDialog = markDialogNostrConnectActive();
 
-    const startListening = async () => {
-      try {
-        await loginRef.current.nostrconnect(
-          nostrConnectParams,
-          controller.signal,
-          (status) => {
-            if (controller.signal.aborted) return;
-            setConnectStatus(status);
-          },
-        );
+    let cancelled = false;
+    let generation = 0;
+
+    const startListening = () => {
+      if (cancelled) return;
+      const attempt = ++generation;
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      setConnectError(null);
+      setConnectStatus('awaiting-connect');
+
+      loginRef.current.nostrconnect(
+        nostrConnectParams,
+        controller.signal,
+        (status) => {
+          if (cancelled || attempt !== generation || controller.signal.aborted) return;
+          setConnectStatus(status);
+        },
+        { recoverSince },
+      ).then(() => {
+        if (cancelled || attempt !== generation) return;
         if (controller.signal.aborted) return;
+        clearPendingNostrConnect(config.appId);
         onLoginRef.current();
         onCloseRef.current();
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') return;
+      }).catch((error) => {
+        if (cancelled || attempt !== generation) return;
         if (controller.signal.aborted) return;
+        if (error instanceof Error && error.name === 'AbortError') return;
         console.error('Nostrconnect failed:', error);
         setConnectStatus(null);
         setConnectError(error instanceof Error ? error.message : String(error));
-      }
+      });
     };
 
     startListening();
 
-    return () => {
-      controller.abort();
+    // Mobile browsers may freeze the tab while Amber is in the foreground, and
+    // some drop the websocket outright. Returning to the page re-opens the
+    // subscription with the same pending client key and also runs a one-shot
+    // catch-up query for relays that kept the response.
+    let wasHidden = typeof document !== 'undefined' ? document.hidden : false;
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        wasHidden = true;
+        return;
+      }
+      if (!wasHidden) return;
+      wasHidden = false;
+      startListening();
     };
-  }, [nostrConnectParams]);
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) startListening();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
 
+    return () => {
+      cancelled = true;
+      releaseDialog();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
+      abortControllerRef.current?.abort();
+    };
+  }, [nostrConnectParams, config.appId]);
+
+  const wasOpenRef = useRef(false);
   useEffect(() => {
-    if (!isOpen) {
-      setNostrConnectParams(null);
-      setNostrConnectUri('');
-      setConnectError(null);
-      setConnectStatus(null);
-      setHasOpenedSigner(false);
-      setActiveTab('secret');
-      setErrors({});
+    if (isOpen) {
+      wasOpenRef.current = true;
+      return;
     }
-  }, [isOpen]);
+    // Closing the dialog abandons a half-finished pairing. Don't run on the
+    // initial closed mount: a page reload with a persisted pending session
+    // must be able to resume it.
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      clearPendingNostrConnect(config.appId);
+    }
+    setNostrConnectParams(null);
+    setNostrConnectUri('');
+    setConnectError(null);
+    setConnectStatus(null);
+    setHasOpenedSigner(false);
+    setActiveTab('secret');
+    setErrors({});
+  }, [isOpen, config.appId]);
 
   const handleRetry = useCallback(() => {
     if (abortControllerRef.current) {
@@ -178,12 +256,31 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
     setConnectError(null);
     setConnectStatus(null);
     setHasOpenedSigner(false);
+    // Reuse the persisted pairing when it is still valid; generating a fresh
+    // client key on every retry is what made Amber offer "Replace connection".
     setTimeout(() => generateConnectSession(), 0);
   }, [generateConnectSession]);
+
+  const handleCancel = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    clearPendingNostrConnect(config.appId);
+    setNostrConnectParams(null);
+    setNostrConnectUri('');
+    setConnectError(null);
+    setConnectStatus(null);
+    setHasOpenedSigner(false);
+    setTimeout(() => generateConnectSession(), 0);
+  }, [config.appId, generateConnectSession]);
 
   const handleOpenSignerApp = () => {
     if (!nostrConnectUri) return;
     setHasOpenedSigner(true);
+    const pending = loadPendingNostrConnect(config.appId);
+    if (pending && pending.params.clientPubkey === nostrConnectParams?.clientPubkey) {
+      savePendingNostrConnect(config.appId, { ...pending, opened: true });
+    }
     window.location.href = nostrConnectUri;
   };
 
@@ -547,7 +644,7 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
               </p>
               <button
                 type='button'
-                onClick={handleRetry}
+                onClick={handleCancel}
                 className='text-sm text-primary hover:underline underline-offset-4 font-medium'
               >
                 Cancel

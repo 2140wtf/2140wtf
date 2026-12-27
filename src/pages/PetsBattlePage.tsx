@@ -25,7 +25,7 @@ import {
   useBattlePayout,
   emitBattleInteractionEvent,
 } from '@/pets/battle';
-import { useRemoteBattle } from '@/pets/battle';
+import { RemoteBattleProvider, useRemoteBattle } from '@/pets/battle';
 import { useIsLandscape, useIsTouchDevice } from '@/pets/battle/lib/useMediaQuery';
 import { Maximize, Minimize } from 'lucide-react';
 import {
@@ -51,6 +51,14 @@ import type { PetsCompanion } from '@/pets/core/lib/pets';
 import type { BattleMatchOptions } from '@/pets/battle';
 
 export default function PetsBattlePage() {
+  return (
+    <RemoteBattleProvider>
+      <PetsBattlePageInner />
+    </RemoteBattleProvider>
+  );
+}
+
+function PetsBattlePageInner() {
   const { user } = useCurrentUser();
   const navigate = useNavigate();
   const { updateProfileEvent } = useNostrPetProfile();

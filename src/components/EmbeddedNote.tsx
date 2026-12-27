@@ -28,7 +28,7 @@ import { useProfileUrl } from '@/hooks/useProfileUrl';
 import { BADGE_AWARD_KIND, BADGE_DEFINITION_KIND, isProfileBadgesEvent, parseBadgeATag, unslugify } from '@/lib/badgeUtils';
 import { useBadgeDefinitions } from '@/hooks/useBadgeDefinitions';
 import { BadgeThumbnail } from '@/components/BadgeThumbnail';
-import { extractZapAmount, extractZapSender, extractZapMessage } from '@/hooks/useEventInteractions';
+import { extractZapAmount, extractZapSender, extractZapMessage } from '@/lib/zapEvents';
 import { extractOnchainZapClaimedAmount, extractOnchainZapRecipients, useVerifiedOnchainZap } from '@/hooks/useOnchainZaps';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { useFormatMoney } from '@/hooks/useFormatMoney';

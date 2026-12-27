@@ -10,6 +10,7 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { IntroImage } from '@/components/IntroImage';
 import { useLayoutOptions } from '@/contexts/LayoutContext';
 import { PwaInstallButton } from '@/components/PwaInstallButton';
+import { ApkDownloadLink } from '@/components/ApkDownloadLink';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { toast } from '@/hooks/useToast';
 
@@ -184,17 +185,22 @@ export function SettingsPage() {
           the native shell. */}
       {showInstallCard && (
         <div className="px-4 pb-5">
-          <div className="rounded-xl border border-border bg-card p-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="rounded-full bg-primary/10 p-2 shrink-0">
-                <Smartphone className="size-4 text-primary" />
+          <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="rounded-full bg-primary/10 p-2 shrink-0">
+                  <Smartphone className="size-4 text-primary" />
+                </div>
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-sm font-semibold">Install 2140.wtf</p>
+                  <p className="text-xs text-muted-foreground">Add the app to your home screen — no app store needed.</p>
+                </div>
               </div>
-              <div className="space-y-0.5 min-w-0">
-                <p className="text-sm font-semibold">Install 2140.wtf</p>
-                <p className="text-xs text-muted-foreground">Add the app to your home screen — no app store needed.</p>
-              </div>
+              <PwaInstallButton variant="pill" className="shrink-0" />
             </div>
-            <PwaInstallButton variant="pill" className="shrink-0" />
+            <div className="border-t border-border pt-2.5">
+              <ApkDownloadLink variant="inline" alwaysShow />
+            </div>
           </div>
         </div>
       )}

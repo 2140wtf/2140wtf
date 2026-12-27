@@ -10,7 +10,7 @@ import {
 import { PortalContainerProvider } from '@/hooks/usePortalContainer';
 import { EmbeddedPost } from '@/components/EmbeddedPost';
 import { ComposeBox, type ExternalReplyRoot } from '@/components/ComposeBox';
-import { LinkEmbed } from '@/components/LinkEmbed';
+import { LinkEmbed } from '@/components/LazyEmbedded';
 import { cn } from '@/lib/utils';
 
 interface ReplyComposeModalProps {

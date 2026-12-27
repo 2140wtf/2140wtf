@@ -6,7 +6,7 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { getAvatarShape } from '@/lib/avatarShape';
 import { useAuthor } from '@/hooks/useAuthor';
-import { satsToUSD } from '@/lib/bitcoin';
+import { satsToUSD } from '@/lib/bitcoinFormat';
 import { getDisplayName } from '@/lib/getDisplayName';
 
 interface ZapSuccessScreenProps {

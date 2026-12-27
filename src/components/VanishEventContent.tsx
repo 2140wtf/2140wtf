@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -14,8 +14,8 @@ interface VanishCardCompactProps {
   event: { pubkey: string; content: string; tags: string[][] };
   /** Optional className for the outer container */
   className?: string;
-  /** Optional timestamp text shown to the right of the title */
-  timestamp?: string;
+  /** Optional timestamp content shown to the right of the title */
+  timestamp?: ReactNode;
 }
 
 /**

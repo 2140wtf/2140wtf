@@ -12,6 +12,7 @@ import { CenterColumnContext, DrawerContext, LayoutStore, LayoutStoreContext, Na
 import { NsitePlayerContext, type NsitePlayerState } from '@/contexts/NsitePlayerContext';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
+import { useMediaQuery } from '@/hooks/useIsMobile';
 import { cn } from '@/lib/utils';
 import { RoutePreloader } from '@/components/RoutePreloader';
 
@@ -39,6 +40,11 @@ function MainLayoutInner() {
   const { rightSidebar, showFAB = false, fabKind = 1, fabHref, onFabClick, fabIcon, wrapperClassName, noOverscroll, noMaxWidth, scrollContainer, hasSubHeader, hideTopBar, hideBottomNav, hideLeftSidebar, collapseLeftSidebar } = useLayoutSnapshot();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  // The desktop rail/sidebar columns are CSS-hidden on phones, but mounting
+  // them still runs their widgets, queries, and lazy chunks. Gate the mounts
+  // to the breakpoints where they are actually visible.
+  const showLeftSidebarCol = useMediaQuery('(min-width: 900px)');
+  const showRightSidebarCol = useMediaQuery('(min-width: 1024px)');
   const centerColumnRef = useRef<HTMLDivElement>(null);
   const [centerColumnEl, setCenterColumnEl] = useState<HTMLElement | null>(null);
   const { config } = useAppContext();
@@ -86,7 +92,7 @@ function MainLayoutInner() {
         wrapperClassName,
       )}>
         {/* Desktop left sidebar - hidden below sidebar breakpoint or when requested */}
-        {!hideLeftSidebar && (
+        {!hideLeftSidebar && showLeftSidebarCol && (
           <LeftSidebar collapsed={leftCollapsed || collapseLeftSidebar} onToggleCollapse={() => setLeftCollapsed((v) => !v)} />
         )}
 
@@ -136,10 +142,12 @@ function MainLayoutInner() {
                   </div>
                 )}
               </div>
-              {/* Right sidebar — render page-provided sidebar, or the widget sidebar */}
-              {rightSidebar !== undefined ? rightSidebar : (
+              {/* Right sidebar — render only on desktop where the column is visible */}
+              {showRightSidebarCol && (
                 <Suspense fallback={<div className="w-1/4 max-w-[300px] shrink-0 hidden lg:block" />}>
-                  <WidgetSidebar collapsed={rightCollapsed} onToggleCollapse={() => setRightCollapsed((v) => !v)} />
+                  {rightSidebar !== undefined ? rightSidebar : (
+                    <WidgetSidebar collapsed={rightCollapsed} onToggleCollapse={() => setRightCollapsed((v) => !v)} />
+                  )}
                 </Suspense>
               )}
             </Suspense>

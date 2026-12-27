@@ -3,6 +3,7 @@ import { useSeoMeta } from '@unhead/react';
 import { RotateCcw } from 'lucide-react';
 import { MuteSettingsInternals, SensitiveContentSection, ThemePreferencesSection, VideoAutoplaySection } from '@/components/ContentSettings';
 import { MuteListRecoveryDialog } from '@/components/MuteListRecoveryDialog';
+import { WotContentFilterSection } from '@/components/WotContentFilterSection';
 import { PageHeader } from '@/components/PageHeader';
 import { IntroImage } from '@/components/IntroImage';
 import { HelpTip } from '@/components/HelpTip';
@@ -48,6 +49,13 @@ export function ContentPage() {
       </div>
 
       <div className="p-4 space-y-0">
+
+        {/* Content filter (Web of Trust) — surfaced here too because the
+            Settings menu's "Content filter" entry and the feed bar's
+            "All content settings" link both land on this page. */}
+        <div className="mb-4">
+          <WotContentFilterSection framed={false} showLink={false} />
+        </div>
 
         {/* Muted Content Section */}
         <div>

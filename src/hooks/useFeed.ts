@@ -25,6 +25,7 @@ import {
   type FeedItem,
 } from '@/lib/feedUtils';
 import { isReplyEvent } from '@/lib/nostrEvents';
+import { anySignal, timeoutSignal } from '@/lib/abortSignal';
 import { queryWithReachability } from '@/lib/relayQuery';
 import { getStorageKey } from '@/lib/storageKey';
 import { FEED_TOPICS } from '@/lib/feedTopics';
@@ -48,6 +49,13 @@ const OVER_FETCH_MULTIPLIER = 3;
  * the same budget so a dead relay set can never hang a page.
  */
 const FEED_READ_TIMEOUT_MS = 8000;
+
+/**
+ * Kind-0 metadata is only needed to exclude accounts on a small blocked-domain
+ * list. Keep that extra round-trip short so one slow relay profile never adds
+ * seconds to every mobile feed page.
+ */
+const BLOCKED_METADATA_TIMEOUT_MS = 2_500;
 
 /** Build the union of all topic tags for the unified "All" feed. */
 function getAllTopicTags(): string[] {
@@ -152,17 +160,25 @@ async function filterBlockedDomainAuthors(
   if (authors.length === 0) return directFiltered;
 
   const cachedBlockedAuthors = new Set<string>();
+  const unknownAuthors: string[] = [];
   for (const author of authors) {
     const cached = queryClient.getQueryData<ReturnType<typeof parseAuthorEvent>>(['author', author]);
     const nip05 = cached?.metadata?.nip05;
     if (typeof nip05 === 'string' && isBlockedFeedDomainIdentifier(nip05)) cachedBlockedAuthors.add(author);
+    // A cached kind-0 already settles the blocked-domain question; don't ask
+    // the relays again for profiles the app has loaded.
+    if (!cached?.event) unknownAuthors.push(author);
+  }
+  if (unknownAuthors.length === 0) {
+    return directFiltered.filter((event) => !cachedBlockedAuthors.has(event.pubkey));
   }
 
   try {
     // Chunk the authors: a single kind-0 filter naming every author on a busy
     // page is the same relay-rejected shape the feed queries had.
+    const metadataSignal = anySignal([signal, timeoutSignal(BLOCKED_METADATA_TIMEOUT_MS)]);
     const metadataResults = await Promise.allSettled(
-      chunkAuthors(authors).map((chunk) =>
+      chunkAuthors(unknownAuthors).map((chunk) =>
         nostr.query(
           [
             {
@@ -171,7 +187,7 @@ async function filterBlockedDomainAuthors(
               limit: Math.min(500, Math.max(100, chunk.length * 4)),
             },
           ],
-          { signal },
+          { signal: metadataSignal },
         ),
       ),
     );
@@ -189,7 +205,7 @@ async function filterBlockedDomainAuthors(
     }
     return directFiltered.filter((event) => !blockedAuthors.has(event.pubkey));
   } catch {
-    return directFiltered;
+    return directFiltered.filter((event) => !cachedBlockedAuthors.has(event.pubkey));
   }
 }
 

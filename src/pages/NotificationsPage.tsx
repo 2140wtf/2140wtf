@@ -16,7 +16,7 @@ import { TabButton } from '@/components/TabButton';
 import { WotCollapsedReplies } from '@/components/WotCollapsedReplies';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useWotReplyTrust } from '@/hooks/useWotReplyTrust';
-import { useWotFilterSetting } from '@/hooks/useWotFilterSetting';
+import { DEFAULT_WOT_THRESHOLD, useWotFilterSetting } from '@/hooks/useWotFilterSetting';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useEvent } from '@/hooks/useEvent';
 import type { NostrEvent } from '@nostrify/nostrify';
@@ -314,7 +314,7 @@ export function NotificationsPage() {
               onClick={() => {
                 wotFilter.setEnabled(true);
                 wotFilter.setReplies(true);
-                if (wotFilter.threshold <= 0) wotFilter.setThreshold(40);
+                if (wotFilter.threshold <= 0) wotFilter.setThreshold(DEFAULT_WOT_THRESHOLD);
               }}
               className="mt-2 rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground"
             >

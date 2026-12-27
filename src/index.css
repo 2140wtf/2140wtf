@@ -46,6 +46,14 @@
     display: none;
   }
 
+  /* Long mobile feeds: let the browser skip layout/paint for cards well off
+     screen. `auto` keeps the real measured size once a card has rendered, so
+     scrolling back is stable. */
+  .feed-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
+  }
+
   /* Visible thin scrollbar inside the room editor modal */
   .pets-room-editor-scroll {
     scrollbar-width: thin;

@@ -11,10 +11,8 @@ import {
 } from 'lucide-react';
 import type { NostrEvent } from '@nostrify/nostrify';
 
-import { BitcoinTxPreview, BitcoinAddressPreview } from '@/components/BitcoinContentHeader';
 import { RepostIcon } from '@/components/icons/RepostIcon';
-import { EmbeddedNote } from '@/components/EmbeddedNote';
-import { EmbeddedNaddr } from '@/components/EmbeddedNaddr';
+import { EmbeddedNote, EmbeddedNaddr, BitcoinTxPreview, BitcoinAddressPreview } from '@/components/LazyEmbedded';
 import { LinkPreview } from '@/components/LinkPreview';
 import { ProfileHoverCard } from '@/components/ProfileHoverCard';
 import { ReactionEmoji } from '@/components/CustomEmoji';
