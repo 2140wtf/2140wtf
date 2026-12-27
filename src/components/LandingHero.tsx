@@ -289,6 +289,7 @@ export function LandingHero({ onLoginClick, onSignupClick, activeTab, onTabChang
                 label={appName}
                 active={activeTab === 'app'}
                 onClick={() => onTabChange('app')}
+                brand
               />
             )}
             <TabButton

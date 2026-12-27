@@ -13,6 +13,11 @@ interface TabButtonProps {
   disabled?: boolean;
   /** Extra classes forwarded to the `<button>`. */
   className?: string;
+  /**
+   * Render the label in the fixed 2140 brand orange on every theme,
+   * regardless of active state (used for the 2140.wtf home tab).
+   */
+  brand?: boolean;
   /** Optional children rendered inside the button instead of the label text. */
   children?: React.ReactNode;
 }
@@ -24,7 +29,7 @@ interface TabButtonProps {
  * - Clicking the **active** tab smooth-scrolls to the top.
  * - Switching to a **different** tab resets scroll position instantly.
  */
-export function TabButton({ label, active, onClick, disabled, className, children }: TabButtonProps) {
+export function TabButton({ label, active, onClick, disabled, className, brand, children }: TabButtonProps) {
   const ref = useRef<HTMLButtonElement>(null);
   const { onHover, scrollContainerRef } = useSubHeaderBarHover();
   const { reportSlice } = useActiveTabIndicator(active, ref);
@@ -73,7 +78,7 @@ export function TabButton({ label, active, onClick, disabled, className, childre
       disabled={disabled}
       className={cn(
         'flex-1 flex items-center justify-center py-1.5 text-sm font-medium transition-colors relative px-4 whitespace-nowrap',
-        active ? 'text-foreground' : 'text-muted-foreground',
+        brand ? 'text-[var(--2140-bitcoin)]' : active ? 'text-foreground' : 'text-muted-foreground',
         disabled && 'opacity-50 cursor-not-allowed',
         className,
       )}
