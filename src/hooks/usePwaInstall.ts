@@ -57,9 +57,25 @@ export function usePwaInstall() {
     };
   }, []);
 
-  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const isAndroid = /android/i.test(navigator.userAgent);
+  const ua = navigator.userAgent;
+  // iPadOS 13+ reports as Mac with touch; treat as iOS for install guidance.
+  const isIos = /iphone|ipad|ipod/i.test(ua)
+    || (!/android/i.test(ua) && /macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1);
+  const isAndroid = /android/i.test(ua);
   const isMobile = isIos || isAndroid;
+
+  // Browser detection (order matters: Chromium forks must be checked before
+  // generic Chrome/Safari). Used to pick install instructions that match the
+  // user's actual browser menu instead of a hard-coded "Chrome/Safari" one.
+  let browser: 'brave' | 'edge' | 'opera' | 'samsung' | 'firefox' | 'chrome' | 'safari' | 'other' = 'other';
+  const hasBraveApi = Boolean((navigator as { brave?: { isBrave?: () => Promise<boolean> } }).brave);
+  if (hasBraveApi || /brave/i.test(ua)) browser = 'brave';
+  else if (/edg(?:e|a|ios)?\//i.test(ua)) browser = 'edge';
+  else if (/op(?:r|ios)\//i.test(ua) || /opera/i.test(ua)) browser = 'opera';
+  else if (/samsungbrowser/i.test(ua)) browser = 'samsung';
+  else if (/firefox|fxios/i.test(ua)) browser = 'firefox';
+  else if (/chrome|crios/i.test(ua)) browser = 'chrome';
+  else if (/safari/i.test(ua)) browser = 'safari';
   // Show the install entry point on any mobile browser. Chrome/Edge only fire
   // `beforeinstallprompt` when the site passes all installability checks; on
   // Android browsers that haven't fired it yet (or never will, e.g. in-app
@@ -79,5 +95,5 @@ export function usePwaInstall() {
     return 'instructions';
   }, [deferred]);
 
-  return { canInstall, installed, isIos, isAndroid, isMobile, promptInstall };
+  return { canInstall, installed, isIos, isAndroid, isMobile, browser, promptInstall };
 }

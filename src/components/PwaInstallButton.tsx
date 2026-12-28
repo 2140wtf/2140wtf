@@ -27,12 +27,13 @@ interface PwaInstallButtonProps {
  * "Install app" button — lets mobile users add 2140.wtf to their home
  * screen as a PWA, no app store or APK needed.
  *
- * Chrome/Android: triggers the native install prompt. iOS Safari: opens a
- * dialog explaining Share → Add to Home Screen. Renders nothing when the
- * app is already installed or running inside the native (Capacitor) shell.
+ * Chromium/Android: triggers the native install prompt when available.
+ * Mobile browsers that never fire it open a dialog with instructions for
+ * the browser's own menu. Renders nothing when the app is already installed
+ * or running inside the native (Capacitor) shell.
  */
 export function PwaInstallButton({ className, variant = 'drawer', onAction }: PwaInstallButtonProps) {
-  const { canInstall, isIos, isAndroid, promptInstall } = usePwaInstall();
+  const { canInstall, isIos, isAndroid, browser, promptInstall } = usePwaInstall();
   const [instructionsOpen, setInstructionsOpen] = useState(false);
 
   if (Capacitor.isNativePlatform() || !canInstall) return null;
@@ -71,19 +72,73 @@ export function PwaInstallButton({ className, variant = 'drawer', onAction }: Pw
             </DialogDescription>
           </DialogHeader>
           {isIos ? (
-            <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
-              <li className="flex items-center gap-1.5">
-                Tap the <Share className="size-4 shrink-0" /> Share button in Safari.
-              </li>
-              <li>Scroll down and tap <span className="font-medium text-foreground">Add to Home Screen</span>.</li>
-              <li>Tap <span className="font-medium text-foreground">Add</span> — done, the app is on your home screen.</li>
-            </ol>
+            browser === 'safari' ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li className="flex items-center gap-1.5">
+                  Tap the <Share className="size-4 shrink-0" /> Share button in Safari.
+                </li>
+                <li>Scroll down and tap <span className="font-medium text-foreground">Add to Home Screen</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done, the app is on your home screen.</li>
+              </ol>
+            ) : browser === 'firefox' ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li>Tap the menu (≡) at the bottom of the screen.</li>
+                <li>Choose <span className="font-medium text-foreground">Share</span>, then <span className="font-medium text-foreground">Add to Home Screen</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            ) : browser === 'chrome' ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li className="flex items-center gap-1.5">
+                  Tap the <Share className="size-4 shrink-0" /> Share icon in the address bar.
+                </li>
+                <li>Choose <span className="font-medium text-foreground">Add to Home Screen</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            ) : (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li>Open your browser's menu or Share sheet.</li>
+                <li>Choose <span className="font-medium text-foreground">Add to Home Screen</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            )
           ) : isAndroid ? (
-            <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
-              <li>Tap Chrome's menu (⋮) in the top-right.</li>
-              <li>Choose <span className="font-medium text-foreground">Add to Home screen</span> or <span className="font-medium text-foreground">Install app</span>.</li>
-              <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
-            </ol>
+            browser === 'firefox' ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li>Tap Firefox's menu (⋮) in the bottom-right.</li>
+                <li>Choose <span className="font-medium text-foreground">Install</span> or <span className="font-medium text-foreground">Add to Home screen</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            ) : browser === 'brave' ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li>Tap Brave's menu (⋮).</li>
+                <li>Choose <span className="font-medium text-foreground">Add to Home screen</span> or <span className="font-medium text-foreground">Install app</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            ) : browser === 'samsung' ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li>Tap Samsung Internet's menu (≡).</li>
+                <li>Choose <span className="font-medium text-foreground">Add page to</span> → <span className="font-medium text-foreground">Home screen</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            ) : browser === 'opera' ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li>Tap Opera's menu.</li>
+                <li>Choose <span className="font-medium text-foreground">Home screen</span> or <span className="font-medium text-foreground">Add to home screen</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            ) : browser === 'edge' ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li>Tap Edge's menu (⋯).</li>
+                <li>Choose <span className="font-medium text-foreground">Add to phone</span> or <span className="font-medium text-foreground">Install app</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            ) : (
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+                <li>Tap your browser's menu (⋮) — usually top-right.</li>
+                <li>Choose <span className="font-medium text-foreground">Add to Home screen</span> or <span className="font-medium text-foreground">Install app</span>.</li>
+                <li>Tap <span className="font-medium text-foreground">Add</span> — done.</li>
+              </ol>
+            )
           ) : (
             <p className="text-sm text-muted-foreground">
               Open your browser menu and choose{' '}

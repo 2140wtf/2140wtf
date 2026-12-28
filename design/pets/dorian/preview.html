@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dorian – hero pet redesign</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 40px 24px 64px;
+      font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #2a1e5a, #161029 55%, #0c0918);
+      color: #f4efff;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    h1 { font-size: clamp(32px, 5vw, 56px); margin: 0 0 4px; letter-spacing: -0.02em; }
+    .sub { opacity: .72; margin: 0 0 28px; font-size: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+    .card {
+      background: rgba(255, 255, 255, .06); border: 1px solid rgba(255,255,255,.08);
+      border-radius: 28px; padding: 20px; box-shadow: 0 18px 50px rgba(0,0,0,.35);
+    }
+    .card img { width: 100%; height: auto; display: block; border-radius: 18px; }
+    .label { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .55; margin: 0 0 12px; }
+    .stage { background: radial-gradient(circle at 50% 35%, #3a2c72, #191230); border-radius: 18px; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .stage img { max-width: 100%; height: auto; }
+    .round { width: 220px; border-radius: 50%; margin: 0 auto; display: block; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .chip { font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+    .chip.orange { background: rgba(247,147,26,.16); border-color: rgba(247,147,26,.4); color: #ffbe6b; }
+    .chip.green { background: rgba(136,184,64,.16); border-color: rgba(136,184,64,.4); color: #c7e88b; }
+    .row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin-top: 20px; }
+    a { color: #ffbe6b; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Dorian</h1>
+    <p class="sub">Second hero v0.4 — stylized green Dorian Nakamoto: round wire glasses, hooded tired eyes, broad nose, strong downturned purse-lipped frown, huge electric-orange frizz halo, tailored magenta-purple pinstripe suit, arms crossed with green hand, black studio.</p>
+
+    <div class="grid">
+      <div class="card" style="grid-column: span 2;">
+        <p class="label">Hero render</p>
+        <img src="renders/dorian_hero_3q.png?v=4" alt="Dorian hero render" />
+      </div>
+      <div class="card">
+        <p class="label">Idle loop (512, transparent)</p>
+        <div class="stage"><img src="export/dorian_idle.webp?v=4" alt="Dorian idle animation" /></div>
+      </div>
+      <div class="card">
+        <p class="label">Greet loop (512, transparent)</p>
+        <div class="stage"><img src="export/dorian_greet.webp?v=4" alt="Dorian greet animation" /></div>
+      </div>
+      <div class="card">
+        <p class="label">Round avatar / 240 preview</p>
+        <img class="round" src="renders/dorian_avatar_512.png?v=4" alt="Dorian round avatar" />
+      </div>
+      <div class="card">
+        <p class="label">Front</p>
+        <img src="renders/dorian_front.png?v=4" alt="Dorian front" />
+      </div>
+    </div>
+
+    <div class="chips">
+      <span class="chip green">#8CBF45 green skin</span>
+      <span class="chip orange">#FF4F00 orange halo</span>
+      <span class="chip">#8E16BE purple pinstripe suit</span>
+      <span class="chip orange">#F7931A ₿ tie glyphs</span>
+      <span class="chip">matte / felt grain</span>
+      <span class="chip">Idle 36f @ 24fps</span>
+      <span class="chip">Greet 24f @ 24fps</span>
+      <span class="chip">GLB 6.5 MB · 2 clips</span>
+    </div>
+    <p style="margin-top:24px; font-size:14px; opacity:.7;"><a href="../index.html">← all heroes</a></p>
+  </div>
+</body>
+</html>
