@@ -1,0 +1,117 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useSparkWallet } from './useSparkWallet';
+
+const mocks = vi.hoisted(() => ({
+  openSparkWallet: vi.fn(),
+  unsubscribe: vi.fn(),
+  cleanup: vi.fn(),
+}));
+
+vi.mock('@/lib/spark', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/spark')>();
+  return { ...actual, openSparkWallet: mocks.openSparkWallet };
+});
+
+function makeRuntime() {
+  return {
+    getSparkAddress: vi.fn().mockResolvedValue('sparkrt1pgss9example'),
+    getIdentityPublicKey: vi.fn().mockResolvedValue('c'.repeat(66)),
+    getBalance: vi.fn().mockResolvedValue({ availableSats: 2500, ownedSats: 2500, incomingSats: 0 }),
+    listTransfers: vi.fn().mockResolvedValue([]),
+    createLightningInvoice: vi.fn().mockResolvedValue({
+      requestId: 'req1',
+      encodedInvoice: 'lnbcrt1example',
+      paymentHash: 'd'.repeat(64),
+      amountSats: 100,
+    }),
+    getReceiveStatus: vi.fn().mockResolvedValue({ status: 'INVOICE_CREATED', completed: false }),
+    sendSpark: vi.fn().mockResolvedValue({
+      kind: 'spark',
+      id: 't1',
+      status: 'TRANSFER_STATUS_COMPLETED',
+      amountSats: 100,
+    }),
+    payLightningInvoice: vi.fn().mockResolvedValue({
+      kind: 'lightning',
+      id: 'p1',
+      status: 'LIGHTNING_PAYMENT_SUCCEEDED',
+      amountSats: 50,
+    }),
+    onBalanceChange: vi.fn(() => mocks.unsubscribe),
+    cleanup: mocks.cleanup,
+  };
+}
+
+let runtime: ReturnType<typeof makeRuntime>;
+
+beforeEach(() => {
+  runtime = makeRuntime();
+  mocks.openSparkWallet.mockReset();
+  mocks.openSparkWallet.mockResolvedValue(runtime);
+  mocks.unsubscribe.mockReset();
+  mocks.cleanup.mockReset();
+  mocks.cleanup.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('useSparkWallet', () => {
+  it('opens the wallet, exposes balance/address, forwards actions, and cleans up on unmount', async () => {
+    const { result, unmount } = renderHook(() =>
+      useSparkWallet({ mnemonic: 'test phrase', network: 'REGTEST' }),
+    );
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(mocks.openSparkWallet).toHaveBeenCalledWith({
+      mnemonic: 'test phrase',
+      network: 'REGTEST',
+    });
+    expect(result.current.address).toBe('sparkrt1pgss9example');
+    expect(result.current.balance?.availableSats).toBe(2500);
+
+    await act(async () => {
+      await result.current.createInvoice(100, 'coffee');
+    });
+    expect(runtime.createLightningInvoice).toHaveBeenCalledWith(100, 'coffee');
+
+    await act(async () => {
+      await result.current.payInvoice('lnbcrt1fixed', { maxFeeSats: 5 });
+    });
+    expect(runtime.payLightningInvoice).toHaveBeenCalledWith('lnbcrt1fixed', {
+      maxFeeSats: 5,
+    });
+
+    await act(async () => {
+      await result.current.payInvoice('lnbcrt1amountless', { amountSatsToSend: 50, maxFeeSats: 5 });
+    });
+    expect(runtime.payLightningInvoice).toHaveBeenCalledWith('lnbcrt1amountless', {
+      amountSatsToSend: 50,
+      maxFeeSats: 5,
+    });
+
+    unmount();
+    expect(mocks.unsubscribe).toHaveBeenCalled();
+    expect(mocks.cleanup).toHaveBeenCalled();
+  });
+
+  it('stays idle without a recovery phrase and exposes init errors', async () => {
+    const idle = renderHook(() =>
+      useSparkWallet({ mnemonic: null, network: 'MAINNET' }),
+    );
+    expect(idle.result.current.status).toBe('idle');
+    expect(mocks.openSparkWallet).not.toHaveBeenCalled();
+    idle.unmount();
+
+    mocks.openSparkWallet.mockRejectedValueOnce(new Error('Spark unreachable'));
+    const failed = renderHook(() =>
+      useSparkWallet({ mnemonic: 'test phrase', network: 'REGTEST' }),
+    );
+    await waitFor(() => expect(failed.result.current.status).toBe('error'));
+    expect(failed.result.current.error).toBe('Spark unreachable');
+    failed.unmount();
+  });
+});

@@ -21,7 +21,7 @@ import { ArkWalletTab } from '@/components/ArkWalletTab';
 import { BaoWalletTab } from '@/components/BaoWalletTab';
 import { CashuWalletTab } from '@/components/CashuWalletTab';
 import { LightningWalletTab } from '@/components/LightningWalletTab';
-import { ComingSoonTab } from '@/components/ComingSoonTab';
+import { SparkWalletTab } from '@/components/SparkWalletTab';
 import { ResearchBetaAlert } from '@/components/ResearchBetaAlert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DEFAULT_MINTS, safeNormalizeMintUrl } from '@/lib/cashu/cashu';
@@ -208,7 +208,7 @@ export function WalletPage() {
             </TabsContent>
 
             <TabsContent value="spark">
-              <ComingSoonTab title="Spark" description="Lightning-native Spark wallet integration is coming soon." />
+              <SparkWalletTab />
             </TabsContent>
 
             <TabsContent value="ark">

@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@bao/court": "github:baocommunity/bao-court#v0.22.0",
+    "@buildonspark/spark-sdk": "0.17.1",
     "@capacitor/app": "^8.0.0",
     "@capacitor/clipboard": "^8.0.1",
     "@capacitor/core": "^8.5.3",
