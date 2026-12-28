@@ -13,6 +13,7 @@ const DEFAULT_SIDEBAR_ORDER = [
   "wallet",
   "market",
   "notifications",
+  "events",
   "messages",
   "2140-social",
   "bao-fund",
@@ -22,7 +23,6 @@ const DEFAULT_SIDEBAR_ORDER = [
   "media",
   "pets",
   "lightning-observatory",
-  "events",
   "btcmap",
 ];
 
@@ -155,6 +155,25 @@ export function useFeedSettings() {
     const notifPos = next.indexOf("notifications");
     next.splice(notifPos, 0, "media");
     next.splice(next.indexOf("media"), 0, "market");
+
+    updateConfig((current) => ({ ...current, sidebarOrder: next }));
+    if (user) {
+      updateSettings.mutateAsync({ sidebarOrder: next }).catch(() => {});
+    }
+  }, [config.sidebarOrder, updateConfig, updateSettings, user]);
+
+  // Migration: keep Events directly below Notifications in the main menu.
+  // Leave Orders untouched when the user has hidden Events or Notifications.
+  useEffect(() => {
+    const order = config.sidebarOrder;
+    if (order.length === 0) return;
+    const notifIdx = order.indexOf("notifications");
+    const eventsIdx = order.indexOf("events");
+    if (notifIdx === -1 || eventsIdx === -1) return;
+    if (eventsIdx === notifIdx + 1) return;
+
+    const next = order.filter((id) => id !== "events");
+    next.splice(next.indexOf("notifications") + 1, 0, "events");
 
     updateConfig((current) => ({ ...current, sidebarOrder: next }));
     if (user) {
