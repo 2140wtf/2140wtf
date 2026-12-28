@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2140 Pets — hero redesigns</title>
+  <style>
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #2a1e5a, #140f27 60%, #090713);
+      color: #f4efff; padding: 32px;
+    }
+    .wrap { max-width: 960px; width: 100%; }
+    h1 { font-size: clamp(32px, 5vw, 54px); margin: 0 0 6px; letter-spacing: -0.02em; }
+    p { opacity: .7; margin: 0 0 28px; font-size: 17px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+    a.card {
+      display: block; text-decoration: none; color: inherit; padding: 18px;
+      background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
+      border-radius: 28px; box-shadow: 0 18px 50px rgba(0,0,0,.35);
+      transition: transform .2s ease, border-color .2s ease;
+    }
+    a.card:hover { transform: translateY(-4px); border-color: rgba(247,147,26,.5); }
+    .card img { width: 100%; border-radius: 18px; display: block; }
+    h2 { margin: 14px 0 2px; font-size: 24px; }
+    .meta { font-size: 13px; opacity: .65; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>2140 Pets — Hero Redesigns</h1>
+    <p>Matte collectible characters for adult Nostr users. Two-color identity: Nostr purple × Bitcoin orange.</p>
+    <div class="grid">
+      <a class="card" href="./mochi/preview.html">
+        <img src="./mochi/renders/mochi_hero_3q.png" alt="Mochi" />
+        <h2>Mochi</h2>
+        <div class="meta">Purple clay companion · orange flame tail · matte soft-touch</div>
+      </a>
+      <a class="card" href="./dorian/preview.html">
+        <img src="./dorian/renders/dorian_hero_3q.png" alt="Dorian" />
+        <h2>Dorian</h2>
+        <div class="meta">Green Bitcoin veteran · purple pinstripe suit · ₿ tie · wild orange hair</div>
+      </a>
+    </div>
+  </div>
+</body>
+</html>

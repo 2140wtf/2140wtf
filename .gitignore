@@ -72,6 +72,9 @@ android/downloads/
 *.apk
 *.apk.sha256
 
+# Blender auto-backup files (the tracked source scene is the .blend)
+*.blend1
+
 # Playwright E2E artifacts
 test-results/
 playwright-report/

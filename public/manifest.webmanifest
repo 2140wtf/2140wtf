@@ -3,6 +3,7 @@
   "short_name": "2140",
   "description": "2140 — Bitcoin, art, events, and writing on Nostr.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#f7931a",
