@@ -5,6 +5,7 @@ import { NostrContext } from '@nostrify/react';
 import { NUser, useNostrLogin, type NLoginType } from '@nostrify/react/login';
 import type { NostrSigner } from '@nostrify/types';
 import { useAppContext } from '@/hooks/useAppContext';
+import { recyclePoolRelays } from '@/lib/nostrPoolReset';
 import { getEffectiveRelays, APP_SEARCH_RELAYS, ZAPSTORE_RELAY } from '@/lib/appRelays';
 import { AppPool } from '@/lib/AppPool';
 import { NIndexedDB } from '@nostrify/indexeddb';
@@ -286,8 +287,10 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
       // NIP-42 authorization belongs to a WebSocket, not merely our local
       // caches. Reusing that socket after logout/account switch lets a relay
       // permanently correlate both identities (and their stream keys).
-      // Closing forces the next operation onto a fresh authorization set.
-      pool.current?.close();
+      // Closing forces the next operation onto a fresh authorization set;
+      // also drop the closed NRelay1 instances from the pool map, otherwise
+      // every later query on a previously opened relay URL hits a dead relay.
+      if (pool.current) recyclePoolRelays(pool.current);
       // The signed user-AUTH cache is identity-bound: without this, a relay
       // re-issuing the identical challenge string after an account switch
       // would be answered with the PREVIOUS account's kind-22242 (the
