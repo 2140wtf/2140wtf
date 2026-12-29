@@ -27,6 +27,18 @@ describe('tradeRailsForMarket', () => {
   it('returns no rails when none of the advertised ones are supported', () => {
     expect(tradeRailsForMarket(['spark', 'fedimint'])).toEqual([]);
   });
+
+  it('offers Liquid only for pooled SMJ and AMM markets', () => {
+    expect(tradeRailsForMarket(['htlc', 'spark', 'liquid', 'cashu', 'l1'], 'smj').map((r) => r.id)).toEqual([
+      'liquid',
+    ]);
+    expect(tradeRailsForMarket(['htlc', 'spark', 'liquid', 'cashu', 'l1'], 'amm').map((r) => r.id)).toEqual([
+      'liquid',
+    ]);
+    // The API rejects every non-Liquid rail on pooled markets, even if a
+    // stale catalogue row omitted liquid from payment_rails.
+    expect(tradeRailsForMarket(undefined, 'smj').map((r) => r.apiRail)).toEqual(['liquid']);
+  });
 });
 
 describe('rail ids sent to the API', () => {
@@ -53,9 +65,13 @@ describe('expressTradeBlock', () => {
     expect(expressTradeBlock({ poolModel: 'amm' }, 'testnet')).toMatch(/funded on-chain/);
   });
 
-  it('allows demo AMM and SMJ markets', () => {
+  it('allows demo SMJ markets', () => {
     expect(expressTradeBlock({ poolModel: 'smj' }, 'demo')).toBeNull();
-    expect(expressTradeBlock({ poolModel: 'amm' }, 'demo')).toBeNull();
+  });
+
+  it('blocks demo AMM markets that need a per-position escrow this client does not build', () => {
+    expect(expressTradeBlock({ poolModel: 'amm' }, 'demo')).toMatch(/escrow/);
+    expect(expressTradeBlock({ poolModel: 'amm' }, 'demo')).toMatch(/bao\.markets/);
   });
 
   it('blocks resolved, cancelled and ended markets even on demo', () => {
@@ -73,9 +89,9 @@ describe('expressTradeBlock', () => {
     ).toMatch(/ended/);
   });
 
-  it('still allows an active demo market with a future deadline', () => {
+  it('still allows an active demo SMJ market with a future deadline', () => {
     expect(
-      expressTradeBlock({ poolModel: 'amm', state: 'active', endTime: 1_800_000_060 }, 'demo', 1_800_000_000),
+      expressTradeBlock({ poolModel: 'smj', state: 'active', endTime: 1_800_000_060 }, 'demo', 1_800_000_000),
     ).toBeNull();
   });
 });

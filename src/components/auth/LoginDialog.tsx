@@ -41,6 +41,9 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useShareOrigin } from '@/hooks/useShareOrigin';
 import { openUrl } from '@/lib/downloadFile';
+import { writeClipboardText } from '@/lib/clipboard';
+import { isAndroidDevice, launchAmberInBrowser, openAmberApp } from '@/lib/amberSigner';
+import { Capacitor } from '@capacitor/core';
 
 /** A valid nsec key file is a single short line; anything bigger is junk or hostile. */
 const MAX_KEY_FILE_SIZE = 1024 * 1024;
@@ -89,6 +92,8 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
   const [connectError, setConnectError] = useState<string | null>(null);
   const [connectStatus, setConnectStatus] = useState<NostrConnectStatus | null>(null);
   const [hasOpenedSigner, setHasOpenedSigner] = useState(false);
+  const [connectCopied, setConnectCopied] = useState<'copied' | 'failed' | null>(null);
+  const [openSignerError, setOpenSignerError] = useState<string | null>(null);
   const [showBunkerInput, setShowBunkerInput] = useState(false);
   const [errors, setErrors] = useState<{
     nsec?: string;
@@ -243,6 +248,8 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
     setConnectError(null);
     setConnectStatus(null);
     setHasOpenedSigner(false);
+    setConnectCopied(null);
+    setOpenSignerError(null);
     setActiveTab('secret');
     setErrors({});
   }, [isOpen, config.appId]);
@@ -256,6 +263,8 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
     setConnectError(null);
     setConnectStatus(null);
     setHasOpenedSigner(false);
+    setConnectCopied(null);
+    setOpenSignerError(null);
     // Reuse the persisted pairing when it is still valid; generating a fresh
     // client key on every retry is what made Amber offer "Replace connection".
     setTimeout(() => generateConnectSession(), 0);
@@ -271,17 +280,66 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
     setConnectError(null);
     setConnectStatus(null);
     setHasOpenedSigner(false);
+    setConnectCopied(null);
+    setOpenSignerError(null);
     setTimeout(() => generateConnectSession(), 0);
   }, [config.appId, generateConnectSession]);
 
-  const handleOpenSignerApp = () => {
+  const handleCopyConnectUri = useCallback(async () => {
+    if (!nostrConnectUri) return;
+    try {
+      await writeClipboardText(nostrConnectUri);
+      setConnectCopied('copied');
+      setOpenSignerError(null);
+    } catch {
+      setConnectCopied('failed');
+      setOpenSignerError('Could not copy the connect link. Select the link above and copy it manually.');
+    }
+  }, [nostrConnectUri]);
+
+  /**
+   * Copy the pairing URI and foreground Amber.
+   *
+   * Amber registers only the `nostrsigner:` scheme and no `nostrconnect://`
+   * handler, so navigating to the pairing URI silently does nothing. The user
+   * pastes the copied link via Amber's + → Paste from clipboard screen; our
+   * NIP-46 subscription keeps running here and completes on approval.
+   */
+  const handleOpenSignerApp = async () => {
     if (!nostrConnectUri) return;
     setHasOpenedSigner(true);
+    setOpenSignerError(null);
     const pending = loadPendingNostrConnect(config.appId);
     if (pending && pending.params.clientPubkey === nostrConnectParams?.clientPubkey) {
       savePendingNostrConnect(config.appId, { ...pending, opened: true });
     }
-    window.location.href = nostrConnectUri;
+
+    try {
+      await writeClipboardText(nostrConnectUri);
+      setConnectCopied('copied');
+    } catch {
+      setConnectCopied('failed');
+    }
+
+    if (Capacitor.isNativePlatform()) {
+      const opened = await openAmberApp();
+      if (!opened) {
+        setOpenSignerError('Amber was not found on this device. Install Amber, then tap Open Amber again.');
+      }
+      return;
+    }
+
+    if (!isAndroidDevice()) {
+      setOpenSignerError('Amber is an Android app. On this device, scan the pairing link with your signer or use a bunker URI.');
+      return;
+    }
+
+    // Chrome follows the intent:// URL into Amber, or its browser fallback
+    // (the F-Droid page) when Amber is not installed.
+    const launched = launchAmberInBrowser();
+    if (!launched) {
+      setOpenSignerError('Could not launch Amber from this browser. Open Amber and paste the copied connect link.');
+    }
   };
 
   const handleExtensionLogin = async () => {
@@ -642,6 +700,49 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
               <p className='text-sm text-muted-foreground text-center min-h-[1.25rem]'>
                 {connectStatusLabel(connectStatus)}
               </p>
+              {isMobile && hasOpenedSigner && (
+                <div className='w-full space-y-2 rounded-md border border-border bg-muted/40 p-3'>
+                  <p className='text-xs text-muted-foreground leading-relaxed'>
+                    {connectCopied === 'copied' ? (
+                      <>Connect link copied. In Amber tap <strong>+</strong> → <strong>Paste from clipboard</strong> → <strong>Connect</strong>. If Amber offers to replace the existing connection, choose <strong>Replace</strong>.</>
+                    ) : (
+                      <>Copy the connect link, then in Amber tap <strong>+</strong> → <strong>Paste from clipboard</strong> → <strong>Connect</strong>. If Amber offers to replace the existing connection, choose <strong>Replace</strong>.</>
+                    )}
+                  </p>
+                  {connectCopied === 'failed' && (
+                    <Input
+                      readOnly
+                      value={nostrConnectUri}
+                      onFocus={(e) => e.currentTarget.select()}
+                      aria-label='Nostr connect URI'
+                      className='rounded-none text-xs font-mono'
+                    />
+                  )}
+                  <div className='flex gap-2'>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      className='flex-1 rounded-none'
+                      onClick={() => void handleCopyConnectUri()}
+                    >
+                      Copy link
+                    </Button>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      className='flex-1 rounded-none'
+                      onClick={() => void handleOpenSignerApp()}
+                    >
+                      Open Amber
+                    </Button>
+                  </div>
+                  {openSignerError && (
+                    <p className='text-xs text-destructive text-center'>{openSignerError}</p>
+                  )}
+                </div>
+              )}
               <button
                 type='button'
                 onClick={handleCancel}
@@ -663,13 +764,19 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
               )}
 
               {isMobile && (
-                <Button
-                  className='w-full gap-2 py-6 rounded-none'
-                  onClick={handleOpenSignerApp}
-                >
-                  <ExternalLink className='w-5 h-5' />
-                  Open Signer App
-                </Button>
+                <>
+                  <Button
+                    className='w-full gap-2 py-6 rounded-none'
+                    onClick={() => void handleOpenSignerApp()}
+                  >
+                    <ExternalLink className='w-5 h-5' />
+                    Open Signer App
+                  </Button>
+                  <p className='text-xs text-muted-foreground text-center leading-relaxed'>
+                    Copies the connect link and opens Amber. Then tap <strong>+</strong> →{' '}
+                    <strong>Paste from clipboard</strong> → <strong>Connect</strong>.
+                  </p>
+                </>
               )}
             </>
           ) : (

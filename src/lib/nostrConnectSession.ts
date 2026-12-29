@@ -297,7 +297,8 @@ export async function connectNostrConnect(
 
     let response: { id: string; result: string; error?: string };
     try {
-      response = n.json().pipe(n.connectResponse()).parse(JSON.parse(decrypted));
+      // n.json() parses the decrypted JSON *string*; don't pre-parse it.
+      response = n.json().pipe(n.connectResponse()).parse(decrypted);
     } catch {
       return null;
     }

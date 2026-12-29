@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink, Loader2, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { useBaoMarketIdentity } from '@/hooks/useBaoMarketIdentity';
-import { placeBaoTrade } from '@/lib/baoFundraising';
+import { BaoApiError, placeBaoTrade } from '@/lib/baoFundraising';
 import { ErrorCodes } from '@/lib/errorCodes';
 import { cn } from '@/lib/utils';
 import { baoMarketWebUrl, getBaoNetwork } from '@/lib/baoNetwork';
@@ -49,14 +49,20 @@ interface BaoExpressTradeProps {
 export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoExpressTradeProps) {
   const { user } = useCurrentUser();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const network = getBaoNetwork();
-  const rails = useMemo(() => tradeRailsForMarket(market.paymentRails), [market.paymentRails]);
+  const rails = useMemo(
+    () => tradeRailsForMarket(market.paymentRails, market.poolModel),
+    [market.paymentRails, market.poolModel],
+  );
   const binary = market.outcomes.length === 2;
   const [outcomeIdx, setOutcomeIdx] = useState<number | null>(() =>
     resolveInitialOutcomeIndex(market.outcomes, initialOutcomeLabel),
   );
   const [amount, setAmount] = useState('2140');
-  const [rail, setRail] = useState<string>(() => defaultTradeRail(tradeRailsForMarket(market.paymentRails)));
+  const [rail, setRail] = useState<string>(() =>
+    defaultTradeRail(tradeRailsForMarket(market.paymentRails, market.poolModel)),
+  );
   const activeRail = rails.some((option) => option.id === rail) ? rail : defaultTradeRail(rails);
 
   const outcome = outcomeIdx === null ? undefined : market.outcomes[outcomeIdx];
@@ -79,6 +85,7 @@ export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoEx
         outcomeLabel: outcome.label,
         amountSats,
         rail: apiRail,
+        poolModel: market.poolModel,
         ...(marketIdentity.available
           ? { traderPubkey: marketIdentity.pubkey, traderPubkeyProof: marketIdentity.proof }
           : {}),
@@ -89,18 +96,29 @@ export function BaoExpressTrade({ market, initialOutcomeLabel, onTraded }: BaoEx
         title: 'Trade placed',
         description: `${formatSats(amountSats)} sats on ${outcome?.label ?? 'the selected outcome'} (${result.via === 'smj' ? 'shared pool' : 'market maker'}).`,
       });
+      void queryClient.invalidateQueries({ queryKey: ['bao-wallet-balances'] });
+      void queryClient.invalidateQueries({ queryKey: ['bao-positions'] });
       onTraded?.();
     },
     onError: (e) => {
-      const msg = e instanceof Error ? e.message : String(e);
-      const unavailable = /AMM orders and liquidity mutations are disabled|durable rail-specific collateral sagas/i.test(msg);
+      const msg = e instanceof Error ? e.message.trim().replace(/\s+/g, ' ') : String(e);
+      const apiCode = e instanceof BaoApiError ? e.code : undefined;
+      const unavailable =
+        apiCode === 'AMM_VALUE_MUTATIONS_DISABLED' ||
+        /AMM orders and liquidity mutations are disabled|durable rail-specific collateral sagas/i.test(msg);
+      const insufficient =
+        apiCode === 'PAYMENT_REQUIRED' ||
+        apiCode === 'INSUFFICIENT_BALANCE' ||
+        /insufficient|balance/i.test(msg);
+      const detail = msg.length > 160 ? `${msg.slice(0, 157)}…` : msg;
+      const detailSentence = detail ? (/[.!?]$/.test(detail) ? detail : `${detail}.`) : '';
       toast({
         title: 'Trade failed',
         description: unavailable
           ? `Trading is temporarily unavailable while payments and payouts are being made safe. No trade was placed and no sats were taken. Try again later. (${ErrorCodes.MARKET_TRADE_NOT_READY})`
-          : /insufficient|balance/i.test(msg)
+          : insufficient
             ? `You do not have enough ₿AO demo sats on the selected rail for this trade. Claim or deposit sats, then try again. (${ErrorCodes.MARKET_INSUFFICIENT_BALANCE})`
-            : `This trade could not be completed right now. Check your balance and positions before trying again. (${ErrorCodes.MARKET_TRADE_FAILED})`,
+            : `This trade could not be completed right now${detailSentence ? `: ${detailSentence}` : '.'} Check your balance and positions before trying again. (${ErrorCodes.MARKET_TRADE_FAILED})`,
         variant: 'destructive',
       });
     },

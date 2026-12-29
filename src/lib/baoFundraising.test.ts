@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   BAO_FUNDRAISER_CREATE_KIND,
+  BaoApiError,
   baoRelayUrl,
   contributeToFundraiser,
   createFundraiserRelayFirst,
@@ -10,6 +11,7 @@ import {
   fetchVerificationStats,
   fundingProgressPct,
   latestVerification,
+  placeBaoTrade,
   releaseMilestone,
   scoreMilestone,
   topUpVerificationBalance,
@@ -474,5 +476,104 @@ describe('releaseMilestone', () => {
 
     const [, init] = fetchMock.mock.calls[0];
     expect(JSON.parse(String(init?.body))).toMatchObject({ idempotency_key: '2140:release:fr_1:m_1:abc' });
+  });
+});
+
+function jsonResponse(status: number, body: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as Response;
+}
+
+describe('placeBaoTrade', () => {
+  const base = {
+    marketId: 'a77a92b42dca53a7b912533141e0cc8e',
+    outcomeId: 'opt0',
+    outcomeLabel: 'Yes - a January 2027 draft specifies a P-521 leaf',
+    amountSats: 2140,
+    rail: 'liquid',
+    traderPubkey: 'b'.repeat(64),
+    traderPubkeyProof: 'c'.repeat(128),
+  };
+
+  it('sends SMJ markets straight to /v1/smj/bet instead of the absent AMM route', async () => {
+    const fetchMock = stubFetch({ body: { data: { success: true } } });
+
+    const result = await placeBaoTrade(signer, { ...base, poolModel: 'smj' });
+
+    expect(result.via).toBe('smj');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/v1\/smj\/bet$/);
+    expect(String(url)).not.toContain('/v1/amm/orders');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      market_id: base.marketId,
+      outcome: base.outcomeLabel,
+      amount_sats: base.amountSats,
+      rail: 'liquid',
+      trader_pubkey: base.traderPubkey,
+      trader_pubkey_proof: base.traderPubkeyProof,
+    });
+  });
+
+  it('falls back to SMJ on the demo API route-not-found 404 for relay-only markets', async () => {
+    const fetchMock = vi.fn(async (url: unknown) => {
+      if (String(url).endsWith('/v1/amm/orders')) {
+        return jsonResponse(404, {
+          error: { code: 'NOT_FOUND', message: 'Route POST:/v1/amm/orders not found' },
+        });
+      }
+      return jsonResponse(200, { data: { success: true } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await placeBaoTrade(signer, base);
+
+    expect(result.via).toBe('smj');
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls).toEqual([
+      expect.stringMatching(/\/v1\/amm\/orders$/),
+      expect.stringMatching(/\/v1\/smj\/bet$/),
+    ]);
+  });
+
+  it('preserves the API error code and status for callers', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse(402, {
+          error: { code: 'PAYMENT_REQUIRED', message: 'Insufficient liquid balance' },
+          meta: { request_id: 'req_1' },
+        }),
+      ),
+    );
+
+    const error = await placeBaoTrade(signer, { ...base, poolModel: 'smj' }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BaoApiError);
+    expect(error).toMatchObject({
+      message: 'Insufficient liquid balance',
+      status: 402,
+      code: 'PAYMENT_REQUIRED',
+      requestId: 'req_1',
+    });
+  });
+
+  it('does not misroute an explicit AMM market to SMJ when its route is missing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse(404, {
+          error: { code: 'NOT_FOUND', message: 'Route POST:/v1/amm/orders not found' },
+        }),
+      ),
+    );
+
+    await expect(placeBaoTrade(signer, { ...base, poolModel: 'amm' })).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
   });
 });

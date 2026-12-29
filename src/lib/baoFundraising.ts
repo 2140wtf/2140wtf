@@ -11,6 +11,7 @@
  */
 
 import { baoNip98Header, type BaoApiSigner } from '@/lib/baoApiAuth';
+import type { BaoPoolModel } from '@/lib/baoMarketParser';
 import { baoNetworkEndpoints, getBaoNetwork } from '@/lib/baoNetwork';
 import type { MilestoneEvidenceV1 } from '@/lib/baoWorkContract';
 
@@ -138,6 +139,24 @@ export function baoApiDate(value: number | string | null | undefined): Date | nu
   return Number.isNaN(parsed) ? null : new Date(parsed);
 }
 
+/** A non-2xx BAO API response, preserving the machine code for callers. */
+export class BaoApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string,
+    public readonly requestId?: string,
+  ) {
+    super(message);
+    this.name = 'BaoApiError';
+  }
+}
+
+interface ApiErrorBody {
+  error?: { message?: string; code?: string };
+  meta?: { request_id?: string };
+}
+
 async function apiFetch<T>(path: string, opts?: { method?: string; body?: unknown; signer?: BaoApiSigner }): Promise<T> {
   const url = `${baoApiBase()}${path}`;
   const method = opts?.method ?? 'GET';
@@ -153,8 +172,9 @@ async function apiFetch<T>(path: string, opts?: { method?: string; body?: unknow
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg = (json as { error?: { message?: string } })?.error?.message ?? `HTTP ${res.status}`;
-    throw new Error(msg);
+    const error = (json as ApiErrorBody)?.error;
+    const msg = error?.message ?? `HTTP ${res.status}`;
+    throw new BaoApiError(msg, res.status, error?.code, (json as ApiErrorBody)?.meta?.request_id);
   }
   return json as T;
 }
@@ -746,6 +766,8 @@ export interface PlaceTradeInput {
   /** Max average price the buyer accepts, in cents of a sats-share (default 99%). */
   maxAvgPriceCents?: number;
   rail?: string;
+  /** Pool model from the market: SMJ trades go straight to /v1/smj/bet. */
+  poolModel?: BaoPoolModel;
   /** Anonymous per-market trading identity (optional). */
   traderPubkey?: string;
   traderPubkeyProof?: string;
@@ -756,15 +778,55 @@ export interface PlaceTradeResult {
   response: unknown;
 }
 
+function isNotAmmMarketError(e: unknown): boolean {
+  if (e instanceof BaoApiError && e.code === 'NOT_AMM_MARKET') return true;
+  const msg = e instanceof Error ? e.message : '';
+  return /NOT_AMM_MARKET|SMJ/i.test(msg);
+}
+
+/**
+ * Hosted demo/testnet currently registers the escrow AMM family and not the
+ * legacy POST /v1/amm/orders route, so that call answers 404 route-not-found.
+ * A relay-only market without pool_model still has to be allowed to fall
+ * through to the SMJ bet route in that case.
+ */
+function isMissingAmmRouteError(e: unknown): boolean {
+  return (
+    e instanceof BaoApiError &&
+    e.status === 404 &&
+    /\/v1\/amm\/orders/i.test(e.message) &&
+    /not found/i.test(e.message)
+  );
+}
+
+async function placeSmjTrade(signer: BaoApiSigner, input: PlaceTradeInput): Promise<PlaceTradeResult> {
+  const res = await apiFetch<unknown>('/v1/smj/bet', {
+    method: 'POST',
+    signer,
+    body: {
+      market_id: input.marketId,
+      outcome: input.outcomeLabel,
+      amount_sats: input.amountSats,
+      ...(input.rail ? { rail: input.rail } : {}),
+      ...(input.traderPubkey ? { trader_pubkey: input.traderPubkey, trader_pubkey_proof: input.traderPubkeyProof } : {}),
+    },
+  });
+  return { via: 'smj', response: res };
+}
+
 /**
  * Place a trade on a ₿AO market with the user's signer (NIP-98, scope trade).
  *
- * Tries the AMM order route first; markets on the SMJ parimutuel pool reject
- * with NOT_AMM_MARKET, in which case the same order goes to /v1/smj/bet with
- * the outcome label instead of the id. The order debits the account bound to
- * the signer's pubkey on bao.markets (demo sats on the signet deployment).
+ * SMJ parimutuel markets go directly to /v1/smj/bet with the outcome label.
+ * For other markets we try /v1/amm/orders and fall back to SMJ when the API
+ * says it is not an AMM market or the legacy AMM route is not registered.
+ * The order debits the account bound to the signer's pubkey on bao.markets
+ * (demo sats on the signet deployment).
  */
 export async function placeBaoTrade(signer: BaoApiSigner, input: PlaceTradeInput): Promise<PlaceTradeResult> {
+  if (input.poolModel === 'smj') {
+    return placeSmjTrade(signer, input);
+  }
   try {
     const res = await apiFetch<unknown>('/v1/amm/orders', {
       method: 'POST',
@@ -779,19 +841,9 @@ export async function placeBaoTrade(signer: BaoApiSigner, input: PlaceTradeInput
     });
     return { via: 'amm', response: res };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : '';
-    if (!/NOT_AMM_MARKET|SMJ/i.test(msg)) throw e;
+    const canFallBack =
+      isNotAmmMarketError(e) || (input.poolModel !== 'amm' && isMissingAmmRouteError(e));
+    if (!canFallBack) throw e;
   }
-  const res = await apiFetch<unknown>('/v1/smj/bet', {
-    method: 'POST',
-    signer,
-    body: {
-      marketId: input.marketId,
-      outcome: input.outcomeLabel,
-      amount: input.amountSats,
-      ...(input.rail ? { rail: input.rail } : {}),
-      ...(input.traderPubkey ? { trader_pubkey: input.traderPubkey, trader_pubkey_proof: input.traderPubkeyProof } : {}),
-    },
-  });
-  return { via: 'smj', response: res };
+  return placeSmjTrade(signer, input);
 }
