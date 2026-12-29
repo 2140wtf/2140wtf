@@ -15,6 +15,7 @@ import { ProfileSearchDropdown } from '@/components/ProfileSearchDropdown';
 import { SidebarNavList } from '@/components/SidebarNavItem';
 import { SidebarMoreMenu } from '@/components/SidebarMoreMenu';
 import { ThemeQuickSwitch } from '@/components/ThemeQuickSwitch';
+import { ApkDownloadLink } from '@/components/ApkDownloadLink';
 
 import LoginDialog from '@/components/auth/LoginDialog';
 import { FollowQRDialog } from '@/components/FollowQRDialog';
@@ -172,6 +173,13 @@ export function LeftSidebar({ collapsed = false, onToggleCollapse }: LeftSidebar
           compact={collapsed}
         />
       </nav>
+
+      {/* Direct Android APK download — visible for both guests and signed-in users */}
+      {!collapsed && (
+        <div className="px-2 pt-2">
+          <ApkDownloadLink variant="drawer" alwaysShow className="rounded-xl px-3 py-2 text-xs" />
+        </div>
+      )}
 
       {/* Logged-out join pill — same position as account button, pushed up from bottom */}
       {!user && (

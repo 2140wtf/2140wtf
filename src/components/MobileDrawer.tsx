@@ -334,7 +334,7 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
 
               {/* Install as a home-screen app (PWA), with the Android APK below it */}
               <PwaInstallButton />
-              <ApkDownloadLink variant="drawer" onAction={handleClose} />
+              <ApkDownloadLink variant="drawer" alwaysShow onAction={handleClose} />
 
               {/* Nav items — scrollable */}
               <nav
@@ -404,7 +404,7 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
 
               {/* Install as a home-screen app (PWA), with the Android APK below it */}
               <PwaInstallButton />
-              <ApkDownloadLink variant="drawer" onAction={handleClose} />
+              <ApkDownloadLink variant="drawer" alwaysShow onAction={handleClose} />
 
               {/* Nav items — scrollable */}
               <nav className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-1">

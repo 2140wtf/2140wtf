@@ -11,6 +11,7 @@ import { getStorageKey } from '@/lib/storageKey';
 import { FEED_TOPICS } from '@/lib/feedTopics';
 import { SubHeaderBar } from '@/components/SubHeaderBar';
 import { TabButton } from '@/components/TabButton';
+import { ApkDownloadLink } from '@/components/ApkDownloadLink';
 
 interface LandingHeroProps {
   onLoginClick: () => void;
@@ -194,6 +195,10 @@ export function LandingHero({ onLoginClick, onSignupClick, activeTab, onTabChang
           <Button variant="outline" className="rounded-full px-6" size="sm" asChild>
             <Link to="/help">FAQ</Link>
           </Button>
+        </div>
+
+        <div className="flex justify-center landing-hero-fade" style={{ animationDelay: '200ms' }}>
+          <ApkDownloadLink variant="pill" alwaysShow className="text-xs sm:text-sm" />
         </div>
       </div>
 

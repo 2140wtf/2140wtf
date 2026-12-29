@@ -146,6 +146,17 @@ describe('useSparkWallet', () => {
     unmount();
   });
 
+  it('turns private mode on automatically when autoEnablePrivacy is set and the wallet reports it off', async () => {
+    const { result, unmount } = renderHook(() =>
+      useSparkWallet({ mnemonic: 'test phrase', network: 'REGTEST', autoEnablePrivacy: true }),
+    );
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(runtime.setPrivacyEnabled).toHaveBeenCalledWith(true);
+    expect(result.current.privacyEnabled).toBe(true);
+    unmount();
+  });
+
   it('keeps a connected wallet on screen when a background refresh hits a transient error', async () => {
     const { result, unmount } = renderHook(() =>
       useSparkWallet({ mnemonic: 'test phrase', network: 'REGTEST' }),
