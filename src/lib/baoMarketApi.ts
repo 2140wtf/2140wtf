@@ -82,7 +82,8 @@ export interface ApiMarket {
   trade_count: number;
   liquidity?: number;
   nostr_event_id?: string;
-  creator_pubkey: string;
+  creator_pubkey?: string | null;
+  owner_pubkey?: string | null;
   resolution?: string | null;
   pool_model?: string;
   smj?: boolean;
@@ -95,9 +96,12 @@ export interface ApiMarketsResponse {
 
 export function apiMarketToBaoMarket(api: ApiMarket): BaoMarket {
   const id = api.nostr_event_id || api.id;
+  // Public Testnet API rows omit creator_pubkey (all 42 active rows when this
+  // was fixed), so an unguarded dialog crashed reading `.length` on undefined.
+  const creatorPubkey = api.creator_pubkey ?? api.owner_pubkey ?? '';
   const syntheticEvent: NostrEvent = {
     id,
-    pubkey: api.creator_pubkey,
+    pubkey: creatorPubkey,
     created_at: api.created_at,
     kind: BAO_MARKET_KIND,
     tags: [],
@@ -146,7 +150,7 @@ export function apiMarketToBaoMarket(api: ApiMarket): BaoMarket {
       probability: Number.isFinite(o.price) ? o.price : 0.5,
       volumeSats: finiteNonNegative(o.volume),
     })),
-    creatorPubkey: api.creator_pubkey,
+    creatorPubkey,
     resolution: api.resolution ?? null,
     rawEvent: syntheticEvent,
   };

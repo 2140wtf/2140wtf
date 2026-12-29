@@ -48,7 +48,8 @@ function getOutcomeColor(label: string): { text: string; indicator?: string } {
   return { text: 'text-muted-foreground' };
 }
 
-function truncatePubkey(pubkey: string): string {
+function truncatePubkey(pubkey: string | null | undefined): string {
+  if (!pubkey) return '—';
   if (pubkey.length <= 12) return pubkey;
   return `${pubkey.slice(0, 6)}…${pubkey.slice(-6)}`;
 }
