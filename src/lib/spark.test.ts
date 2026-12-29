@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   classifySparkDestination,
+  friendlySparkError,
   inspectLightningInvoice,
+  isTransientSparkError,
   normalizeLightningInvoice,
   recommendedMaxFeeSats,
   sparkTransferStatusLabel,
@@ -78,5 +80,23 @@ describe('spark helpers', () => {
     expect(sparkTransferStatusLabel('TRANSFER_STATUS_COMPLETED')).toBe('Completed');
     expect(sparkTransferStatusLabel('TRANSFER_STATUS_SENDER_INITIATED')).toBe('Pending');
     expect(sparkTransferStatusLabel('TRANSFER_STATUS_RETURNED')).toBe('Returned');
+  });
+
+  it('recognises transient operator transport failures and hides technical trace details', () => {
+    const raw =
+      '/spark.SparkService/query_nodes UNKNOWN: Transport error: Failed to fetch [serverTraceId: abc123, idPubKey: deadbeef clientEnv: js-spark-sdk/0.17.1 browser/chrome]';
+    expect(isTransientSparkError(new Error(raw))).toBe(true);
+
+    const friendly = friendlySparkError(new Error(raw));
+    expect(friendly).toMatch(/Couldn.t reach the Spark network/i);
+    expect(friendly).not.toMatch(/serverTraceId|idPubKey|query_nodes|clientEnv/);
+  });
+
+  it('keeps non-transient validation errors readable without the raw trace suffix', () => {
+    expect(isTransientSparkError(new Error('Invalid recovery phrase'))).toBe(false);
+    expect(friendlySparkError(new Error('Invalid recovery phrase'))).toBe('Invalid recovery phrase');
+    expect(
+      friendlySparkError(new Error('Insufficient balance [serverTraceId: t1, clientEnv: x]')),
+    ).toBe('Insufficient balance');
   });
 });
