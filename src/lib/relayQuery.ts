@@ -31,11 +31,19 @@ export interface RelayReadResult<T> {
  * callers do). It may resolve with partial results when the signal aborts —
  * exactly what `NPool.query()` does — in which case `relayReachable` is false.
  */
+function abortReason(signal: AbortSignal): Error {
+  if (signal.reason instanceof Error) return signal.reason;
+  const error = new Error('Aborted');
+  error.name = 'AbortError';
+  return error;
+}
+
 export async function queryWithReachability<T>(
   run: (signal: AbortSignal) => Promise<T[]>,
   parentSignal: AbortSignal | undefined,
   timeoutMs: number,
 ): Promise<RelayReadResult<T>> {
+  if (parentSignal?.aborted) throw abortReason(parentSignal);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const signal = parentSignal
@@ -44,6 +52,9 @@ export async function queryWithReachability<T>(
 
   try {
     const data = await run(signal);
+    // If the *caller* aborted (query cancelled / component unmounted), throw so
+    // react-query discards this attempt instead of caching an empty result.
+    if (parentSignal?.aborted) throw abortReason(parentSignal);
     // If OUR timeout aborted the read, the pool handed back partial/empty
     // results instead of an EOSE — no relay answered in time.
     return { data, relayReachable: !controller.signal.aborted };
@@ -84,6 +95,9 @@ export async function querySearchRelays(
           timeoutMs,
         );
       } catch {
+        // Cancellation must reject the query, not look like an empty but
+        // successful read that react-query then caches for its staleTime.
+        if (parentSignal?.aborted) throw abortReason(parentSignal);
         return { data: [] as NostrEvent[], relayReachable: false };
       }
     }),

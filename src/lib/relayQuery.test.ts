@@ -1,7 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { querySearchRelays } from './relayQuery';
+import { querySearchRelays, queryWithReachability } from './relayQuery';
 
 function event(id: string, pubkey = 'a'.repeat(64)): NostrEvent {
   return {
@@ -60,5 +60,37 @@ describe('querySearchRelays', () => {
 
     expect(result.data.map((e) => e.id)).toEqual([fast.id]);
     expect(result.relayReachable).toBe(true);
+  });
+
+  it('rejects when the caller aborts instead of caching an empty successful read', async () => {
+    const controller = new AbortController();
+    const nostr = {
+      relay: () => ({
+        query: (_filters: unknown, opts?: { signal?: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            opts?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+          }),
+      }),
+    };
+
+    const pending = querySearchRelays(nostr as never, [{ kinds: [36787] }], controller.signal, 5000);
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('queryWithReachability', () => {
+  it('throws a caller abort even when the underlying read resolves partial data', async () => {
+    const controller = new AbortController();
+    const pending = queryWithReachability(
+      async () => {
+        controller.abort();
+        return [];
+      },
+      controller.signal,
+      5000,
+    );
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
