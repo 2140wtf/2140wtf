@@ -101,6 +101,21 @@ describe('apiMarketToBaoMarket', () => {
     expect(m.outcomes[0].probability).toBe(0.5);
   });
 
+  it('falls back safely when Public Testnet omits creator_pubkey', () => {
+    // Every active testnet row (42/42 on 2026-12-29) omits creator_pubkey.
+    const withoutCreator = { ...baseApiMarket };
+    delete withoutCreator.creator_pubkey;
+    const m = apiMarketToBaoMarket(withoutCreator);
+    expect(m.creatorPubkey).toBe('');
+    expect(m.rawEvent.pubkey).toBe('');
+
+    const withOwner = apiMarketToBaoMarket({
+      ...withoutCreator,
+      owner_pubkey: 'f'.repeat(64),
+    });
+    expect(withOwner.creatorPubkey).toBe('f'.repeat(64));
+  });
+
   it('does not mark ₿AO Fund milestone markets as SMJ even when the API says so', () => {
     // Live check 2026-08-13: 18/18 `bao-fund` markets 404 the /smj/:id
     // endpoint while every other SMJ-flagged market returns 200 — the SMJ

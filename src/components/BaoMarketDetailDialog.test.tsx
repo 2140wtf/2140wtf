@@ -72,4 +72,19 @@ describe('BaoMarketDetailDialog truthful odds', () => {
     const badge = screen.getByTestId('market-status-badge');
     expect(within(badge).getByText('Resolved: NO')).toBeInTheDocument();
   });
+
+  it('renders an unknown creator instead of crashing when the API omits creator_pubkey', () => {
+    // Public Testnet rows omit creator_pubkey; clicking Buy YES used to throw
+    // "Cannot read properties of undefined (reading 'length')" here.
+    renderDialog(
+      <BaoMarketDetailDialog
+        market={market({ creatorPubkey: undefined as unknown as string })}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+  });
 });
