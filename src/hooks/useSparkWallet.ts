@@ -26,6 +26,8 @@ export interface UseSparkWalletOptions {
   network: SparkNetwork;
   /** Gate initialization (e.g. signer lacks NIP-44 or user is logged out). */
   enabled?: boolean;
+  /** Turn Spark's wallet-query privacy mode on when opening a wallet that has it off. */
+  autoEnablePrivacy?: boolean;
 }
 
 export interface UseSparkWalletResult {
@@ -62,6 +64,7 @@ export function useSparkWallet({
   mnemonic,
   network,
   enabled = true,
+  autoEnablePrivacy = false,
 }: UseSparkWalletOptions): UseSparkWalletResult {
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<SparkWalletStatus>('idle');
@@ -198,11 +201,23 @@ export function useSparkWallet({
             ]);
           if (cancelled) return;
 
+          let resolvedPrivacy = nextPrivacy;
+          if (autoEnablePrivacy && nextPrivacy === false) {
+            try {
+              resolvedPrivacy = await opened.setPrivacyEnabled(true);
+            } catch {
+              // Never block wallet startup on the privacy-setting write; fall
+              // back to the actual server state and let the toggle retry.
+              resolvedPrivacy = await opened.getPrivacyEnabled().catch(() => nextPrivacy);
+            }
+            if (cancelled) return;
+          }
+
           setAddress(nextAddress);
           setIdentityPubkey(nextIdentity);
           setBalance(nextBalance);
           setTransfers(nextTransfers);
-          setPrivacyEnabled(nextPrivacy);
+          setPrivacyEnabled(resolvedPrivacy);
           setRetrying(false);
           setStatus('ready');
           return;
@@ -246,7 +261,7 @@ export function useSparkWallet({
       retryResolve?.();
       void releaseRuntime();
     };
-  }, [attempt, enabled, mnemonic, network, refresh]);
+  }, [attempt, autoEnablePrivacy, enabled, mnemonic, network, refresh]);
 
   const requireRuntime = useCallback((): SparkWalletRuntime => {
     const runtime = runtimeRef.current;

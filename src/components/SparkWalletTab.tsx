@@ -261,10 +261,15 @@ function SparkWalletPanel({
     user.pubkey,
   );
   const phrase = typeof mnemonic === 'string' && mnemonic.trim() ? mnemonic : null;
+  const [privacyOptOut, setPrivacyOptOut] = useLocalStorage<boolean>(
+    `spark-private-optout:${user.pubkey}:${network}`,
+    false,
+  );
   const spark = useSparkWallet({
     mnemonic: phrase,
     network,
     enabled: !!phrase && hasNip44,
+    autoEnablePrivacy: !privacyOptOut,
   });
 
   const [phraseBusy, setPhraseBusy] = useState(false);
@@ -335,6 +340,7 @@ function SparkWalletPanel({
     setResetOpen(false);
     setBackupOpen(false);
     setRevealPhrase(false);
+    setPrivacyOptOut(false);
     resetTransientState();
     toast({
       title: 'Spark wallet removed from this device',
@@ -469,6 +475,7 @@ function SparkWalletPanel({
     const next = !(spark.privacyEnabled === true);
     try {
       const confirmed = await spark.setPrivacyMode(next);
+      setPrivacyOptOut(!confirmed);
       toast({
         title: confirmed ? 'Private mode enabled' : 'Private mode disabled',
         description: confirmed
@@ -546,9 +553,9 @@ function SparkWalletPanel({
             <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground leading-relaxed">
               The recovery phrase is generated locally and encrypted with your Nostr signer
               (NIP-44). Back it up after creating the wallet. For testing, switch to Regtest first.
-              Once created, Private mode can hide your Bitcoin balance and Spark transfer history
-              from public queries. Spike scope: Spark and Lightning send/receive; on-chain L1
-              deposit/withdraw is not wired yet.
+              Private mode is on by default: your Bitcoin balance and Spark transfer history are
+              hidden from public queries (you can turn it off anytime). Spike scope: Spark and
+              Lightning send/receive; on-chain L1 deposit/withdraw is not wired yet.
             </div>
             {phraseError && <p className="text-xs text-destructive">{phraseError}</p>}
             <div className="flex flex-wrap gap-2">

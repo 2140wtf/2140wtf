@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { SupportContactCard } from '@/components/SupportContactCard';
 import { HelpFAQSection } from '@/components/HelpFAQSection';
 import { PwaInstallButton } from '@/components/PwaInstallButton';
+import { ApkDownloadLink } from '@/components/ApkDownloadLink';
 
 export function HelpPage() {
   const { config } = useAppContext();
@@ -33,7 +34,10 @@ export function HelpPage() {
             Everything you need to know about Nostr, {config.appName}, and how it all works.
           </p>
         </div>
-        <PwaInstallButton variant="pill" />
+        <div className="flex flex-wrap items-center gap-2">
+          <PwaInstallButton variant="pill" />
+          <ApkDownloadLink variant="pill" alwaysShow />
+        </div>
       </div>
 
       {/* FAQ accordion sections */}

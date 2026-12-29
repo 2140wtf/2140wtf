@@ -17,6 +17,10 @@ const wallet = vi.hoisted(() => ({
   current: null as null | Record<string, unknown>,
 }));
 
+const hook = vi.hoisted(() => ({
+  options: null as null | Record<string, unknown>,
+}));
+
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     user: {
@@ -33,7 +37,10 @@ vi.mock('@/hooks/useEncryptedSecureLocalStorage', () => ({
 }));
 
 vi.mock('@/hooks/useSparkWallet', () => ({
-  useSparkWallet: () => wallet.current,
+  useSparkWallet: (options: Record<string, unknown>) => {
+    hook.options = options;
+    return wallet.current;
+  },
 }));
 
 vi.mock('@/lib/spark', async (importOriginal) => {
@@ -83,6 +90,7 @@ beforeEach(() => {
   storage.setPhrase.mockReset();
   sparkLib.generateSparkMnemonic.mockReset();
   wallet.current = readyWallet();
+  hook.options = null;
 });
 
 describe('SparkWalletTab', () => {
@@ -122,6 +130,7 @@ describe('SparkWalletTab', () => {
 
     renderTab();
 
+    expect(hook.options?.autoEnablePrivacy).toBe(true);
     expect(screen.getByText('12,345')).toBeInTheDocument();
     expect(screen.getAllByText('spark1pgss9exampleaddress').length).toBeGreaterThan(0);
     expect(screen.getByText('Private mode')).toBeInTheDocument();
@@ -152,5 +161,22 @@ describe('SparkWalletTab', () => {
     fireEvent.click(screen.getByRole('button', { name: /Review send/i }));
     expect(screen.getByText(/Confirm Spark transfer/i)).toBeInTheDocument();
     expect(wallet.current?.sendSpark).not.toHaveBeenCalled();
+  });
+
+  it('remembers an explicit private-mode opt-out and stops auto-enabling it', async () => {
+    storage.phrase = 'stored test phrase';
+    const setPrivacyMode = vi.fn().mockResolvedValue(false);
+    wallet.current = { ...readyWallet(), privacyEnabled: true, setPrivacyMode };
+
+    renderTab();
+    expect(hook.options?.autoEnablePrivacy).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+
+    await waitFor(() => expect(setPrivacyMode).toHaveBeenCalledWith(false));
+    await waitFor(() =>
+      expect(localStorage.getItem(`spark-private-optout:${'a'.repeat(64)}:MAINNET`)).toBe('true'),
+    );
+    expect(hook.options?.autoEnablePrivacy).toBe(false);
   });
 });

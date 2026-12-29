@@ -125,7 +125,7 @@ export function SettingsPage() {
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
   const inactivityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { canInstall } = usePwaInstall();
-  const showInstallCard = !Capacitor.isNativePlatform() && canInstall;
+  const showInstallCard = !Capacitor.isNativePlatform();
 
   useEffect(() => {
     if (config.magicMouse) return;
@@ -196,10 +196,10 @@ export function SettingsPage() {
                   <p className="text-xs text-muted-foreground">Add the app to your home screen — no app store needed.</p>
                 </div>
               </div>
-              <PwaInstallButton variant="pill" className="shrink-0" />
+              {canInstall && <PwaInstallButton variant="pill" className="shrink-0" />}
             </div>
             <div className="border-t border-border pt-2.5">
-              <ApkDownloadLink variant="inline" alwaysShow />
+              <ApkDownloadLink variant="pill" alwaysShow className="w-full justify-center" />
             </div>
           </div>
         </div>
