@@ -465,6 +465,25 @@ function SparkWalletPanel({
     }
   };
 
+  const handleTogglePrivacy = async () => {
+    const next = !(spark.privacyEnabled === true);
+    try {
+      const confirmed = await spark.setPrivacyMode(next);
+      toast({
+        title: confirmed ? 'Private mode enabled' : 'Private mode disabled',
+        description: confirmed
+          ? 'Your Bitcoin balance and Spark transfer history are now hidden from public queries.'
+          : 'Your Bitcoin balance and Spark transfer history are visible to public queries again.',
+      });
+    } catch (err) {
+      toast({
+        title: 'Could not update private mode',
+        description: friendlySparkError(err),
+        variant: 'destructive',
+      });
+    }
+  };
+
   if (!secretReady) {
     return (
       <Card>
@@ -527,8 +546,9 @@ function SparkWalletPanel({
             <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground leading-relaxed">
               The recovery phrase is generated locally and encrypted with your Nostr signer
               (NIP-44). Back it up after creating the wallet. For testing, switch to Regtest first.
-              Spike scope: Spark and Lightning send/receive; on-chain L1 deposit/withdraw is not
-              wired yet.
+              Once created, Private mode can hide your Bitcoin balance and Spark transfer history
+              from public queries. Spike scope: Spark and Lightning send/receive; on-chain L1
+              deposit/withdraw is not wired yet.
             </div>
             {phraseError && <p className="text-xs text-destructive">{phraseError}</p>}
             <div className="flex flex-wrap gap-2">
@@ -655,12 +675,55 @@ function SparkWalletPanel({
             </div>
           </div>
 
+          {spark.status === 'ready' && (
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                  <Shield className="size-4 text-primary shrink-0" />
+                  Private mode
+                  <Badge
+                    variant={spark.privacyEnabled === true ? 'default' : 'outline'}
+                    className="text-[10px]"
+                  >
+                    {spark.privacyEnabled === true
+                      ? 'On'
+                      : spark.privacyEnabled === false
+                        ? 'Off'
+                        : 'Unknown'}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Hides your Bitcoin balance and Spark transfer history from public queries.
+                  Token activity and on-chain Bitcoin data remain public.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant={spark.privacyEnabled === true ? 'outline' : 'default'}
+                className="shrink-0"
+                disabled={spark.privacyBusy}
+                onClick={() => void handleTogglePrivacy()}
+              >
+                {spark.privacyBusy ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : spark.privacyEnabled === true ? (
+                  'Turn off'
+                ) : (
+                  'Turn on'
+                )}
+              </Button>
+            </div>
+          )}
+
           {spark.status === 'loading' ? (
             <div className="space-y-2">
               <Skeleton className="h-9 w-40" />
               <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                 <Loader2 className="size-3.5 animate-spin" />
-                Connecting to Spark network…
+                {spark.retrying
+                  ? 'Spark network is slow — retrying…'
+                  : 'Connecting to Spark network… this can take a few seconds.'}
               </p>
             </div>
           ) : spark.status === 'error' ? (

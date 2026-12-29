@@ -57,6 +57,9 @@ function readyWallet() {
         createdAt: 1_700_000_000_000,
       },
     ],
+    privacyEnabled: false,
+    privacyBusy: false,
+    retrying: false,
     error: null,
     refreshing: false,
     refresh: vi.fn(),
@@ -65,6 +68,7 @@ function readyWallet() {
     sendSpark: vi.fn(),
     payInvoice: vi.fn(),
     checkReceiveStatus: vi.fn(),
+    setPrivacyMode: vi.fn().mockResolvedValue(true),
   };
 }
 
@@ -112,7 +116,7 @@ describe('SparkWalletTab', () => {
     expect(storage.setPhrase).toHaveBeenCalledWith(phrase);
   });
 
-  it('shows the connected wallet balance, address and activity', () => {
+  it('shows the connected wallet balance, address and activity', async () => {
     storage.phrase = 'stored test phrase';
     wallet.current = readyWallet();
 
@@ -120,7 +124,11 @@ describe('SparkWalletTab', () => {
 
     expect(screen.getByText('12,345')).toBeInTheDocument();
     expect(screen.getAllByText('spark1pgss9exampleaddress').length).toBeGreaterThan(0);
+    expect(screen.getByText('Private mode')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Create Lightning invoice/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => expect(wallet.current?.setPrivacyMode).toHaveBeenCalledWith(true));
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Activity' }));
     expect(screen.getByText('Spark receive')).toBeInTheDocument();

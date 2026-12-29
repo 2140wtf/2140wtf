@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   friendlySparkError,
+  isTransientSparkError,
   openSparkWallet,
   type SparkBalance,
   type SparkLightningInvoice,
@@ -11,6 +12,11 @@ import {
   type SparkTransferRow,
   type SparkWalletRuntime,
 } from '@/lib/spark';
+
+/** Backoff between automatic retries when Spark operators are briefly unreachable. */
+export const SPARK_INIT_RETRY_DELAYS_MS = [1000, 2500, 5000] as const;
+export const SPARK_REFRESH_RETRY_DELAY_MS = 3000;
+const SPARK_REFRESH_MAX_RETRIES = 3;
 
 export type SparkWalletStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -24,10 +30,15 @@ export interface UseSparkWalletOptions {
 
 export interface UseSparkWalletResult {
   status: SparkWalletStatus;
+  /** True while an automatic retry is waiting on a slow Spark network. */
+  retrying: boolean;
   address: string | null;
   identityPubkey: string | null;
   balance: SparkBalance | null;
   transfers: SparkTransferRow[];
+  /** Spark wallet privacy setting: hides Bitcoin balance/history from public queries. */
+  privacyEnabled: boolean | null;
+  privacyBusy: boolean;
   error: string | null;
   refreshing: boolean;
   refresh: () => Promise<void>;
@@ -39,6 +50,7 @@ export interface UseSparkWalletResult {
     options: { amountSatsToSend?: number; maxFeeSats: number },
   ) => Promise<SparkPaymentResult>;
   checkReceiveStatus: (requestId: string) => Promise<SparkReceiveStatus>;
+  setPrivacyMode: (enabled: boolean) => Promise<boolean>;
 }
 
 /**
@@ -53,15 +65,20 @@ export function useSparkWallet({
 }: UseSparkWalletOptions): UseSparkWalletResult {
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<SparkWalletStatus>('idle');
+  const [retrying, setRetrying] = useState(false);
   const [address, setAddress] = useState<string | null>(null);
   const [identityPubkey, setIdentityPubkey] = useState<string | null>(null);
   const [balance, setBalance] = useState<SparkBalance | null>(null);
   const [transfers, setTransfers] = useState<SparkTransferRow[]>([]);
+  const [privacyEnabled, setPrivacyEnabled] = useState<boolean | null>(null);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const runtimeRef = useRef<SparkWalletRuntime | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshFailuresRef = useRef(0);
 
   const refresh = useCallback(async () => {
     const runtime = runtimeRef.current;
@@ -74,9 +91,24 @@ export function useSparkWallet({
       ]);
       setBalance(nextBalance);
       setTransfers(nextTransfers);
+      refreshFailuresRef.current = 0;
       setError(null);
     } catch (err) {
-      setError(friendlySparkError(err));
+      if (
+        isTransientSparkError(err) &&
+        refreshFailuresRef.current < SPARK_REFRESH_MAX_RETRIES
+      ) {
+        // Keep the connected wallet and existing balance on screen; a single
+        // query_nodes blip during a background refresh is not a failure state.
+        refreshFailuresRef.current += 1;
+        if (refreshRetryRef.current) clearTimeout(refreshRetryRef.current);
+        refreshRetryRef.current = setTimeout(() => {
+          refreshRetryRef.current = null;
+          void refresh();
+        }, SPARK_REFRESH_RETRY_DELAY_MS);
+      } else {
+        setError(friendlySparkError(err));
+      }
     } finally {
       setRefreshing(false);
     }
@@ -85,10 +117,13 @@ export function useSparkWallet({
   useEffect(() => {
     if (!enabled || !mnemonic) {
       setStatus('idle');
+      setRetrying(false);
       setAddress(null);
       setIdentityPubkey(null);
       setBalance(null);
       setTransfers([]);
+      setPrivacyEnabled(null);
+      setPrivacyBusy(false);
       setError(null);
       setRefreshing(false);
       return;
@@ -97,52 +132,101 @@ export function useSparkWallet({
     let cancelled = false;
     let runtime: SparkWalletRuntime | null = null;
     let unsubscribe: (() => void) | null = null;
+    let retryTimeout: ReturnType<typeof setTimeout> | null = null;
+    let retryResolve: (() => void) | null = null;
 
     setStatus('loading');
+    setRetrying(false);
     setError(null);
     setAddress(null);
     setIdentityPubkey(null);
     setBalance(null);
     setTransfers([]);
+    setPrivacyEnabled(null);
+    setPrivacyBusy(false);
+    refreshFailuresRef.current = 0;
+
+    const waitForRetry = (ms: number) =>
+      new Promise<void>((resolve) => {
+        retryResolve = resolve;
+        retryTimeout = setTimeout(() => {
+          retryTimeout = null;
+          retryResolve = null;
+          resolve();
+        }, ms);
+      });
+
+    const releaseRuntime = async () => {
+      unsubscribe?.();
+      unsubscribe = null;
+      if (runtime) {
+        const active = runtime;
+        runtime = null;
+        if (runtimeRef.current === active) runtimeRef.current = null;
+        await active.cleanup().catch(() => {});
+      }
+    };
 
     void (async () => {
-      try {
-        const opened = await openSparkWallet({ mnemonic, network });
-        if (cancelled) {
-          await opened.cleanup().catch(() => {});
+      let lastError: unknown;
+
+      for (let attemptIndex = 0; attemptIndex <= SPARK_INIT_RETRY_DELAYS_MS.length; attemptIndex += 1) {
+        if (cancelled) return;
+
+        try {
+          const opened = await openSparkWallet({ mnemonic, network });
+          if (cancelled) {
+            await opened.cleanup().catch(() => {});
+            return;
+          }
+          runtime = opened;
+          runtimeRef.current = opened;
+          unsubscribe = opened.onBalanceChange(() => {
+            if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+            refreshTimerRef.current = setTimeout(() => {
+              void refresh();
+            }, 250);
+          });
+
+          const [nextAddress, nextIdentity, nextBalance, nextTransfers, nextPrivacy] =
+            await Promise.all([
+              opened.getSparkAddress(),
+              opened.getIdentityPublicKey(),
+              opened.getBalance(),
+              opened.listTransfers(25),
+              opened.getPrivacyEnabled().catch(() => null),
+            ]);
+          if (cancelled) return;
+
+          setAddress(nextAddress);
+          setIdentityPubkey(nextIdentity);
+          setBalance(nextBalance);
+          setTransfers(nextTransfers);
+          setPrivacyEnabled(nextPrivacy);
+          setRetrying(false);
+          setStatus('ready');
           return;
-        }
-        runtime = opened;
-        runtimeRef.current = opened;
-        unsubscribe = opened.onBalanceChange(() => {
-          if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-          refreshTimerRef.current = setTimeout(() => {
-            void refresh();
-          }, 250);
-        });
+        } catch (err) {
+          if (cancelled) return;
+          lastError = err;
+          await releaseRuntime();
 
-        const [nextAddress, nextIdentity, nextBalance, nextTransfers] = await Promise.all([
-          opened.getSparkAddress(),
-          opened.getIdentityPublicKey(),
-          opened.getBalance(),
-          opened.listTransfers(25),
-        ]);
-        if (cancelled) return;
+          const canRetry =
+            attemptIndex < SPARK_INIT_RETRY_DELAYS_MS.length &&
+            isTransientSparkError(err);
+          if (!canRetry) break;
 
-        setAddress(nextAddress);
-        setIdentityPubkey(nextIdentity);
-        setBalance(nextBalance);
-        setTransfers(nextTransfers);
-        setStatus('ready');
-      } catch (err) {
-        if (cancelled) return;
-        if (runtime) {
-          await runtime.cleanup().catch(() => {});
-          if (runtimeRef.current === runtime) runtimeRef.current = null;
+          setRetrying(true);
+          setStatus('loading');
+          await waitForRetry(SPARK_INIT_RETRY_DELAYS_MS[attemptIndex]);
+          if (cancelled) return;
         }
-        setError(friendlySparkError(err));
-        setStatus('error');
       }
+
+      if (cancelled) return;
+      setRetrying(false);
+      setError(friendlySparkError(lastError));
+      setStatus('error');
     })();
 
     return () => {
@@ -151,9 +235,16 @@ export function useSparkWallet({
         clearTimeout(refreshTimerRef.current);
         refreshTimerRef.current = null;
       }
-      unsubscribe?.();
-      if (runtimeRef.current === runtime) runtimeRef.current = null;
-      if (runtime) void runtime.cleanup().catch(() => {});
+      if (refreshRetryRef.current) {
+        clearTimeout(refreshRetryRef.current);
+        refreshRetryRef.current = null;
+      }
+      if (retryTimeout) {
+        clearTimeout(retryTimeout);
+        retryTimeout = null;
+      }
+      retryResolve?.();
+      void releaseRuntime();
     };
   }, [attempt, enabled, mnemonic, network, refresh]);
 
@@ -199,14 +290,34 @@ export function useSparkWallet({
     [refresh, requireRuntime],
   );
 
+  const setPrivacyMode = useCallback(
+    async (enabled: boolean) => {
+      const runtime = requireRuntime();
+      setPrivacyBusy(true);
+      try {
+        const next = await runtime.setPrivacyEnabled(enabled);
+        setPrivacyEnabled(next);
+        return next;
+      } catch (err) {
+        throw new Error(friendlySparkError(err));
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [requireRuntime],
+  );
+
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   return {
     status,
+    retrying,
     address,
     identityPubkey,
     balance,
     transfers,
+    privacyEnabled,
+    privacyBusy,
     error,
     refreshing,
     refresh,
@@ -215,5 +326,6 @@ export function useSparkWallet({
     sendSpark,
     payInvoice,
     checkReceiveStatus,
+    setPrivacyMode,
   };
 }

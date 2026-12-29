@@ -54,6 +54,8 @@ export interface SparkWalletRuntime {
   getIdentityPublicKey(): Promise<string>;
   getBalance(): Promise<SparkBalance>;
   listTransfers(limit?: number): Promise<SparkTransferRow[]>;
+  getPrivacyEnabled(): Promise<boolean | null>;
+  setPrivacyEnabled(enabled: boolean): Promise<boolean>;
   createLightningInvoice(amountSats: number, memo?: string): Promise<SparkLightningInvoice>;
   getReceiveStatus(requestId: string): Promise<SparkReceiveStatus>;
   sendSpark(receiverSparkAddress: string, amountSats: number): Promise<SparkPaymentResult>;
@@ -221,10 +223,33 @@ export function sparkTransferStatusLabel(status: string): string {
   return raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/**
+ * True for transient network/operator failures (e.g. a gRPC-web `query_nodes`
+ * fetch failing while an operator is slow or unreachable in the browser).
+ * These are worth retrying automatically instead of showing a terminal error.
+ */
+export function isTransientSparkError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? `${error.name} ${error.message}` : String(error ?? '');
+  return /failed to fetch|transport error|networkerror|err_network|network request failed|load failed|timeout|timed out|temporarily unavailable|service unavailable|bad gateway|gateway timeout|\b(502|503|504)\b|unreachable|econn|enotfound|offline/i.test(
+    message,
+  );
+}
+
 export function friendlySparkError(error: unknown): string {
-  if (error instanceof Error && error.message.trim()) return error.message.slice(0, 400);
-  if (typeof error === 'string' && error.trim()) return error.slice(0, 400);
-  return 'Spark wallet request failed.';
+  const raw =
+    error instanceof Error && error.message.trim()
+      ? error.message.trim()
+      : typeof error === 'string'
+        ? error.trim()
+        : '';
+  if (!raw) return 'Spark wallet request failed.';
+  if (isTransientSparkError(raw)) {
+    return 'Couldn’t reach the Spark network. Check your connection and try again.';
+  }
+  // Strip SDK trace/identity suffixes (e.g. "[serverTraceId: … clientEnv: …]")
+  // so internal RPC details never reach the UI.
+  return raw.replace(/\s*\[serverTraceId:[\s\S]*$/i, '').slice(0, 400) || 'Spark wallet request failed.';
 }
 
 // ── Lazy SDK adapter ─────────────────────────────────────────────────────────
@@ -253,6 +278,8 @@ interface SdkSparkWallet {
     satsBalance: { available: bigint; owned: bigint; incoming: bigint };
   }>;
   getTransfers(limit?: number): Promise<{ transfers: SdkTransferLike[] }>;
+  getWalletSettings(): Promise<{ privateEnabled: boolean } | undefined>;
+  setPrivacyEnabled(privacyEnabled: boolean): Promise<{ privateEnabled: boolean } | undefined>;
   createLightningInvoice(params: {
     amountSats: number;
     memo?: string;
@@ -395,6 +422,20 @@ export async function openSparkWallet({
     async listTransfers(limit = 25) {
       const { transfers } = await wallet.getTransfers(limit);
       return transfers.map(mapTransfer).filter((t) => t.amountSats > 0);
+    },
+    async getPrivacyEnabled() {
+      const settings = await wallet.getWalletSettings();
+      return settings ? settings.privateEnabled : null;
+    },
+    async setPrivacyEnabled(enabled) {
+      await wallet.setPrivacyEnabled(enabled);
+      // Confirm the operator actually persisted the setting; a missing
+      // response is not confirmation that privacy mode changed.
+      const settings = await wallet.getWalletSettings();
+      if (!settings || settings.privateEnabled !== enabled) {
+        throw new Error('Spark did not confirm the private mode change. Try again.');
+      }
+      return settings.privateEnabled;
     },
     async createLightningInvoice(amountSats, memo) {
       const request = await wallet.createLightningInvoice({
