@@ -106,7 +106,7 @@ export function YouTubeEmbed({ videoId, className }: YouTubeEmbedProps) {
             src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&origin=${encodeURIComponent(window.location.origin)}`}
             title="YouTube video"
             referrerPolicy="strict-origin-when-cross-origin"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
             sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-fullscreen"
             allowFullScreen
             className="absolute inset-0 w-full h-full"

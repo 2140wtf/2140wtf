@@ -234,7 +234,7 @@ export function YouTubeEmbed({ videoId, className }: { videoId: string; classNam
             src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&origin=${encodeURIComponent(window.location.origin)}`}
             title="YouTube video"
             referrerPolicy="strict-origin-when-cross-origin"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
             // Same sandbox as components/YouTubeEmbed.tsx — this inline variant
             // previously shipped without one, so untrusted video URLs got a
             // full-privilege frame (forms, same-origin storage, top navigation).

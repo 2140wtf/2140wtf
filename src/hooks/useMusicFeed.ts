@@ -2,10 +2,9 @@ import { useNostr } from '@nostrify/react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { NostrFilter, NostrEvent } from '@nostrify/nostrify';
-import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
 import { useFollowList } from '@/hooks/useFollowActions';
 import { useMutedAuthorFilter } from '@/hooks/useMutedAuthorFilter';
-import { queryWithReachability } from '@/lib/relayQuery';
+import { querySearchRelays, queryWithReachability } from '@/lib/relayQuery';
 import type { MusicSort, MusicScope } from '@/components/music/MusicSortFilterBar';
 
 const PAGE_SIZE = 20;
@@ -96,14 +95,16 @@ export function useMusicFeed({ kind, sort, scope, genre, enabled = true }: UseMu
         filter.search = 'sort:top';
       }
 
-      // Hot/top need the 2140.wtf relay for NIP-50; new uses default pool
-      const target = sort === 'new' ? nostr : nostr.group(APP_SEARCH_RELAYS);
-
-      const read = await queryWithReachability(
-        (readSignal) => target.query([filter], { signal: readSignal }),
-        signal,
-        MUSIC_PAGE_TIMEOUT_MS,
-      );
+      // Hot/top need the NIP-50 search relays (queried per relay so a fast
+      // relay that ignores search cannot short-circuit the grouped read);
+      // new uses the default pool.
+      const read = sort === 'new'
+        ? await queryWithReachability(
+            (readSignal) => nostr.query([filter], { signal: readSignal }),
+            signal,
+            MUSIC_PAGE_TIMEOUT_MS,
+          )
+        : await querySearchRelays(nostr, [filter], signal, MUSIC_PAGE_TIMEOUT_MS);
 
       // Fallback: if hot/top returned nothing (relay may lack engagement data
       // for these kinds), retry chronologically from the default pool.

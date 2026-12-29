@@ -9,6 +9,10 @@
  * whether the read completed before our own timeout aborted it.
  */
 
+import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
+
+import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
+
 export interface RelayReadResult<T> {
   /** Events/results returned by the read (possibly partial on timeout). */
   data: T[];
@@ -46,4 +50,54 @@ export async function queryWithReachability<T>(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Minimal relay access needed by {@link querySearchRelays}. */
+export interface SearchRelaySource {
+  relay(url: string): {
+    query(filters: NostrFilter[], opts?: { signal?: AbortSignal }): Promise<NostrEvent[]>;
+  };
+}
+
+/**
+ * Run a NIP-50 search against each search relay directly instead of through
+ * NPool's grouped query.
+ *
+ * The app pool's `eoseTimeout` is 300ms: in a grouped search the first relay
+ * to EOSE ends the read, so a fast relay that ignores `search` (e.g. returns
+ * its latest four tracks) can hide the slower search relay's real results.
+ * Per-relay reads wait for each relay's own EOSE, then merge in relay order
+ * with event-id dedupe so the primary search relay's ordering wins.
+ */
+export async function querySearchRelays(
+  nostr: SearchRelaySource,
+  filters: NostrFilter[],
+  parentSignal: AbortSignal | undefined,
+  timeoutMs = 10_000,
+): Promise<RelayReadResult<NostrEvent>> {
+  const reads = await Promise.all(
+    APP_SEARCH_RELAYS.map(async (url) => {
+      try {
+        return await queryWithReachability(
+          (readSignal) => nostr.relay(url).query(filters, { signal: readSignal }),
+          parentSignal,
+          timeoutMs,
+        );
+      } catch {
+        return { data: [] as NostrEvent[], relayReachable: false };
+      }
+    }),
+  );
+
+  const seen = new Set<string>();
+  const data: NostrEvent[] = [];
+  for (const read of reads) {
+    for (const event of read.data) {
+      if (seen.has(event.id)) continue;
+      seen.add(event.id);
+      data.push(event);
+    }
+  }
+
+  return { data, relayReachable: reads.some((read) => read.relayReachable) };
 }

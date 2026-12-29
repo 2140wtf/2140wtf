@@ -2,7 +2,7 @@ import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 import type { NostrEvent } from '@nostrify/nostrify';
 import { parseMusicTrack } from '@/lib/musicHelpers';
-import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
+import { querySearchRelays } from '@/lib/relayQuery';
 
 /** Minimum number of featured tracks before we backfill with recent tracks. */
 const MIN_FEATURED = 5;
@@ -33,43 +33,49 @@ export function useFeaturedMusicTracks(curatedPubkeys: string[] | undefined) {
     queryFn: async ({ signal }) => {
       if (!curatedPubkeys || curatedPubkeys.length === 0) return [];
 
-      const timeout = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
-      const appRelays = nostr.group(APP_SEARCH_RELAYS);
+      const deadline = Date.now() + 10_000;
+      const remaining = () => Math.max(1_000, deadline - Date.now());
 
       // Primary query: hot tracks, one per artist
-      const hotEvents = await appRelays.query(
+      const hotRead = await querySearchRelays(
+        nostr,
         [{
           kinds: [36787],
           authors: curatedPubkeys,
           search: 'sort:hot distinct:author',
           limit: 12,
         }],
-        { signal: timeout },
+        signal,
+        remaining(),
       );
 
-      const results = hotEvents.filter((ev) => parseMusicTrack(ev) !== null);
-
-      // Backfill with recent tracks if we don't have enough variety
-      if (results.length < MIN_FEATURED) {
-        const seenAuthors = new Set(results.map((ev) => ev.pubkey));
-
-        const recentEvents = await appRelays.query(
-          [{
-            kinds: [36787],
-            authors: curatedPubkeys,
-            search: 'distinct:author',
-            limit: 20,
-          }],
-          { signal: timeout },
-        );
-
-        for (const ev of recentEvents) {
+      const results: NostrEvent[] = [];
+      const seenAuthors = new Set<string>();
+      const pushDistinctAuthor = (events: NostrEvent[]) => {
+        for (const ev of events) {
           if (results.length >= 12) break;
           if (seenAuthors.has(ev.pubkey)) continue;
           if (!parseMusicTrack(ev)) continue;
           seenAuthors.add(ev.pubkey);
           results.push(ev);
         }
+      };
+      pushDistinctAuthor(hotRead.data);
+
+      // Backfill with recent tracks if we don't have enough variety
+      if (results.length < MIN_FEATURED) {
+        const recentRead = await querySearchRelays(
+          nostr,
+          [{
+            kinds: [36787],
+            authors: curatedPubkeys,
+            search: 'distinct:author',
+            limit: 20,
+          }],
+          signal,
+          remaining(),
+        );
+        pushDistinctAuthor(recentRead.data);
       }
 
       return results;

@@ -1,8 +1,8 @@
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
-import type { NostrEvent } from '@nostrify/nostrify';
+import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { parseMusicPlaylist } from '@/lib/musicHelpers';
-import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
+import { querySearchRelays } from '@/lib/relayQuery';
 
 interface UseMusicPlaylistsOptions {
   /** Filter playlists to only these author pubkeys. */
@@ -40,13 +40,12 @@ export function useMusicPlaylists(options: UseMusicPlaylistsOptions = {}) {
         filter.search = search;
       }
 
-      // Use 2140.wtf relay for NIP-50 search queries, default pool otherwise
-      const target = search ? nostr.group(APP_SEARCH_RELAYS) : nostr;
-
-      const events = await target.query(
-        [filter as { kinds: number[]; limit: number; authors?: string[]; search?: string }],
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
-      );
+      const typedFilter = filter as NostrFilter & { search?: string };
+      const events = search
+        ? (await querySearchRelays(nostr, [typedFilter], signal, 10_000)).data
+        : await nostr.query([typedFilter], {
+            signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+          });
 
       // Filter to only valid playlists
       return events.filter((ev) => parseMusicPlaylist(ev) !== null);

@@ -1,13 +1,13 @@
 import { useState, useMemo } from 'react';
 import { Music } from 'lucide-react';
-import type { NostrEvent } from '@nostrify/nostrify';
+import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 import { parseMusicTrack } from '@/lib/musicHelpers';
 import { getExtraKindDef } from '@/lib/extraKinds';
-import { APP_SEARCH_RELAYS } from '@/lib/appRelays';
-import { queryWithReachability } from '@/lib/relayQuery';
+import { querySearchRelays, queryWithReachability } from '@/lib/relayQuery';
 import { useCuratedMusicArtists } from '@/hooks/useCuratedMusicArtists';
+import { useMusicRosterArtists } from '@/hooks/useMusicRoster';
 import { useFeaturedMusicTracks } from '@/hooks/useFeaturedMusicTracks';
 import { useMusicCuratorFollows } from '@/hooks/useMusicCuratorFollows';
 import { useMusicData } from '@/hooks/useMusicData';
@@ -71,14 +71,24 @@ export function MusicDiscoverTab({ onSwitchToTracks, onSwitchToPlaylists, onSwit
   const [newTracksScope, setNewTracksScope] = useState<MusicScope>('global');
   const [uploadOpen, setUploadOpen] = useState(false);
 
-  // Curated artist list (from curator's kind 30000 Listr list)
-  const { data: curatedPubkeys } = useCuratedMusicArtists();
+  // Curated artist list (from curator's kind 30000 Listr list). The event has
+  // been missing from the relays, leaving only the small built-in fallback —
+  // in that case use the live artist roster (newest active first) instead.
+  const { data: curatedData } = useCuratedMusicArtists();
+  const curatedPubkeys = useMemo(() => curatedData?.pubkeys ?? [], [curatedData]);
+  const curatedIsFallback = curatedData?.fromFallback ?? true;
+  const { data: roster } = useMusicRosterArtists();
+  const discoveryPubkeys = useMemo(() => {
+    if (!curatedIsFallback && curatedPubkeys.length > 0) return curatedPubkeys;
+    const rosterPubkeys = roster?.pubkeys ?? [];
+    return rosterPubkeys.length > 0 ? rosterPubkeys.slice(0, 100) : curatedPubkeys;
+  }, [curatedIsFallback, curatedPubkeys, roster]);
 
-  // Featured tracks: hot tracks from curated artists, one per artist
+  // Featured tracks: hot tracks from the discovery artist pool, one per artist
   // Index 0 = hero (#1 hot track), rest = Featured horizontal scroll
-  const { data: featuredTracks, isLoading: isFeaturedLoading } = useFeaturedMusicTracks(curatedPubkeys);
+  const { data: featuredTracks, isLoading: isFeaturedLoading } = useFeaturedMusicTracks(discoveryPubkeys);
 
-  // Hero track: the #1 hot track from curated artists
+  // Hero track: the #1 hot track from the discovery artist pool
   const heroTrack = featuredTracks?.[0] ?? null;
 
   // User's follow list (for Following scope)
@@ -86,15 +96,14 @@ export function MusicDiscoverTab({ onSwitchToTracks, onSwitchToPlaylists, onSwit
   const followPubkeys = followData?.pubkeys;
 
   // Determine which authors to query for the New Tracks section
-  const newTracksAuthors = newTracksScope === 'following' ? followPubkeys : curatedPubkeys;
+  const newTracksAuthors = newTracksScope === 'following' ? followPubkeys : discoveryPubkeys;
 
-  // Base music data from curated artists only: genres, artist stats (always curated)
+  // Base music data from the discovery artist pool: genres, artist stats
   const {
     tracks: curatedTracks,
     genres,
-    artists,
     isLoading: isTracksLoading,
-  } = useMusicData({ authors: curatedPubkeys });
+  } = useMusicData({ authors: discoveryPubkeys, enabled: discoveryPubkeys.length > 0 });
 
   // New Tracks: sorted query for hot/top via 2140.wtf relay, or chronological for new
   const {
@@ -111,20 +120,17 @@ export function MusicDiscoverTab({ onSwitchToTracks, onSwitchToPlaylists, onSwit
       const authors = newTracksAuthors ?? [];
 
       const run = async (withSearch: boolean, restrictAuthors: boolean): Promise<NostrEvent[]> => {
-        const filter: Record<string, unknown> = { kinds: [36787], limit: 20 };
+        const filter: NostrFilter & { search?: string } = { kinds: [36787], limit: 20 };
         if (selectedGenre) filter['#t'] = [selectedGenre];
         if (restrictAuthors && authors.length > 0) filter.authors = authors;
         if (withSearch) filter.search = `sort:${newTracksSort}`;
-        const target = withSearch ? nostr.group(APP_SEARCH_RELAYS) : nostr;
-        const read = await queryWithReachability(
-          (readSignal) =>
-            target.query(
-              [filter as { kinds: number[]; authors?: string[]; search?: string; limit: number; '#t'?: string[] }],
-              { signal: readSignal },
-            ),
-          signal,
-          Math.max(1_000, deadline - Date.now()),
-        );
+        const read = withSearch
+          ? await querySearchRelays(nostr, [filter], signal, Math.max(1_000, deadline - Date.now()))
+          : await queryWithReachability(
+              (readSignal) => nostr.query([filter], { signal: readSignal }),
+              signal,
+              Math.max(1_000, deadline - Date.now()),
+            );
         allReachable = allReachable && read.relayReachable;
         return read.data;
       };
@@ -161,20 +167,18 @@ export function MusicDiscoverTab({ onSwitchToTracks, onSwitchToPlaylists, onSwit
   // Top genre names for chips (max 12)
   const genreNames = useMemo(() => genres.slice(0, 12).map((g) => g.genre), [genres]);
 
-  // Featured artists: curated pubkeys with their track counts
+  // Featured artists: curated list when present, else the live roster, with
+  // track counts from the discovery pool query.
   const featuredArtists = useMemo(() => {
-    if (curatedPubkeys && curatedPubkeys.length > 0) {
-      const trackCounts = new Map<string, number>();
-      for (const ev of curatedTracks) {
-        trackCounts.set(ev.pubkey, (trackCounts.get(ev.pubkey) ?? 0) + 1);
-      }
-      return curatedPubkeys.slice(0, 10).map((pk) => ({
-        pubkey: pk,
-        trackCount: trackCounts.get(pk) ?? 0,
-      }));
+    const trackCounts = new Map<string, number>();
+    for (const ev of curatedTracks) {
+      trackCounts.set(ev.pubkey, (trackCounts.get(ev.pubkey) ?? 0) + 1);
     }
-    return artists.slice(0, 10);
-  }, [curatedPubkeys, artists, curatedTracks]);
+    return discoveryPubkeys.slice(0, 24).map((pk) => ({
+      pubkey: pk,
+      trackCount: trackCounts.get(pk) ?? 0,
+    }));
+  }, [discoveryPubkeys, curatedTracks]);
 
   return (
     <div className="pb-8 space-y-1">

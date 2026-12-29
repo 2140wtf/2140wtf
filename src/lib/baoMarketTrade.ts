@@ -1,4 +1,4 @@
-import type { BaoMarket } from '@/lib/baoMarketParser';
+import type { BaoMarket, BaoPoolModel } from '@/lib/baoMarketParser';
 import type { BaoNetworkId } from '@/lib/baoNetwork';
 import { isClosedMarketState } from '@/lib/baoMarketState';
 
@@ -27,10 +27,17 @@ export const TRADE_RAILS: readonly TradeRailOption[] = [
 ] as const;
 
 /**
- * Rails advertised by this market, or every supported rail when the API did
- * not send `payment_rails` (relay-only definitions).
+ * Rails the market can settle on. Pooled markets (SMJ parimutuel and AMM)
+ * settle on Liquid only: the API rejects every other rail with
+ * RAIL_NOT_SUPPORTED_FOR_POOL_MODEL. Other markets use the rails they
+ * advertise, or every supported rail when `payment_rails` was omitted
+ * (relay-only definitions).
  */
-export function tradeRailsForMarket(paymentRails?: string[]): TradeRailOption[] {
+export function tradeRailsForMarket(paymentRails?: string[], poolModel?: BaoPoolModel): TradeRailOption[] {
+  if (poolModel === 'smj' || poolModel === 'amm') {
+    const liquid = TRADE_RAILS.find((rail) => rail.id === 'liquid');
+    return liquid ? [liquid] : [];
+  }
   if (!paymentRails || paymentRails.length === 0) return [...TRADE_RAILS];
   const advertised = new Set(paymentRails.map((rail) => rail.toLowerCase()));
   const matched = TRADE_RAILS.filter((rail) => rail.aliases.some((alias) => advertised.has(alias)));
@@ -80,6 +87,9 @@ export function expressTradeBlock(
   }
   if (network === 'testnet') {
     return 'Public Testnet trades are funded on-chain first; this client has no deposit step. Trade it on bao.markets.';
+  }
+  if (market.poolModel === 'amm') {
+    return 'AMM markets require a per-position on-chain escrow deposit, which this client does not support yet. Trade it on bao.markets.';
   }
   return null;
 }

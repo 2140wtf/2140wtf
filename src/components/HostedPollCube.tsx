@@ -110,7 +110,7 @@ export function HostedPollCube({ pollId, title, event, className, theme = 'light
         title={title || `Cube for poll ${pollId}`}
         className="w-full h-full transition-opacity duration-300"
         style={{ border: 0, opacity: loaded ? 1 : 0 }}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"
         loading="lazy"
         sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         onLoad={() => setLoaded(true)}

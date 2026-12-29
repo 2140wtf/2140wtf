@@ -7,13 +7,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMusicArtists } from './useMusicArtists';
 
 const queryMock = vi.fn<(filters: unknown) => Promise<NostrEvent[]>>();
-const groupQueryMock = vi.fn<(filters: unknown) => Promise<NostrEvent[]>>();
+const relayQueryMock = vi.fn<(filters: unknown) => Promise<NostrEvent[]>>();
 
 vi.mock('@nostrify/react', () => ({
   useNostr: () => ({
     nostr: {
       query: (filters: unknown) => queryMock(filters),
-      group: () => ({ query: (filters: unknown) => groupQueryMock(filters) }),
+      relay: () => ({ query: (filters: unknown) => relayQueryMock(filters) }),
     },
   }),
 }));
@@ -48,7 +48,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   queryMock.mockReset();
-  groupQueryMock.mockReset();
+  relayQueryMock.mockReset();
 
   queryMock.mockImplementation(async (filters) => {
     const [filter] = filters as { kinds: number[]; '#d'?: string[] }[];
@@ -72,7 +72,7 @@ beforeEach(() => {
     return [track(RECENT_PUBKEY), track(RECENT_PUBKEY, { id: '9'.repeat(64) })];
   });
 
-  groupQueryMock.mockImplementation(async () => [
+  relayQueryMock.mockImplementation(async () => [
     track(RECENT_PUBKEY),
     track(OLDER_PUBKEY),
     // No audio URL: must not make its author an artist.

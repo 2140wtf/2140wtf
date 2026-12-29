@@ -29,37 +29,55 @@ const FALLBACK_ARTIST_PUBKEYS: string[] = [
   '904b0d0fc90f04f03caef2ca07ca3fdb1a5f20020090181ce8e1fcf473f7554d',
 ];
 
+export interface CuratedMusicArtistsResult {
+  pubkeys: string[];
+  /**
+   * True when the curator's kind-30000 event is missing or unreadable and the
+   * app is showing the small built-in list. Discover uses the live artist
+   * roster instead of this list while it is a fallback.
+   */
+  fromFallback: boolean;
+}
+
+const FALLBACK_RESULT: CuratedMusicArtistsResult = {
+  pubkeys: FALLBACK_ARTIST_PUBKEYS,
+  fromFallback: true,
+};
+
 /**
  * Fetches the curated music artist list.
  *
  * Queries for a kind 30000 (follow set) event published by the music list
- * curator with a specific d-tag. Returns the `p` tag pubkeys from that event.
- *
- * Falls back to a hardcoded subset of artists if the list cannot be fetched.
+ * curator with a specific d-tag. Returns the `p` tag pubkeys from that event,
+ * or a small built-in fallback flagged as such when the event is missing.
  */
 export function useCuratedMusicArtists(enabled = true) {
   const { nostr } = useNostr();
 
-  return useQuery<string[]>({
+  return useQuery<CuratedMusicArtistsResult>({
     queryKey: ['curated-music-artists', MUSIC_LIST_PUBKEY, MUSIC_LIST_D_TAG],
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<CuratedMusicArtistsResult> => {
       const events = await nostr.query(
         [{ kinds: [30000], authors: [MUSIC_LIST_PUBKEY], '#d': [MUSIC_LIST_D_TAG], limit: 1 }],
         { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) },
       );
 
-      if (events.length === 0) return FALLBACK_ARTIST_PUBKEYS;
+      if (events.length === 0) return FALLBACK_RESULT;
 
       const pubkeys = events[0].tags
         .filter(([name]) => name === 'p')
         .map(([, pk]) => pk)
         .filter(isNostrId);
 
-      return pubkeys.length > 0 ? pubkeys : FALLBACK_ARTIST_PUBKEYS;
+      return pubkeys.length > 0
+        ? { pubkeys, fromFallback: false }
+        : FALLBACK_RESULT;
     },
     staleTime: 10 * 60 * 1000, // 10 min
     gcTime: 60 * 60 * 1000, // 1 hr
     enabled,
-    placeholderData: FALLBACK_ARTIST_PUBKEYS,
+    placeholderData: FALLBACK_RESULT,
   });
 }
+
+export { FALLBACK_ARTIST_PUBKEYS };
