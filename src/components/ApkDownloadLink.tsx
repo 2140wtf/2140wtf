@@ -1,15 +1,10 @@
 import { Capacitor } from '@capacitor/core';
 import { Download } from 'lucide-react';
 
+import { ANDROID_APK_DOWNLOAD_URL, ANDROID_APK_RELEASES_URL } from '@/lib/androidAppUpdate';
 import { cn } from '@/lib/utils';
 
-/** Latest published Android APK asset on GitHub Releases. */
-export const ANDROID_APK_DOWNLOAD_URL =
-  'https://github.com/2140wtf/2140wtf/releases/latest/download/app-release.apk';
-
-/** GitHub Releases page listing the current Android release. */
-export const ANDROID_APK_RELEASES_URL =
-  'https://github.com/2140wtf/2140wtf/releases/latest';
+export { ANDROID_APK_DOWNLOAD_URL, ANDROID_APK_RELEASES_URL };
 
 interface ApkDownloadLinkProps {
   variant?: 'drawer' | 'pill' | 'inline';
