@@ -144,8 +144,8 @@ export function RelayListManager() {
     toast({
       title: enabled ? 'App relays enabled' : 'App relays disabled',
       description: enabled
-        ? 'App relays will be used alongside your personal relays.'
-        : 'Only your personal relays will be used.',
+        ? 'App relays are used as the fallback when you have no personal relays.'
+        : 'App relays are disabled. Only your personal relays will be used.',
     });
   };
 
@@ -172,8 +172,8 @@ export function RelayListManager() {
     toast({
       title: enabled ? 'Your relays enabled' : 'Your relays disabled',
       description: enabled
-        ? 'Your personal relays will be used alongside app relays when enabled.'
-        : 'Your personal relays will not be used. Only app relays will be queried.',
+        ? 'Your personal NIP-65 relays are used as your primary relay list.'
+        : 'Your personal relays are ignored. App relays are used as the fallback.',
     });
   };
 
@@ -310,7 +310,7 @@ export function RelayListManager() {
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Default relays for reliable connectivity. Used alongside your personal relays when enabled.
+            Healthy default relays. Used as a fallback when you have no personal NIP-65 relay list, or when Your Relays is disabled.
           </p>
         </div>
         
@@ -357,7 +357,7 @@ export function RelayListManager() {
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Your personal relay list. Disabled by default — enable to include your relays in queries and publishes. {user ? 'Your list is still synced to Nostr when logged in.' : 'Log in to sync your list to Nostr.'}
+            Your personal NIP-65 relay list. When enabled and non-empty, it replaces the app defaults for reading and writing. {user ? 'Your list is synced to Nostr when logged in.' : 'Log in to sync your list to Nostr.'}
           </p>
         </div>
 
@@ -368,7 +368,7 @@ export function RelayListManager() {
         )}>
           {relays.length === 0 ? (
             <div className="text-xs text-muted-foreground py-8 text-center">
-              No personal relays configured. Add relays below{config.useAppRelays ? ' or keep App Relays enabled above' : ''}.
+              No personal relays configured. Add relays below or keep App Relays enabled as a fallback.
             </div>
           ) : (
             <div className="space-y-1">

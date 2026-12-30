@@ -11,12 +11,16 @@ import { useLoginActions } from '@/hooks/useLoginActions';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { usePublishPreferences } from '@/hooks/usePublishPreferences';
+import { useAppContext } from '@/hooks/useAppContext';
 import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
 import { saveNsec } from '@/lib/credentialManager';
 import { ProfileCard } from '@/components/ProfileCard';
 import { ImageCropDialog } from '@/components/ImageCropDialog';
 import { isValidAvatarShape } from '@/lib/avatarShape';
-import type { NostrMetadata } from '@nostrify/nostrify';
+import { NSecSigner, type NostrMetadata } from '@nostrify/nostrify';
+import { useNostr } from '@nostrify/react';
+import { APP_RELAYS } from '@/lib/appRelays';
+import { publishDefaultRelayListsWithSigner } from '@/lib/defaultRelayListPublishing';
 
 interface SignupDialogProps {
   isOpen: boolean;
@@ -38,6 +42,8 @@ const SignupDialog: React.FC<SignupDialogProps> = ({ isOpen, onClose }) => {
   const pickInputRef = useRef<HTMLInputElement>(null);
   const pendingField = useRef<'picture' | 'banner'>('picture');
   const login = useLoginActions();
+  const { nostr } = useNostr();
+  const { config, updateConfig } = useAppContext();
   const { mutateAsync: publishEvent, isPending: isPublishing } = useNostrPublish();
   const { mutateAsync: uploadFile, isPending: isUploading } = useUploadFile();
   const { isEnabled } = usePublishPreferences();
@@ -65,6 +71,38 @@ const SignupDialog: React.FC<SignupDialogProps> = ({ isOpen, onClose }) => {
       const npub = nip19.npubEncode(pubkey);
 
       await saveNsec(npub, nsec);
+
+      // Publish bootstrap NIP-65/NIP-17 relay lists with the new signer before
+      // login recycles the pool for identity isolation.
+      try {
+        const relayListResult = await publishDefaultRelayListsWithSigner({
+          nostr,
+          signer: new NSecSigner(decoded.data),
+          clientName: config.clientName ?? config.appName,
+        });
+        if (relayListResult.relayListEvent) {
+          updateConfig((current) => ({
+            ...current,
+            relayMetadata: {
+              relays: APP_RELAYS.relays.map((relay) => ({ ...relay })),
+              updatedAt: relayListResult.relayListEvent!.created_at,
+            },
+          }));
+        }
+        if (relayListResult.relayListError) {
+          console.warn('Default relay list publish failed:', relayListResult.relayListError);
+          toast({
+            title: 'Relay list not published',
+            description: 'Your account was created, but its default relay list could not be published. You can edit relays later in Settings → Network.',
+            variant: 'destructive',
+          });
+        }
+        if (relayListResult.dmListError) {
+          console.warn('Default DM relay list publish failed:', relayListResult.dmListError);
+        }
+      } catch (relayListError) {
+        console.warn('Default relay list publish failed:', relayListError);
+      }
 
       login.nsec(nsec);
       setStep('profile');

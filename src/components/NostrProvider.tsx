@@ -6,7 +6,7 @@ import { NUser, useNostrLogin, type NLoginType } from '@nostrify/react/login';
 import type { NostrSigner } from '@nostrify/types';
 import { useAppContext } from '@/hooks/useAppContext';
 import { recyclePoolRelays } from '@/lib/nostrPoolReset';
-import { getEffectiveRelays, APP_SEARCH_RELAYS, ZAPSTORE_RELAY } from '@/lib/appRelays';
+import { getEffectiveRelays, APP_SEARCH_RELAYS, APP_INDEXER_RELAYS, ZAPSTORE_RELAY, isRelayListQueryFilter } from '@/lib/appRelays';
 import { AppPool } from '@/lib/AppPool';
 import { NIndexedDB } from '@nostrify/indexeddb';
 import { NostrStorageContext } from '@/contexts/NostrStorageContext';
@@ -474,15 +474,32 @@ const NostrProvider: React.FC<NostrProviderProps> = (props) => {
           routes.set(url, filters);
         }
 
+        // NIP-65 relay-list lookups also ask the public indexers, so a user
+        // whose kind 10002 only lives on an indexer is still discovered even
+        // when their personal relay list is not cached yet.
+        const relayListFilters = filters.filter(isRelayListQueryFilter);
+        if (relayListFilters.length > 0) {
+          for (const url of APP_INDEXER_RELAYS) {
+            const existing = routes.get(url);
+            routes.set(url, existing ? [...existing, ...relayListFilters] : relayListFilters);
+          }
+        }
+
         return routes;
       },
-      eventRouter(_event: NostrEvent) {
+      eventRouter(event: NostrEvent) {
         // Get write relays from effective relays
         const writeRelays = effectiveRelays.current.relays
-          .filter(r => r.write)
-          .map(r => r.url);
+          .filter((r) => r.write)
+          .map((r) => r.url);
 
         const allRelays = new Set<string>(writeRelays);
+
+        // Keep the public NIP-65 indexers updated whenever a user publishes
+        // or edits their relay list, so other clients can find it.
+        if (event?.kind === 10002) {
+          for (const url of APP_INDEXER_RELAYS) allRelays.add(url);
+        }
 
         return [...allRelays];
       },

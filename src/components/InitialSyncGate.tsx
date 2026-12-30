@@ -1,4 +1,4 @@
-import type { NostrEvent, NostrMetadata } from "@nostrify/nostrify";
+import { NSecSigner, type NostrEvent, type NostrMetadata } from "@nostrify/nostrify";
 import { useNostr } from "@nostrify/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getDisplayName } from '@/lib/getDisplayName';
@@ -16,7 +16,8 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { saveNsec } from "@/lib/credentialManager";
 import { openUrl } from "@/lib/downloadFile";
 import { fetchFreshEvent } from "@/lib/fetchFreshEvent";
-import { getEffectiveRelays } from "@/lib/appRelays";
+import { APP_RELAYS, getEffectiveRelays } from "@/lib/appRelays";
+import { publishDefaultRelayListsWithSigner } from "@/lib/defaultRelayListPublishing";
 import {
   type ReactNode,
   useCallback,
@@ -353,7 +354,7 @@ function SetupQuestionnaire({
 }) {
   const { nostr } = useNostr();
   const { store } = useNostrStorage();
-  const { config } = useAppContext();
+  const { config, updateConfig } = useAppContext();
   const { user } = useCurrentUser();
   const login = useLoginActions();
 
@@ -443,6 +444,38 @@ function SetupQuestionnaire({
         });
       }
 
+      // Publish the new account's bootstrap relay lists (NIP-65 kind 10002 and
+      // NIP-17 kind 10050) with the freshly generated signer BEFORE logging in.
+      // Logging in recycles the relay pool for identity isolation, so doing
+      // this first avoids closing the sockets mid-publish and makes the new
+      // npub discoverable on relays/indexers immediately. Bounded + best-effort.
+      const relayListResult = await publishDefaultRelayListsWithSigner({
+        nostr,
+        signer: new NSecSigner(decoded.data),
+        clientName: config.clientName ?? config.appName,
+      });
+      if (relayListResult.relayListEvent) {
+        updateConfig((current) => ({
+          ...current,
+          relayMetadata: {
+            relays: APP_RELAYS.relays.map((relay) => ({ ...relay })),
+            updatedAt: relayListResult.relayListEvent!.created_at,
+          },
+        }));
+      }
+      if (relayListResult.relayListError) {
+        console.warn("Default relay list publish failed:", relayListResult.relayListError);
+        toast({
+          title: "Relay list not published",
+          description:
+            "Your account was created, but its default relay list could not be published. You can edit relays later in Settings → Network.",
+          variant: "destructive",
+        });
+      }
+      if (relayListResult.dmListError) {
+        console.warn("Default DM relay list publish failed:", relayListResult.dmListError);
+      }
+
       login.nsec(nsec);
       next();
     } catch {
@@ -453,7 +486,7 @@ function SetupQuestionnaire({
         variant: "destructive",
       });
     }
-  }, [nsec, login, next, config.appName]);
+  }, [nsec, login, next, config.appName, config.clientName, nostr, updateConfig]);
 
   // Check for existing follows and transition to the follows step (or outro if they have follows).
   //
@@ -799,6 +832,21 @@ function ProfileStep({
 
   const handlePublishProfile = useCallback(async () => {
     if (!user) return;
+
+    // Defensive guard: when this is the signup flow, only publish under the
+    // freshly generated key. If the auto-switch in useLoginActions ever fails
+    // to promote the new login, publishing here would sign with the *previous*
+    // user's signer and overwrite their relay list / kind 0 metadata.
+    if (expectedPubkey && user.pubkey !== expectedPubkey) {
+      toast({
+        title: "Profile not saved",
+        description:
+          "The new account is not active yet, so your profile was not published (this prevents overwriting another account). You can update it later from settings.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (!isEnabled('profile')) {
       toast({
         title: "Profile publishing disabled",
@@ -807,21 +855,6 @@ function ProfileStep({
         variant: "destructive",
       });
       onNext();
-      return;
-    }
-
-    // Defensive guard: when this is the signup flow, only publish kind 0 if
-    // the active signer matches the freshly generated key. If the
-    // auto-switch in useLoginActions ever fails to promote the new login,
-    // publishing here would sign with the *previous* user's signer and
-    // overwrite their kind 0 metadata. Refuse rather than risk it.
-    if (expectedPubkey && user.pubkey !== expectedPubkey) {
-      toast({
-        title: "Profile not saved",
-        description:
-          "The new account is not active yet, so your profile was not published (this prevents overwriting another account). You can update it later from settings.",
-        variant: "destructive",
-      });
       return;
     }
 

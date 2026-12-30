@@ -81,7 +81,8 @@ const hardcodedConfig: AppConfig = {
   customTheme: sunsetPreset,
   useAppRelays: true,
   // Use the logged-in user's NIP-65 relay list by default (like Amethyst/Primal),
-  // so their feed matches what they see on other clients. Settings can opt out.
+  // so their feed and publishes match what they see on other clients. When the
+  // user has no personal list, the healthy app defaults act as the fallback.
   useUserRelays: true,
   marketplaceRelays: [],
   groupChatRelays: [],

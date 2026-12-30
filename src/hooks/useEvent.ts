@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useNostr } from '@nostrify/react';
 import { useQuery } from '@tanstack/react-query';
 import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
-import { ZAPSTORE_RELAY, getEffectiveRelays } from '@/lib/appRelays';
+import { ZAPSTORE_RELAY, APP_INDEXER_RELAYS, getEffectiveRelays } from '@/lib/appRelays';
 import { queryWithReachability, type RelayReadResult } from '@/lib/relayQuery';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useNostrStorage } from '@/hooks/useNostrStorage';
@@ -25,8 +25,9 @@ const COLD_START_RETRY_DELAY_MS = 1000;
 const OUTBOX_DISCOVERY_RELAYS = [
   'wss://relay.dreamith.to/',
   'wss://nos.lol/',
-  // purplepag.es removed: measured dead (HTTP 502, see scripts/relay-latency-bench.mjs).
-  // A dead relay in this set held the outbox lookup until the abort.
+  // public NIP-65 indexers help locate a kind 10002 that is not on the
+  // general relays; purplepag.es was removed after earlier dead benchmarks.
+  ...APP_INDEXER_RELAYS,
 ];
 
 interface QueryableNostr {

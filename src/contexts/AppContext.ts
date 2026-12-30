@@ -224,9 +224,8 @@ export interface AppConfig {
   useAppRelays: boolean;
   /**
    * Whether to include the user's personal NIP-65 relay list in the effective relay set.
-   * Defaults to `false` — users must opt-in via Settings → Network to actually connect
-   * to their own relays. Until enabled, only the app-default relays are used (assuming
-   * `useAppRelays` is true).
+   * Defaults to `true`; when the personal list is non-empty it replaces the app defaults
+   * (app relays remain the fallback when no personal relays exist).
    */
   useUserRelays: boolean;
   /** User-added relays used specifically for NIP-99 marketplace listings. */
