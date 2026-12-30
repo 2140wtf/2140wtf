@@ -11,6 +11,7 @@ import { IntroImage } from '@/components/IntroImage';
 import { useLayoutOptions } from '@/contexts/LayoutContext';
 import { PwaInstallButton } from '@/components/PwaInstallButton';
 import { ApkDownloadLink } from '@/components/ApkDownloadLink';
+import { AndroidAppUpdateCard } from '@/components/AndroidAppUpdateCard';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { toast } from '@/hooks/useToast';
 
@@ -204,6 +205,10 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+
+      {/* Android APK update link — the browser download link is hidden in the
+          native shell, so give installed APKs an in-app path to newer builds. */}
+      <AndroidAppUpdateCard />
 
       {/* Content filter — the anti-spam switch, first thing in Settings. */}
       <div className="px-4 pb-4">
