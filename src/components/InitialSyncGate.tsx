@@ -1,4 +1,4 @@
-import type { NostrEvent, NostrMetadata } from "@nostrify/nostrify";
+import { NSecSigner, type NostrEvent, type NostrMetadata } from "@nostrify/nostrify";
 import { useNostr } from "@nostrify/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getDisplayName } from '@/lib/getDisplayName';
@@ -16,7 +16,8 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { saveNsec } from "@/lib/credentialManager";
 import { openUrl } from "@/lib/downloadFile";
 import { fetchFreshEvent } from "@/lib/fetchFreshEvent";
-import { getEffectiveRelays } from "@/lib/appRelays";
+import { APP_RELAYS, getEffectiveRelays } from "@/lib/appRelays";
+import { publishDefaultRelayListsWithSigner } from "@/lib/defaultRelayListPublishing";
 import {
   type ReactNode,
   useCallback,
@@ -42,7 +43,6 @@ import { type SyncPhase, useInitialSync } from "@/hooks/useInitialSync";
 import { useLoginActions } from "@/hooks/useLoginActions";
 import { useNostrPublish } from "@/hooks/useNostrPublish";
 import { usePublishPreferences } from "@/hooks/usePublishPreferences";
-import { usePublishDefaultRelayLists } from "@/hooks/usePublishDefaultRelayLists";
 import { useNostrStorage } from "@/hooks/useNostrStorage";
 import { OnboardingContext } from "@/hooks/useOnboarding";
 
@@ -354,7 +354,7 @@ function SetupQuestionnaire({
 }) {
   const { nostr } = useNostr();
   const { store } = useNostrStorage();
-  const { config } = useAppContext();
+  const { config, updateConfig } = useAppContext();
   const { user } = useCurrentUser();
   const login = useLoginActions();
 
@@ -444,6 +444,38 @@ function SetupQuestionnaire({
         });
       }
 
+      // Publish the new account's bootstrap relay lists (NIP-65 kind 10002 and
+      // NIP-17 kind 10050) with the freshly generated signer BEFORE logging in.
+      // Logging in recycles the relay pool for identity isolation, so doing
+      // this first avoids closing the sockets mid-publish and makes the new
+      // npub discoverable on relays/indexers immediately. Bounded + best-effort.
+      const relayListResult = await publishDefaultRelayListsWithSigner({
+        nostr,
+        signer: new NSecSigner(decoded.data),
+        clientName: config.clientName ?? config.appName,
+      });
+      if (relayListResult.relayListEvent) {
+        updateConfig((current) => ({
+          ...current,
+          relayMetadata: {
+            relays: APP_RELAYS.relays.map((relay) => ({ ...relay })),
+            updatedAt: relayListResult.relayListEvent!.created_at,
+          },
+        }));
+      }
+      if (relayListResult.relayListError) {
+        console.warn("Default relay list publish failed:", relayListResult.relayListError);
+        toast({
+          title: "Relay list not published",
+          description:
+            "Your account was created, but its default relay list could not be published. You can edit relays later in Settings → Network.",
+          variant: "destructive",
+        });
+      }
+      if (relayListResult.dmListError) {
+        console.warn("Default DM relay list publish failed:", relayListResult.dmListError);
+      }
+
       login.nsec(nsec);
       next();
     } catch {
@@ -454,7 +486,7 @@ function SetupQuestionnaire({
         variant: "destructive",
       });
     }
-  }, [nsec, login, next, config.appName]);
+  }, [nsec, login, next, config.appName, config.clientName, nostr, updateConfig]);
 
   // Check for existing follows and transition to the follows step (or outro if they have follows).
   //
@@ -735,7 +767,6 @@ function ProfileStep({
     useNostrPublish();
   const { mutateAsync: uploadFile, isPending: isUploading } = useUploadFile();
   const { isEnabled } = usePublishPreferences();
-  const publishDefaultRelayLists = usePublishDefaultRelayLists();
   const pickInputRef = useRef<HTMLInputElement>(null);
   const pendingField = useRef<"picture" | "banner">("picture");
 
@@ -816,22 +847,6 @@ function ProfileStep({
       return;
     }
 
-    // Publish the new account's bootstrap relay lists (NIP-65 kind 10002 and
-    // NIP-17 kind 10050) before the optional profile step. Other clients can
-    // then discover where this npub reads/writes immediately.
-    try {
-      const result = await publishDefaultRelayLists(expectedPubkey);
-      if (result.error) throw result.error;
-    } catch (relayListError) {
-      console.warn("Default relay list publish failed:", relayListError);
-      toast({
-        title: "Relay list not published",
-        description:
-          "Your account was created, but its default relay list could not be published. You can edit relays later in Settings → Network.",
-        variant: "destructive",
-      });
-    }
-
     if (!isEnabled('profile')) {
       toast({
         title: "Profile publishing disabled",
@@ -879,7 +894,7 @@ function ProfileStep({
       }
     }
     onNext();
-  }, [user, profileData, publishEvent, queryClient, store, onNext, expectedPubkey, isEnabled, publishDefaultRelayLists]);
+  }, [user, profileData, publishEvent, queryClient, store, onNext, expectedPubkey, isEnabled]);
 
   return (
     <div className="flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-400">
