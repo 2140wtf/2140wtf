@@ -11,6 +11,7 @@ import { useLoginActions } from '@/hooks/useLoginActions';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useUploadFile } from '@/hooks/useUploadFile';
 import { usePublishPreferences } from '@/hooks/usePublishPreferences';
+import { usePublishDefaultRelayLists } from '@/hooks/usePublishDefaultRelayLists';
 import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
 import { saveNsec } from '@/lib/credentialManager';
 import { ProfileCard } from '@/components/ProfileCard';
@@ -26,6 +27,7 @@ interface SignupDialogProps {
 const SignupDialog: React.FC<SignupDialogProps> = ({ isOpen, onClose }) => {
   const [step, setStep] = useState<'generate' | 'download' | 'profile'>('generate');
   const [nsec, setNsec] = useState('');
+  const [signupPubkey, setSignupPubkey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [profileData, setProfileData] = useState<Partial<NostrMetadata>>({
     name: '',
@@ -41,6 +43,7 @@ const SignupDialog: React.FC<SignupDialogProps> = ({ isOpen, onClose }) => {
   const { mutateAsync: publishEvent, isPending: isPublishing } = useNostrPublish();
   const { mutateAsync: uploadFile, isPending: isUploading } = useUploadFile();
   const { isEnabled } = usePublishPreferences();
+  const publishDefaultRelayLists = usePublishDefaultRelayLists();
 
   // Generate a proper nsec key using nostr-tools.
   // The credential manager / file download is deferred until the user clicks "Continue".
@@ -67,6 +70,7 @@ const SignupDialog: React.FC<SignupDialogProps> = ({ isOpen, onClose }) => {
       await saveNsec(npub, nsec);
 
       login.nsec(nsec);
+      setSignupPubkey(pubkey);
       setStep('profile');
     } catch {
       toast({
@@ -111,6 +115,17 @@ const SignupDialog: React.FC<SignupDialogProps> = ({ isOpen, onClose }) => {
 
   const finishSignup = async (skipProfile = false) => {
     try {
+      const result = await publishDefaultRelayLists(signupPubkey ?? undefined);
+      if (result.error) throw result.error;
+    } catch (error) {
+      console.warn('Default relay list publish failed:', error);
+      toast({
+        title: 'Relay list not published',
+        description: 'Your account was created, but its default relay list could not be published. You can edit relays later in Settings → Network.',
+        variant: 'destructive',
+      });
+    }
+    try {
       if (!skipProfile && isEnabled('profile') && (profileData.name || profileData.about || profileData.picture)) {
         // Build the outgoing metadata, stripping empty strings and validating shape.
         const { shape, ...rest } = profileData;
@@ -149,6 +164,7 @@ const SignupDialog: React.FC<SignupDialogProps> = ({ isOpen, onClose }) => {
     if (isOpen) {
       setStep('generate');
       setNsec('');
+      setSignupPubkey(null);
       setShowKey(false);
       setProfileData({ name: '', about: '', picture: '', banner: '', shape: '' });
     }

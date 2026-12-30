@@ -42,6 +42,7 @@ import { type SyncPhase, useInitialSync } from "@/hooks/useInitialSync";
 import { useLoginActions } from "@/hooks/useLoginActions";
 import { useNostrPublish } from "@/hooks/useNostrPublish";
 import { usePublishPreferences } from "@/hooks/usePublishPreferences";
+import { usePublishDefaultRelayLists } from "@/hooks/usePublishDefaultRelayLists";
 import { useNostrStorage } from "@/hooks/useNostrStorage";
 import { OnboardingContext } from "@/hooks/useOnboarding";
 
@@ -734,6 +735,7 @@ function ProfileStep({
     useNostrPublish();
   const { mutateAsync: uploadFile, isPending: isUploading } = useUploadFile();
   const { isEnabled } = usePublishPreferences();
+  const publishDefaultRelayLists = usePublishDefaultRelayLists();
   const pickInputRef = useRef<HTMLInputElement>(null);
   const pendingField = useRef<"picture" | "banner">("picture");
 
@@ -799,6 +801,37 @@ function ProfileStep({
 
   const handlePublishProfile = useCallback(async () => {
     if (!user) return;
+
+    // Defensive guard: when this is the signup flow, only publish under the
+    // freshly generated key. If the auto-switch in useLoginActions ever fails
+    // to promote the new login, publishing here would sign with the *previous*
+    // user's signer and overwrite their relay list / kind 0 metadata.
+    if (expectedPubkey && user.pubkey !== expectedPubkey) {
+      toast({
+        title: "Profile not saved",
+        description:
+          "The new account is not active yet, so your profile was not published (this prevents overwriting another account). You can update it later from settings.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Publish the new account's bootstrap relay lists (NIP-65 kind 10002 and
+    // NIP-17 kind 10050) before the optional profile step. Other clients can
+    // then discover where this npub reads/writes immediately.
+    try {
+      const result = await publishDefaultRelayLists(expectedPubkey);
+      if (result.error) throw result.error;
+    } catch (relayListError) {
+      console.warn("Default relay list publish failed:", relayListError);
+      toast({
+        title: "Relay list not published",
+        description:
+          "Your account was created, but its default relay list could not be published. You can edit relays later in Settings → Network.",
+        variant: "destructive",
+      });
+    }
+
     if (!isEnabled('profile')) {
       toast({
         title: "Profile publishing disabled",
@@ -807,21 +840,6 @@ function ProfileStep({
         variant: "destructive",
       });
       onNext();
-      return;
-    }
-
-    // Defensive guard: when this is the signup flow, only publish kind 0 if
-    // the active signer matches the freshly generated key. If the
-    // auto-switch in useLoginActions ever fails to promote the new login,
-    // publishing here would sign with the *previous* user's signer and
-    // overwrite their kind 0 metadata. Refuse rather than risk it.
-    if (expectedPubkey && user.pubkey !== expectedPubkey) {
-      toast({
-        title: "Profile not saved",
-        description:
-          "The new account is not active yet, so your profile was not published (this prevents overwriting another account). You can update it later from settings.",
-        variant: "destructive",
-      });
       return;
     }
 
@@ -861,7 +879,7 @@ function ProfileStep({
       }
     }
     onNext();
-  }, [user, profileData, publishEvent, queryClient, store, onNext, expectedPubkey, isEnabled]);
+  }, [user, profileData, publishEvent, queryClient, store, onNext, expectedPubkey, isEnabled, publishDefaultRelayLists]);
 
   return (
     <div className="flex flex-col gap-6 animate-in fade-in slide-in-from-right-4 duration-400">

@@ -4,6 +4,7 @@ import { generateSecretKey, nip19, getPublicKey } from 'nostr-tools';
 import { useNostrLogin } from '@nostrify/react/login';
 
 import { TestApp } from '@/test/TestApp';
+import { NIP46_RELAYS } from '@/lib/appRelays';
 import { useLoginActions } from './useLoginActions';
 
 /**
@@ -46,5 +47,11 @@ describe('useLoginActions auto-switch', () => {
     expect(result.current.login.logins).toHaveLength(2);
     // The newly added login MUST be at index 0 (current user).
     expect(result.current.login.logins[0].pubkey).toBe(pubkey2);
+  });
+
+  it('uses the dedicated NIP-46 relays for remote signer pairing', async () => {
+    const { result } = renderHook(() => useLoginActions(), { wrapper: TestApp });
+    await waitFor(() => expect(result.current).not.toBeNull());
+    expect(result.current.getRelayUrls()).toEqual(NIP46_RELAYS);
   });
 });

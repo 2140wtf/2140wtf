@@ -129,9 +129,13 @@ const LoginDialog: React.FC<LoginDialogProps> = ({ isOpen, onClose, onLogin, onS
     // keeps the same client key instead of asking Amber to replace a brand-new
     // connection for the same app name.
     const saved = loadPendingNostrConnect(config.appId);
+    const sameRelays = !!saved
+      && saved.params.relays.length === relayUrls.length
+      && saved.params.relays.every((url) => relayUrls.includes(url));
     const canReuse = !!saved
       && saved.name === config.appName
-      && saved.callback === callback;
+      && saved.callback === callback
+      && sameRelays;
 
     const params = canReuse ? saved.params : generateNostrConnectParams(relayUrls);
     if (!canReuse) {

@@ -11,7 +11,7 @@ import { generateSecretKey, nip19 } from 'nostr-tools';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppContext } from '@/hooks/useAppContext';
 import { toast } from '@/hooks/useToast';
-import { APP_RELAYS } from '@/lib/appRelays';
+import { NIP46_RELAYS } from '@/lib/appRelays';
 import { NConnectSignerBtc } from '@/lib/bitcoin-signers';
 import {
   clearPendingNostrConnect,
@@ -234,15 +234,12 @@ export function useLoginActions() {
       addAndActivate(login);
       clearPendingNostrConnect(config.appId);
     },
-    // Get the relay URLs for NIP-46 nostrconnect communication
+    // Dedicated NIP-46 transport relays (kind 24133). Deliberately not the
+    // user's content write relays: signer traffic belongs on relays that
+    // accept ephemeral writes without AUTH/payment, and the signer approval
+    // screen should show this small curated list.
     getRelayUrls(): string[] {
-      const relays = config.relayMetadata.relays
-        .filter((r) => r.write)
-        .map((r) => r.url);
-      // Fall back to the app default relays if the user has none configured
-      return relays.length > 0
-        ? relays
-        : APP_RELAYS.relays.filter((r) => r.write).map((r) => r.url);
+      return [...NIP46_RELAYS];
     },
     // Log out the current user
     async logout(): Promise<void> {
