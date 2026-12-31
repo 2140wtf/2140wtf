@@ -343,6 +343,88 @@ export async function claimBaoCashu(
   };
 }
 
+/**
+ * Claim demo Liquid sats into the custodial demo ledger.
+ *
+ * Pooled ₿AO Markets (SMJ/AMM) can only settle on Liquid, but the wallet's
+ * Cashu claim button only funds the Cashu rail. This endpoint pair derives the
+ * caller's own self-addressed Liquid address and asks the demo faucet to send
+ * + credit that rail. The API returns 202 while the payout settles; poll with
+ * checkBaoCashuClaimStatus(idempotency_key) until it reports completed.
+ */
+export async function claimBaoLiquidDemo(
+  signer: BaoApiSigner,
+  amountSats: number = 2140,
+  idempotencyKey: string = crypto.randomUUID(),
+): Promise<BaoCashuClaimResult> {
+  if (!Number.isSafeInteger(amountSats) || amountSats < 546) {
+    throw new Error('Liquid claim amount must be a whole number of at least 546 sats');
+  }
+  const addressUrl = `${baoApiBase()}/v1/wallet/liquid-address`;
+  const addressRes = await fetch(addressUrl, {
+    method: 'GET',
+    headers: { Authorization: await baoNip98Header(signer, addressUrl, 'GET') },
+    signal: AbortSignal.timeout(20_000),
+  });
+  assertJsonResponse(addressRes, 'BAO Liquid address API');
+  const addressJson = (await addressRes.json().catch(() => ({}))) as {
+    data?: { confidential?: unknown; unconfidential?: unknown };
+    error?: { message?: string; code?: string };
+    message?: string;
+  };
+  if (!addressRes.ok) {
+    throw new BaoSendError(
+      addressJson.error?.message ?? addressJson.message ?? `HTTP ${addressRes.status}`,
+      addressJson.error?.code,
+      addressRes.status,
+    );
+  }
+  const addressData = assertDataEnvelope(addressJson, 'BAO Liquid address API');
+  const address = typeof addressData.confidential === 'string' && addressData.confidential
+    ? addressData.confidential
+    : typeof addressData.unconfidential === 'string' && addressData.unconfidential
+      ? addressData.unconfidential
+      : '';
+  if (!address) {
+    throw new Error('BAO Liquid address API returned no address');
+  }
+
+  const url = `${baoApiBase()}/v1/wallet/claim`;
+  const body = JSON.stringify({
+    rail: 'liquid',
+    amount_sats: amountSats,
+    address,
+    idempotency_key: idempotencyKey,
+  });
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: await baoNip98Header(signer, url, 'POST', body),
+    },
+    body,
+    signal: AbortSignal.timeout(70_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as BaoCashuClaimStatusEnvelope;
+  if (!res.ok && res.status !== 202) {
+    throw new BaoSendError(
+      json.error?.message ?? json.message ?? `HTTP ${res.status}`,
+      json.error?.code,
+      res.status,
+    );
+  }
+  const data = json.data ?? {};
+  const result = data.result ?? data;
+  const status = res.status === 202 || data.status === 'pending' ? 'pending' : 'completed';
+  return {
+    status,
+    idempotency_key: typeof data.idempotency_key === 'string' ? data.idempotency_key : idempotencyKey,
+    claimed_sats: positiveInteger(result.claimed_sats),
+    new_balance_sats: positiveInteger(result.new_balance_sats),
+    txid: typeof result.txid === 'string' ? result.txid : undefined,
+  };
+}
+
 /** Poll an asynchronous Cashu faucet claim without relying on a session token. */
 export async function checkBaoCashuClaimStatus(
   signer: BaoApiSigner,
@@ -466,11 +548,21 @@ export interface BaoPosition {
   size: number;
   /** Average entry price (0..1). */
   avg_price: number;
+  /** Raw SMJ API field used by some deployments in place of avg_price. */
+  entry_price?: number;
   /** Current outcome price (0..1), when the API has it. */
   current_price?: number;
   realized_pnl: number;
   unrealized_pnl: number;
   updated_at: number;
+}
+
+function normalizePositionPrices<T extends BaoPosition>(position: T): T {
+  if (typeof position.avg_price === 'number' && Number.isFinite(position.avg_price)) return position;
+  const entry = typeof position.entry_price === 'number' && Number.isFinite(position.entry_price)
+    ? position.entry_price
+    : 0;
+  return { ...position, avg_price: entry };
 }
 
 interface PositionsEnvelope {
@@ -497,7 +589,7 @@ export async function fetchBaoPositions(signer: BaoApiSigner): Promise<BaoPositi
   if (!Array.isArray(positions)) {
     throw new Error('BAO positions API returned a malformed positions list');
   }
-  return positions as BaoPosition[];
+  return (positions as BaoPosition[]).map(normalizePositionPrices);
 }
 
 /** One SMJ (parimutuel) bet from GET /v1/smj/positions (same shape as BaoPosition + pool_model). */
@@ -525,5 +617,5 @@ export async function fetchBaoSmjPositions(signer: BaoApiSigner): Promise<BaoSmj
   if (!Array.isArray(positions)) {
     throw new Error('BAO SMJ positions API returned a malformed positions list');
   }
-  return positions as BaoSmjPosition[];
+  return (positions as BaoSmjPosition[]).map(normalizePositionPrices);
 }
