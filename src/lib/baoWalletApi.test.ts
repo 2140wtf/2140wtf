@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkBaoCashuClaimStatus,
   claimBaoCashu,
+  claimBaoLiquidDemo,
   clearPendingBaoCashuTokens,
   fetchBaoPositions,
+  fetchBaoSmjPositions,
   fetchBaoWalletBalances,
   fetchPendingBaoCashuTokens,
   totalBaoApiBalance,
@@ -224,6 +226,70 @@ describe('BAO Cashu claim and collection API', () => {
       new_balance_sats: 42,
       txid: 'minted-token',
     });
+  });
+
+  it('claims demo Liquid using the self-derived address and binds both NIP-98 requests', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { confidential: 'el1qqconfidential', unconfidential: 'ert1qunconfidential', rail: 'liquid' },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: { status: 'pending', idempotency_key: 'liquid-key' },
+      }), { status: 202, headers: { 'Content-Type': 'application/json' } }));
+
+    await expect(claimBaoLiquidDemo(fakeSigner, 2_140, 'liquid-key')).resolves.toEqual({
+      status: 'pending',
+      idempotency_key: 'liquid-key',
+      claimed_sats: undefined,
+      new_balance_sats: undefined,
+      txid: undefined,
+    });
+
+    const [addrUrl, addrInit] = spy.mock.calls[0] as [string, RequestInit];
+    expect(addrUrl).toBe('https://relay.bao.network/bao-api/v1/wallet/liquid-address');
+    const addrAuth = JSON.parse(atob(String((addrInit.headers as Record<string, string>).Authorization).slice(6))) as { tags: string[][] };
+    expect(addrAuth.tags).toContainEqual(['u', addrUrl]);
+    expect(addrAuth.tags).toContainEqual(['method', 'GET']);
+
+    const [claimUrl, claimInit] = spy.mock.calls[1] as [string, RequestInit];
+    expect(claimUrl).toBe('https://relay.bao.network/bao-api/v1/wallet/claim');
+    expect(claimInit.body).toBe(JSON.stringify({
+      rail: 'liquid',
+      amount_sats: 2_140,
+      address: 'el1qqconfidential',
+      idempotency_key: 'liquid-key',
+    }));
+    const claimAuth = JSON.parse(atob(String((claimInit.headers as Record<string, string>).Authorization).slice(6))) as { tags: string[][] };
+    expect(claimAuth.tags).toContainEqual(['u', claimUrl]);
+    expect(claimAuth.tags).toContainEqual(['method', 'POST']);
+    expect(claimAuth.tags.some(([name, value]) => name === 'payload' && value.length === 64)).toBe(true);
+  });
+
+  it('rejects a Liquid claim below the 546-sat dust floor before any network call', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch');
+    await expect(claimBaoLiquidDemo(fakeSigner, 500)).rejects.toThrow(/546/);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('normalizes SMJ entry_price into avg_price so My trades shows the entry percentage', async () => {
+    mockFetchOnce(200, {
+      data: {
+        positions: [{
+          market_id: 'mkt-1',
+          market_title: 'Will it resolve?',
+          outcome_id: 'opt0',
+          pool_model: 'smj',
+          size: 2140,
+          entry_price: 0.5016308203229706,
+          current_price: 0.5016308203229706,
+          realized_pnl: 0,
+          unrealized_pnl: 0,
+          updated_at: 1798676291,
+        }],
+      },
+    });
+    const rows = await fetchBaoSmjPositions(fakeSigner);
+    expect(rows[0].avg_price).toBeCloseTo(0.5016308203229706);
   });
 
   it('fetches and clears only valid pending token strings', async () => {

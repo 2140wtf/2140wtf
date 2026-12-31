@@ -42,7 +42,7 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/useToast';
 import { useBaoCashuWallet } from '@/hooks/useBaoCashuWallet';
 import { usePublishPreferences } from '@/hooks/usePublishPreferences';
-import { createBaoDepositInvoice, checkBaoDepositStatus, redeemBaoCashuToken } from '@/lib/baoWalletApi';
+import { createBaoDepositInvoice, checkBaoDepositStatus, redeemBaoCashuToken, claimBaoLiquidDemo, checkBaoCashuClaimStatus } from '@/lib/baoWalletApi';
 import { useBaoWalletBalances } from '@/hooks/useBaoWalletBalances';
 import { useWallet } from '@/hooks/useWallet';
 import { useNWC } from '@/hooks/useNWCContext';
@@ -504,6 +504,8 @@ export function BaoWalletTab({ seedPhrase, user, relayUrls }: BaoWalletTabProps)
               // null = the bao.markets balance response is unavailable. Never
               // render that as "0 sats" — a failed fetch is not an empty rail.
               balance={apiBalances.data ? railBalance(selectedRail) : null}
+              signer={user.signer}
+              onApiChanged={() => void apiBalances.refetch()}
             />
           )}
         </CardContent>
@@ -1175,7 +1177,48 @@ function CashuPanel({ wallet, signer, onApiChanged, apiCashuBalance }: { wallet:
   );
 }
 
-function DemoPlaceholderPanel({ rail, balance }: { rail: WalletRailConfig; balance: number | null }) {
+function DemoPlaceholderPanel({
+  rail,
+  balance,
+  signer,
+  onApiChanged,
+}: {
+  rail: WalletRailConfig;
+  balance: number | null;
+  signer: NostrSigner;
+  onApiChanged: () => void;
+}) {
+  const { toast } = useToast();
+  const [claiming, setClaiming] = useState(false);
+
+  const handleClaimLiquid = async () => {
+    if (claiming) return;
+    setClaiming(true);
+    try {
+      let result = await claimBaoLiquidDemo(signer, 2_140);
+      for (let attempt = 0; result.status === 'pending' && attempt < 30; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 2_000));
+        result = await checkBaoCashuClaimStatus(signer, result.idempotency_key);
+      }
+      if (result.status !== 'completed') {
+        throw new Error('The Liquid claim is still pending. Refresh your balance in a moment.');
+      }
+      toast({
+        title: 'Demo Liquid claimed',
+        description: `${(result.claimed_sats ?? 2_140).toLocaleString()} demo sats added to your Liquid balance.`,
+      });
+      onApiChanged();
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not claim demo Liquid',
+        description: error instanceof Error ? error.message : 'Unknown error',
+      });
+    } finally {
+      setClaiming(false);
+    }
+  };
+
   return (
     <div className='space-y-5'>
       <div className='flex items-baseline gap-2'>
@@ -1188,6 +1231,24 @@ function DemoPlaceholderPanel({ rail, balance }: { rail: WalletRailConfig; balan
         <p className='text-xs text-muted-foreground'>
           Couldn't read your bao.markets {rail.label} balance. Tap refresh to retry.
         </p>
+      )}
+
+      {rail.id === 'liquid' && (
+        <div className='space-y-2 rounded-lg border border-dashed p-3'>
+          <p className='text-sm font-medium'>Claim demo Liquid sats</p>
+          <p className='text-xs text-muted-foreground leading-relaxed'>
+            Pooled ₿AO Markets (SMJ/AMM) settle on Liquid only. Claim 2,140 free demo sats on this rail to try a trade — no real Bitcoin.
+          </p>
+          <Button className='w-full gap-2' disabled={claiming} onClick={() => void handleClaimLiquid()}>
+            {claiming ? (
+              <>
+                <Loader2 className='size-4 animate-spin' /> Claiming…
+              </>
+            ) : (
+              'Claim 2,140 demo Liquid'
+            )}
+          </Button>
+        </div>
       )}
 
       <Tabs defaultValue='receive' className='w-full'>
