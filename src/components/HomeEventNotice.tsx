@@ -35,7 +35,7 @@ export function HomeEventNotice() {
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <CalendarDays className="size-3.5 shrink-0" aria-hidden />
-              Sat 2 Jan 2027 · 18:00–23:00
+              Sat 2 Jan 2027 · 17:00–23:00
             </span>
             <span className="inline-flex items-center gap-1">
               <MapPin className="size-3.5 shrink-0" aria-hidden />

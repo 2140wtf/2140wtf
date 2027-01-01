@@ -26,7 +26,7 @@ describe('HomeEventNotice', () => {
 
     const link = screen.getByRole('link', { name: /2140\.wtf turns 3/i });
     expect(link).toHaveAttribute('href', HOME_EVENT_POST_PATH);
-    expect(link).toHaveTextContent('Sat 2 Jan 2027 · 18:00–23:00');
+    expect(link).toHaveTextContent('Sat 2 Jan 2027 · 17:00–23:00');
     expect(link).toHaveTextContent('REINSTATE, East London');
     expect(link).toHaveTextContent('Free entry');
     expect(link).toHaveTextContent('Read the post');
